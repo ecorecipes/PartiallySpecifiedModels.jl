@@ -1,8 +1,11 @@
-# ─── DecisionAnalysis.jl interface (weak-dependency bridge) ─────────
+# ─── EcologicalInterfaces.jl & DecisionAnalysis.jl adapter ─────────
 #
-# Defines `ManagedPSM` and `sample_belief` so fitted PSMs plug directly into
-# `DecisionAnalysis.jl` (`outcomes`, `payoff_table`, `decide`, `evpi`, `evppi`,
-# `evsi`, `SampleBelief`) when `using DecisionAnalysis` is loaded.
+# Defines `ManagedPSM`, `sample_belief`, and `EcologicalInterfaces` verbs
+# (`with_parameters`, `apply_action`, `simulate`, `outcome`, `parameter_draws`,
+# `draw_weights`) so fitted PSMs work directly with `EcologicalInterfaces` alone
+# AND plug seamlessly into `DecisionAnalysis.jl` (`outcomes`, `payoff_table`,
+# `decide`, `evpi`, `evppi`, `evsi`, `SampleBelief`) when `using DecisionAnalysis`
+# is loaded.
 
 """
     ManagedPSM(prob::PSMProblem, action_fn, outcome_fn; beta=nothing)
@@ -13,10 +16,9 @@ Wraps a [`PSMProblem`](@ref) together with:
 - `outcome_fn(traj, prob, action) -> NamedTuple` (or `Real`): extracts scalar
   management outcomes from the simulated trajectory `traj = simulate_psm(prob, beta)`.
 
-When `DecisionAnalysis.jl` is loaded (`using DecisionAnalysis`), `ManagedPSM`
-implements its four adapter verbs (`with_parameters`, `apply_action`,
-`simulate`, `outcome`) so `DecisionAnalysis.outcomes(managed, belief, actions)`
-works directly for EVPI / EVPPI / decision-rule analysis.
+Implements the `EcologicalInterfaces` adapter verbs (`with_parameters`,
+`apply_action`, `simulate`, `outcome`) directly, so `DecisionAnalysis.outcomes(managed, actions, belief)`
+and standalone `EcologicalInterfaces` workflows both work seamlessly.
 """
 struct ManagedPSM{P<:PSMProblem, A, O}
     prob::P
@@ -29,9 +31,92 @@ end
 function ManagedPSM(prob::PSMProblem, action_fn, outcome_fn;
                     beta::Union{Nothing,AbstractVector}=nothing,
                     action=nothing)
-    b = beta === nothing ? nothing : collect(Float64, beta)
+    b = beta === nothing ? nothing : Vector{Float64}(beta)
     ManagedPSM{typeof(prob), typeof(action_fn), typeof(outcome_fn)}(
         prob, action_fn, outcome_fn, b, action)
+end
+
+function _coef_column_names(prob::PSMProblem)
+    Symbol[Symbol("$(a.name)_$i") for a in prob.approximators for i in 1:nparams(a)]
+end
+
+function _draws_to_columntable(draws::Vector{Vector{Float64}}, prob::PSMProblem;
+                               summary_fn=nothing)
+    n = length(draws)
+    n >= 1 || throw(ArgumentError("sample_belief: need at least one parameter draw"))
+    cnames = _coef_column_names(prob)
+    np = length(cnames)
+    pairs_vec = Pair{Symbol, Any}[:beta => draws]
+    for j in 1:np
+        push!(pairs_vec, cnames[j] => Float64[draws[i][j] for i in 1:n])
+    end
+    if summary_fn !== nothing
+        first_s = summary_fn(draws[1], prob)
+        first_s isa NamedTuple || throw(ArgumentError(
+            "sample_belief: summary_fn(beta, prob) must return a NamedTuple, got $(typeof(first_s))"))
+        skeys = keys(first_s)
+        svals = [Vector{Float64}(undef, n) for _ in skeys]
+        for (k, v) in enumerate(values(first_s))
+            svals[k][1] = Float64(v)
+        end
+        for i in 2:n
+            si = summary_fn(draws[i], prob)
+            for (k, v) in enumerate(values(si))
+                svals[k][i] = Float64(v)
+            end
+        end
+        for (k, sk) in enumerate(skeys)
+            push!(pairs_vec, sk => svals[k])
+        end
+    end
+    NamedTuple(pairs_vec)
+end
+
+# ─── EcologicalInterfaces adapter verbs ─────────────────────────────
+
+function EcologicalInterfaces.with_parameters(m::ManagedPSM, θ::NamedTuple)
+    beta = if haskey(θ, :beta)
+        Vector{Float64}(θ.beta)
+    else
+        cnames = _coef_column_names(m.prob)
+        Float64[Float64(getproperty(θ, cn)) for cn in cnames]
+    end
+    ManagedPSM(m.prob, m.action_fn, m.outcome_fn; beta=beta, action=m.action)
+end
+
+function EcologicalInterfaces.apply_action(m::ManagedPSM,
+                                           ::EcologicalInterfaces.NoIntervention)
+    ManagedPSM(m.prob, m.action_fn, m.outcome_fn;
+               beta=m.beta, action=EcologicalInterfaces.no_intervention)
+end
+
+function EcologicalInterfaces.apply_action(m::ManagedPSM, action)
+    prob_acted = m.action_fn(m.prob, action)
+    ManagedPSM(prob_acted, m.action_fn, m.outcome_fn; beta=m.beta, action=action)
+end
+
+function EcologicalInterfaces.simulate(m::ManagedPSM;
+                                       rng::AbstractRNG=Random.default_rng())
+    m.beta === nothing && throw(ArgumentError(
+        "EcologicalInterfaces.simulate(::ManagedPSM): parameters not bound yet; call with_parameters first."))
+    simulate_psm(m.prob, m.beta)
+end
+
+function EcologicalInterfaces.outcome(m::ManagedPSM, traj)
+    m.outcome_fn(traj, m.prob, m.action)
+end
+
+# EcologicalInterfaces.parameter_draws / draw_weights adapters on BootstrapResult
+function EcologicalInterfaces.parameter_draws(bs::BootstrapResult)
+    nc = size(bs.coefs, 2)
+    NamedTuple{Tuple(Symbol("c$j") for j in 1:nc)}(
+        Tuple(Vector{Float64}(bs.coefs[:, j]) for j in 1:nc))
+end
+
+function EcologicalInterfaces.draw_weights(bs::BootstrapResult)
+    n = size(bs.coefs, 1)
+    n == 0 && return Float64[]
+    fill(1.0 / n, n)
 end
 
 # Hook implemented by PartiallySpecifiedModelsDecisionAnalysisExt

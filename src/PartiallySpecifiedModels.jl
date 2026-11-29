@@ -54,6 +54,7 @@ import StatsAPI
 import ResilienceCore
 import DynamicalResilience
 import DynamicalResilience: metrics_over
+import EcologicalInterfaces
 
 # OrdinaryDiffEq 7 / SciMLBase 3 take a verbosity object for `verbose`, not a Bool
 # (passing a Bool is an ArgumentError). The solvers run the ODE quietly by default,

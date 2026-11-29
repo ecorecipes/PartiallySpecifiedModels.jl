@@ -11,6 +11,7 @@ DataInterpolations = "82cc6244-b520-54b8-b5a6-8a565e85f1d0"
 DelayDiffEq = "bcd4f6db-9728-5f36-b5f7-82caef46ccdb"
 DiffResults = "163ba53b-c6d8-5494-b064-1a9d43ac40c5"
 DynamicalResilience = "54629d0c-0bd5-4489-a333-4d325b057304"
+EcologicalInterfaces = "8e6d5b20-9a4f-4c72-b61e-3f2d7c8a9104"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LineSearches = "d3d80556-e9d4-5f37-9878-2ab0fcc64255"
@@ -33,6 +34,7 @@ StructuredPopulationCore = "33358fd2-7d60-4541-bded-caea801370e0"
 [sources]
 DecisionAnalysis = {url = "https://github.com/ecorecipes/DecisionAnalysis.jl"}
 DynamicalResilience = {url = "https://github.com/ecorecipes/DynamicalResilience.jl"}
+EcologicalInterfaces = {url = "https://github.com/ecorecipes/EcologicalInterfaces.jl"}
 GAM = {url = "https://github.com/ecorecipes/GAM.jl"}
 ResilienceCore = {url = "https://github.com/ecorecipes/ResilienceCore.jl"}
 StructuredPopulationCore = {url = "https://github.com/ecorecipes/ProjectionModels.jl"}
@@ -63,6 +65,7 @@ DelayDiffEq = "6"
 DiffResults = "1"
 Distributions = "0.25"
 DynamicalResilience = "0.2, 0.3"
+EcologicalInterfaces = "0.1"
 FluxKAN = "0.9"
 ForwardDiff = "1"
 GAM = "0.3"

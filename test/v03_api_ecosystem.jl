@@ -6,6 +6,7 @@ using Distributions
 using StatsAPI
 using GAM
 using DecisionAnalysis
+import EcologicalInterfaces
 using DynamicalResilience
 using ResilienceCore
 using LinearAlgebra
@@ -269,5 +270,32 @@ using StableRNGs
         @test isfinite(v_evpi.value) && v_evpi.value >= -1e-10
         v_evppi = evppi(dprob_da, [:r_mid], StrongOakley())
         @test isfinite(v_evppi.value)
+
+        # Direct EcologicalInterfaces verbs on ManagedPSM and BootstrapResult
+        beta_vec = Vector{Float64}(sol.parameters)
+        m_param = EcologicalInterfaces.with_parameters(managed, (beta = beta_vec,))
+        @test m_param.beta == beta_vec
+        m_noop = EcologicalInterfaces.apply_action(m_param, EcologicalInterfaces.no_intervention)
+        @test m_noop.action === EcologicalInterfaces.no_intervention
+        @test m_noop.prob === m_param.prob
+        m_act = EcologicalInterfaces.apply_action(m_param, 0.2)
+        traj_act = EcologicalInterfaces.simulate(m_act; rng=StableRNG(7))
+        out_act = EcologicalInterfaces.outcome(m_act, traj_act)
+        @test isfinite(out_act.total_yield) && out_act.total_yield > 0
+        @test isfinite(out_act.final_stock)
+
+        # BootstrapResult parameter_draws & draw_weights via EcologicalInterfaces
+        bs_res = bootstrap(sol, prob, LAML(maxiters=20); nboot=4, rng=StableRNG(1))
+        bs_pd = EcologicalInterfaces.parameter_draws(bs_res)
+        bs_w = EcologicalInterfaces.draw_weights(bs_res)
+        @test bs_pd isa NamedTuple
+        @test length(keys(bs_pd)) == length(sol.parameters)
+        @test length(bs_pd.c1) == size(bs_res.coefs, 1)
+        @test length(bs_w) == size(bs_res.coefs, 1)
+        @test sum(bs_w) ≈ 1.0
+        @test all(w -> w ≈ 1.0 / length(bs_w), bs_w)
+        bs_belief = sample_belief(bs_res, prob)
+        @test bs_belief isa SampleBelief
+        @test length(bs_belief) == size(bs_res.coefs, 1)
     end
 end
