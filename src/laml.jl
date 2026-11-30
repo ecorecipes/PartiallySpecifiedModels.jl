@@ -482,6 +482,18 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
     # Newton-phase V from n − Mp_eff and this function computes the
     # Fellner–Schall scale from the same denominator.
     n = _n_usable(y, w_data)
+    # Drop unusable (NaN / non-positive weight) rows up front so BLAS inner
+    # dimensions and SIMD summation order match a row-dropped call bit-for-bit
+    # across architectures (zero-weighted rows can otherwise introduce O(eps)
+    # BLAS rounding differences that get amplified on flat high-λ plateaus).
+    if n < length(y)
+        keep = Int[i for i in eachindex(y) if _usable(y[i], w_data[i])]
+        J = J[keep, :]
+        W_irls = W_irls[keep]
+        w_data = w_data[keep]
+        y = y[keep]
+        mu = mu[keep]
+    end
 
     # Initialize ρ.  Fellner-Schall can converge to under-smoothing local
     # minima when started from very negative ρ (tiny λ). Clamp to a floor

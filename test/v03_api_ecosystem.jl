@@ -6,7 +6,7 @@ using Distributions
 using StatsAPI
 using GAM
 using DecisionAnalysis
-import EcologicalInterfaces
+using PartiallySpecifiedModels: EcologicalInterfaces
 using DynamicalResilience
 using ResilienceCore
 using LinearAlgebra
