@@ -49,9 +49,11 @@ Returns `(gcv, beta_hat, rss_w)`:
 - `beta_hat`: the penalized LS solution
 - `rss_w`: weighted residual sum of squares
 """
-function _gcv_score(J::AbstractMatrix, W_irls::AbstractVector,
-                    z::AbstractVector, S_lambda::AbstractMatrix,
-                    n::Int, gamma::Float64)
+function _gcv_score(
+        J::AbstractMatrix, W_irls::AbstractVector,
+        z::AbstractVector, S_lambda::AbstractMatrix,
+        n::Int, gamma::Float64
+    )
     JWJ = J' * Diagonal(W_irls) * J
     H = JWJ + S_lambda
 
@@ -60,7 +62,7 @@ function _gcv_score(J::AbstractMatrix, W_irls::AbstractVector,
     H_reg = copy(H)
     n_p = size(H, 1)
     for i in 1:n_p
-        H_reg[i, i] += 1e-12 * maxd + 1e-15
+        H_reg[i, i] += 1.0e-12 * maxd + 1.0e-15
     end
 
     # Solve penalized LS: β̂ = (J'WJ + S^λ)⁻¹ J'Wz
@@ -107,7 +109,7 @@ function _gcv_score(J::AbstractMatrix, W_irls::AbstractVector,
     end
     gcv = n * rss_w / denom^2
 
-    (gcv, beta_hat, rss_w, trA)
+    return (gcv, beta_hat, rss_w, trA)
 end
 
 # ─── One-decomposition ("reuse") fast GCV scorer ──────────────────
@@ -161,9 +163,11 @@ in which case the caller must fall back to the direct scorer for this
 working model (logged at debug level). This mirrors the degraded cases
 the direct path survives via its truncated-SVD/backslash guards.
 """
-function _gcv_reuse_family(J::AbstractMatrix, W_irls::AbstractVector,
-                           z::AbstractVector, S_base::AbstractMatrix,
-                           S_pen::AbstractMatrix, n::Int, gamma::Float64)
+function _gcv_reuse_family(
+        J::AbstractMatrix, W_irls::AbstractVector,
+        z::AbstractVector, S_base::AbstractMatrix,
+        S_pen::AbstractMatrix, n::Int, gamma::Float64
+    )
     JWJ = J' * Diagonal(W_irls) * J
     A_base = JWJ + S_base
     n_p = size(A_base, 1)
@@ -174,10 +178,10 @@ function _gcv_reuse_family(J::AbstractMatrix, W_irls::AbstractVector,
     # the regime the direct scorer's own guards exist for.
     ev = eigvals(Symmetric(A_base))
     ev_min, ev_max = first(ev), last(ev)
-    if !(ev_min > 0.0) || ev_max > 1e10 * ev_min
+    if !(ev_min > 0.0) || ev_max > 1.0e10 * ev_min
         @debug "GCVSolver search=:reuse — A = J'WJ (+ fixed penalty) is " *
-               "near-singular; falling back to the direct GCV scorer for " *
-               "this working model" ev_min ev_max
+            "near-singular; falling back to the direct GCV scorer for " *
+            "this working model" ev_min ev_max
         return nothing
     end
 
@@ -192,25 +196,25 @@ function _gcv_reuse_family(J::AbstractMatrix, W_irls::AbstractVector,
     segments = Dict{Int, Any}()
 
     function build_segment(i_star::Int)
-        delta0 = 1e-12 * b[i_star] + 1e-15
+        delta0 = 1.0e-12 * b[i_star] + 1.0e-15
         A0 = Matrix{Float64}(A_base)
         for i in 1:n_p
             A0[i, i] += delta0
         end
-        F = cholesky(Symmetric(A0); check=false)
+        F = cholesky(Symmetric(A0); check = false)
         issuccess(F) || return nothing   # unreachable in practice post-guard
         R = F.U
         S1 = Matrix{Float64}(S_pen)
-        ridge_s = 1e-12 * s[i_star]
+        ridge_s = 1.0e-12 * s[i_star]
         for i in 1:n_p
             S1[i, i] += ridge_s
         end
         K = (R' \ S1) / R                    # R⁻ᵀ S₁ R⁻¹
         E = eigen(Symmetric((K + K') ./ 2))  # symmetrize roundoff
         d = max.(E.values, 0.0)   # S₁ is PSD but roundoff gives raw
-                                  # eigenvalues down to −O(eps·‖K‖);
-                                  # clamping is safe (within the error
-                                  # budget at extreme λ, exact elsewhere)
+        # eigenvalues down to −O(eps·‖K‖);
+        # clamping is safe (within the error
+        # budget at extreme λ, exact elsewhere)
         P = R \ E.vectors
         G = J * P
         c = P' * Jwz
@@ -223,7 +227,7 @@ function _gcv_reuse_family(J::AbstractMatrix, W_irls::AbstractVector,
             end
             mdiag[i] = acc
         end
-        (d=d, P=P, G=G, c=c, mdiag=mdiag)
+        return (d = d, P = P, G = G, c = c, mdiag = mdiag)
     end
 
     function eval_lam(lam::Float64)
@@ -247,8 +251,10 @@ function _gcv_reuse_family(J::AbstractMatrix, W_irls::AbstractVector,
             seg = build_segment(i_star)
             if seg === nothing
                 # Belt-and-braces: score this single λ via the direct path.
-                return _gcv_score(J, W_irls, z, S_base .+ lam .* S_pen,
-                                  n, gamma)
+                return _gcv_score(
+                    J, W_irls, z, S_base .+ lam .* S_pen,
+                    n, gamma
+                )
             end
             segments[i_star] = seg
         end
@@ -264,10 +270,10 @@ function _gcv_reuse_family(J::AbstractMatrix, W_irls::AbstractVector,
         trA = dot(seg.mdiag, shrink)
         denom = n - gamma * trA
         denom <= 0.0 && return (Inf, beta_hat, rss_w, trA)
-        (n * rss_w / denom^2, beta_hat, rss_w, trA)
+        return (n * rss_w / denom^2, beta_hat, rss_w, trA)
     end
 
-    eval_lam
+    return eval_lam
 end
 
 # ─── NCV score computation (Wood 2024) ───────────────────────────
@@ -286,8 +292,10 @@ i's, restricted to usable rows (working weight > 0; masked cells never
 enter a neighbourhood). The point i itself is a member whenever it is
 usable — which is the only case in which callers ask for δ(i).
 """
-function _ncv_neighbourhood(i::Int, n_times::Int,
-                            W_irls::AbstractVector, width::Int)
+function _ncv_neighbourhood(
+        i::Int, n_times::Int,
+        W_irls::AbstractVector, width::Int
+    )
     ti = mod1(i, n_times)         # time index within the component block
     base = i - ti                 # block offset of i's component
     delta = Int[]
@@ -295,7 +303,7 @@ function _ncv_neighbourhood(i::Int, n_times::Int,
         k = base + t
         W_irls[k] > 0 && push!(delta, k)
     end
-    delta
+    return delta
 end
 
 """
@@ -315,10 +323,12 @@ downdated system is singular/indefinite (model saturated at this λ —
 the caller scores that λ as `Inf`, mirroring `_gcv_score`'s denominator
 guard).
 """
-function _ncv_loo_predictions(J::AbstractMatrix, W_irls::AbstractVector,
-                              z::AbstractVector, A_chol,
-                              beta_hat::AbstractVector,
-                              n_times::Int, width::Int)
+function _ncv_loo_predictions(
+        J::AbstractMatrix, W_irls::AbstractVector,
+        z::AbstractVector, A_chol,
+        beta_hat::AbstractVector,
+        n_times::Int, width::Int
+    )
     fitted = J * beta_hat
     zhat = fill(NaN, length(z))
     for i in eachindex(z)
@@ -341,7 +351,7 @@ function _ncv_loo_predictions(J::AbstractMatrix, W_irls::AbstractVector,
         isfinite(v) || return nothing
         zhat[i] = v
     end
-    zhat
+    return zhat
 end
 
 """
@@ -357,9 +367,11 @@ summed over usable rows only (working weight > 0); see
 `_gcv_score`, so the golden-section/grid/coordinate search machinery
 drives either criterion unchanged.
 """
-function _ncv_score(J::AbstractMatrix, W_irls::AbstractVector,
-                    z::AbstractVector, S_lambda::AbstractMatrix,
-                    n_times::Int, width::Int)
+function _ncv_score(
+        J::AbstractMatrix, W_irls::AbstractVector,
+        z::AbstractVector, S_lambda::AbstractMatrix,
+        n_times::Int, width::Int
+    )
     JWJ = J' * Diagonal(W_irls) * J
     H = JWJ + S_lambda
 
@@ -368,7 +380,7 @@ function _ncv_score(J::AbstractMatrix, W_irls::AbstractVector,
     H_reg = copy(H)
     n_p = size(H, 1)
     for i in 1:n_p
-        H_reg[i, i] += 1e-12 * maxd + 1e-15
+        H_reg[i, i] += 1.0e-12 * maxd + 1.0e-15
     end
 
     A_chol = try
@@ -393,8 +405,10 @@ function _ncv_score(J::AbstractMatrix, W_irls::AbstractVector,
     end
     trA = tr(A_chol \ JWJ)
 
-    zhat = _ncv_loo_predictions(J, W_irls, z, A_chol, beta_hat,
-                                n_times, width)
+    zhat = _ncv_loo_predictions(
+        J, W_irls, z, A_chol, beta_hat,
+        n_times, width
+    )
     zhat === nothing && return (Inf, beta_hat, rss_w, trA)
 
     V = 0.0
@@ -405,7 +419,7 @@ function _ncv_score(J::AbstractMatrix, W_irls::AbstractVector,
         cnt += 1
     end
     cnt == 0 && return (Inf, beta_hat, rss_w, trA)
-    (V / cnt, beta_hat, rss_w, trA)
+    return (V / cnt, beta_hat, rss_w, trA)
 end
 
 # ─── Golden-section search on log(λ) ─────────────────────────────
@@ -426,12 +440,14 @@ shared-λ pencil `λ·ΣₗSₗ`), each evaluation calls `family(exp(rho))`
 instead of assembling `S_λ` and running the O(p³) direct scorer —
 same scores to floating-point accuracy, O(np) per λ.
 """
-function _golden_section_gcv(scorer,
-                             S_list::Vector{Matrix{Float64}},
-                             offsets::Vector{Int}, nknots_list::Vector{Int},
-                             n_p::Int,
-                             lo::Float64, hi::Float64, tol::Float64;
-                             maxiter::Int=100, family=nothing)
+function _golden_section_gcv(
+        scorer,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        n_p::Int,
+        lo::Float64, hi::Float64, tol::Float64;
+        maxiter::Int = 100, family = nothing
+    )
     gr = (sqrt(5.0) + 1.0) / 2.0  # golden ratio
 
     function eval_gcv(rho)
@@ -439,7 +455,7 @@ function _golden_section_gcv(scorer,
         rho_vec = fill(rho, length(S_list))
         S_lam = build_S_lambda(S_list, offsets, nknots_list, rho_vec, n_p)
         gcv, beta, rss, trA = scorer(S_lam)
-        (gcv, beta, rss, trA)
+        return (gcv, beta, rss, trA)
     end
 
     a, b = lo, hi
@@ -491,12 +507,14 @@ one-decomposition fast evaluator, or `nothing` for the direct path).
 
 Returns `(best_rho, best_beta, best_score, best_trA)`.
 """
-function _grid_then_refine_gcv(scorer,
-                               S_list::Vector{Matrix{Float64}},
-                               offsets::Vector{Int}, nknots_list::Vector{Int},
-                               n_p::Int,
-                               n_grid::Int, tol::Float64; family=nothing)
-    rho_grid = range(RHO_MIN, RHO_MAX, length=n_grid)
+function _grid_then_refine_gcv(
+        scorer,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        n_p::Int,
+        n_grid::Int, tol::Float64; family = nothing
+    )
+    rho_grid = range(RHO_MIN, RHO_MAX, length = n_grid)
     best_gcv = Inf
     best_idx = 1
     best_beta = zeros(n_p)
@@ -525,7 +543,8 @@ function _grid_then_refine_gcv(scorer,
 
     rho_opt, beta_opt, gcv_opt, trA_opt = _golden_section_gcv(
         scorer, S_list, offsets, nknots_list, n_p, lo, hi, tol;
-        family=family)
+        family = family
+    )
 
     # Keep the better of grid and refinement
     if gcv_opt < best_gcv
@@ -556,19 +575,21 @@ A_eff = J'WJ + Σⱼ≠ₖ λⱼSⱼ is fixed within the sweep, so the same
 whitening trick applies. A factory returning `nothing` (near-singular
 A_eff) drops that coordinate back to the direct per-λ scorer.
 """
-function _coordinate_gcv(scorer,
-                         S_list::Vector{Matrix{Float64}},
-                         offsets::Vector{Int}, nknots_list::Vector{Int},
-                         n_p::Int,
-                         rho0::Vector{Float64}, tol::Float64;
-                         sweeps::Int=3, family_factory=nothing)
+function _coordinate_gcv(
+        scorer,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        n_p::Int,
+        rho0::Vector{Float64}, tol::Float64;
+        sweeps::Int = 3, family_factory = nothing
+    )
     m = length(S_list)
     rho = copy(rho0)
     gr = (sqrt(5.0) + 1.0) / 2.0
 
     eval_vec = function (rv)
         S_lam = build_S_lambda(S_list, offsets, nknots_list, rv, n_p)
-        scorer(S_lam)
+        return scorer(S_lam)
     end
 
     best_gcv, best_beta, _, best_trA = eval_vec(rho)
@@ -579,13 +600,18 @@ function _coordinate_gcv(scorer,
             # `nothing` (no factory, or a near-singular A_eff) keeps the
             # byte-identical direct per-λ evaluation.
             fam_k = family_factory === nothing ? nothing :
-                    family_factory(rho, k)
-            eval_k = fam_k === nothing ?
-                (x -> begin
-                     rv = copy(rho); rv[k] = x
-                     eval_vec(rv)
-                 end) :
-                (x -> fam_k(exp(x)))
+                family_factory(rho, k)
+            eval_k = if fam_k === nothing
+                let rho_cur = copy(rho), k = k
+                    x -> begin
+                        rv = copy(rho_cur)
+                        rv[k] = x
+                        eval_vec(rv)
+                    end
+                end
+            else
+                x -> fam_k(exp(x))
+            end
             a, b = RHO_MIN, RHO_MAX
             c = b - (b - a) / gr
             d = a + (b - a) / gr
@@ -605,15 +631,15 @@ function _coordinate_gcv(scorer,
             end
             rho_k_new = (a + b) / 2
             g_new, beta_new, _, trA_new = eval_k(rho_k_new)
-            if isfinite(g_new) && g_new < best_gcv - 1e-12 * max(abs(best_gcv), 1e-30)
-                rho = copy(rho); rho[k] = rho_k_new
+            if isfinite(g_new) && g_new < best_gcv - 1.0e-12 * max(abs(best_gcv), 1.0e-30)
+                rho[k] = rho_k_new
                 best_gcv, best_beta, best_trA = g_new, beta_new, trA_new
                 improved = true
             end
         end
         improved || break
     end
-    rho, best_beta, best_gcv, best_trA
+    return rho, best_beta, best_gcv, best_trA
 end
 
 # ─── Main GCV solve function ─────────────────────────────────────
@@ -651,19 +677,19 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
     _validate_problem(prob, "GCVSolver")
     _warn_unanchored_index(prob, "GCVSolver")
     maxiters = alg.maxiters
-    verbose  = alg.verbose
-    gamma    = alg.gamma
-    n_grid   = alg.n_grid
-    tol      = alg.tol
+    verbose = alg.verbose
+    gamma = alg.gamma
+    n_grid = alg.n_grid
+    tol = alg.tol
     criterion = alg.criterion
     ncv_width = alg.ncv_width
-    search   = alg.search
+    search = alg.search
     crit_name = uppercase(String(criterion))
 
     n_times = length(prob.data_times)
-    n_obs   = length(prob.obs_to_state)
-    n_data  = n_times * n_obs
-    n_p     = n_total_params(prob)
+    n_obs = length(prob.obs_to_state)
+    n_data = n_times * n_obs
+    n_p = n_total_params(prob)
 
     # jac=:forwarddiff — one JacobianConfig per solve (chunking depends only
     # on n_p), reused by every compute_jacobian! call below.
@@ -707,8 +733,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
     # cells in n inflates the residual dof and systematically undersmooths.
     # Equals n_data for complete data, so complete-data fits are unchanged.
     n_gcv = count(>(0), w_vec)
-    n_gcv == 0 && error("GCVSolver: every observation is masked (all " *
-        "data_weights are 0 or all data_values are NaN); there is nothing to fit.")
+    n_gcv == 0 && error(
+        "GCVSolver: every observation is masked (all " *
+            "data_weights are 0 or all data_values are NaN); there is nothing to fit."
+    )
 
     # Evaluate model → flattened predictions
     function eval_model(p_eval)
@@ -719,7 +747,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
             f_tmp[k] = pred[ti, oi]
             k += 1
         end
-        f_tmp, pred
+        return f_tmp, pred
     end
 
     # Build total penalty B = Σ θ_k S_k (embedded in n_p × n_p)
@@ -729,17 +757,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
             off = uf_offsets[l]
             nk = uf_nk[l]
             for i in 1:nk, j in 1:nk
-                B[off+i, off+j] += th[l] * S_list[l][i, j]
+                B[off + i, off + j] += th[l] * S_list[l][i, j]
             end
         end
-        B
+        return B
     end
 
     # Penalized objective: -ℓ(y,μ) + ½β'Bβ
     function penalized_objective(p_eval, B)
-        f_tmp, _ = try; eval_model(p_eval); catch; return Inf; end
+        f_tmp, _ = try
+            eval_model(p_eval)
+        catch
+            return Inf
+        end
         neg_ll = -log_likelihood(prob.likelihood, y_vec, f_tmp, w_vec)
-        neg_ll + 0.5 * dot(p_eval, B * p_eval)
+        return neg_ll + 0.5 * dot(p_eval, B * p_eval)
     end
 
     # PCLS step: truncated-SVD solve of the augmented system
@@ -752,7 +784,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
     function pcls_step(J_mat, z_pseudo, th, w_irls)
         B = build_B(th)
         fac = _pcls_factorize(J_mat, z_pseudo, B, w_irls)
-        _pcls_truncated_step(fac), B, fac
+        return _pcls_truncated_step(fac), B, fac
     end
 
     # Step contraction: backtracking with explosive-step rescue, plus the
@@ -761,15 +793,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
         _pcls_step_contract(penalized_objective, a_old, a_new, B, fac)
 
     # Initialize
-    beta  = build_initial_params(prob)
-    J     = zeros(n_data, n_p)
+    beta = build_initial_params(prob)
+    J = zeros(n_data, n_p)
     f_vec = zeros(n_data)
-    dam   = fill(1e-8, n_p)
+    dam = fill(1.0e-8, n_p)
 
     if verbose
         extra = criterion === :ncv ? "width=$ncv_width (γ ignored)" : "γ=$gamma"
-        println("$crit_name solver: $n_p params, $n_data data, " *
-                "$m smooth terms, $extra")
+        println(
+            "$crit_name solver: $n_p params, $n_data data, " *
+                "$m smooth terms, $extra"
+        )
     end
 
     f_vec, _ = eval_model(beta)
@@ -777,11 +811,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
     # 1e-6 agreement) requires a beta-continuous Jacobian policy, so
     # GCVSolver pins the historical fixed-step FD path — see the
     # compute_jacobian! docstring.
-    compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                      jac=alg.jac, fd_cfg=fd_cfg, grow=false)
+    compute_jacobian!(
+        J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+        jac = alg.jac, fd_cfg = fd_cfg, grow = false
+    )
 
     prev_obj = Inf
-    gcv_val  = NaN
+    gcv_val = NaN
 
     # Honest convergence reporting: defaults describe loop exhaustion.
     conv_converged = false
@@ -793,14 +829,20 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
         # Adapt GP kernel hyperparameters to the evolving fit
         iter >= 2 && _adapt_gp_approximators!(prob, beta)
         # Re-evaluate model + Jacobian
-        f_vec_new, _ = try; eval_model(beta); catch e
-            if verbose; println("Iter $iter: simulation failed ($e)"); end
+        f_vec_new, _ = try
+            eval_model(beta)
+        catch e
+            if verbose
+                println("Iter $iter: simulation failed ($e)")
+            end
             conv_reason = :early_break
             break
         end
         f_vec .= f_vec_new
-        compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                          jac=alg.jac, fd_cfg=fd_cfg, grow=false)
+        compute_jacobian!(
+            J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+            jac = alg.jac, fd_cfg = fd_cfg, grow = false
+        )
 
         # Compute IRLS weights from current predictions
         w_irls = irls_weights(prob.likelihood, y_vec, f_vec, w_vec)
@@ -817,10 +859,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
             # so the same grid/golden-section/coordinate machinery drives
             # either. NCV ignores `gamma` (see GCVSolver docstring).
             scorer = criterion === :ncv ?
-                (S_lam -> _ncv_score(J, w_irls, z_pseudo, S_lam,
-                                     n_times, ncv_width)) :
-                (S_lam -> _gcv_score(J, w_irls, z_pseudo, S_lam,
-                                     n_gcv, gamma))
+                (
+                    S_lam -> _ncv_score(
+                        J, w_irls, z_pseudo, S_lam,
+                        n_times, ncv_width
+                    )
+                ) :
+                (
+                    S_lam -> _gcv_score(
+                        J, w_irls, z_pseudo, S_lam,
+                        n_gcv, gamma
+                    )
+                )
 
             # search=:reuse — one-decomposition fast path (ddefit's
             # EasySmooth/EScv trick; construction rejects :reuse + :ncv,
@@ -830,32 +880,40 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
             # scorer for this iteration.
             reuse_shared = nothing
             reuse_factory = nothing
-            if search === :reuse
+            if search === :reuse && S_base_zero !== nothing && S_pen_all !== nothing
                 reuse_shared = _gcv_reuse_family(
                     J, w_irls, z_pseudo, S_base_zero, S_pen_all,
-                    n_gcv, gamma)
+                    n_gcv, gamma
+                )
                 if verbose && reuse_shared === nothing
-                    println("  Iter $iter: reuse path unavailable " *
-                            "(A near-singular); direct GCV scorer")
+                    println(
+                        "  Iter $iter: reuse path unavailable " *
+                            "(A near-singular); direct GCV scorer"
+                    )
                 end
                 if m > 1
                     reuse_factory = function (rho_vec_cur, k)
                         idx = [j for j in 1:m if j != k]
                         S_base_k = build_S_lambda(
                             S_list[idx], uf_offsets[idx], uf_nk[idx],
-                            rho_vec_cur[idx], n_p)
+                            rho_vec_cur[idx], n_p
+                        )
                         S_pen_k = build_S_lambda(
                             S_list[k:k], uf_offsets[k:k], uf_nk[k:k],
-                            [0.0], n_p)
-                        _gcv_reuse_family(J, w_irls, z_pseudo,
-                                          S_base_k, S_pen_k, n_gcv, gamma)
+                            [0.0], n_p
+                        )
+                        return _gcv_reuse_family(
+                            J, w_irls, z_pseudo,
+                            S_base_k, S_pen_k, n_gcv, gamma
+                        )
                     end
                 end
             end
 
             best_rho, beta_gcv, gcv_val, trA = _grid_then_refine_gcv(
                 scorer, S_list, uf_offsets, uf_nk,
-                n_p, n_grid, tol; family=reuse_shared)
+                n_p, n_grid, tol; family = reuse_shared
+            )
 
             if m == 1
                 theta .= exp(best_rho)
@@ -866,14 +924,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
                 rho_vec, beta_gcv, gcv_val, trA = _coordinate_gcv(
                     scorer, S_list, uf_offsets, uf_nk,
                     n_p, fill(best_rho, m), tol;
-                    family_factory=reuse_factory)
+                    family_factory = reuse_factory
+                )
                 theta .= exp.(rho_vec)
             end
 
             if verbose && (iter <= 4 || iter % 10 == 0)
-                println("  $crit_name iter $iter: λ=$(round.(theta, sigdigits=4)), " *
-                        "$crit_name=$(round(gcv_val, sigdigits=6)), " *
-                        "tr(A)=$(round(trA, digits=2))")
+                println(
+                    "  $crit_name iter $iter: λ=$(round.(theta, sigdigits = 4)), " *
+                        "$crit_name=$(round(gcv_val, sigdigits = 6)), " *
+                        "tr(A)=$(round(trA, digits = 2))"
+                )
             end
         end
 
@@ -885,16 +946,20 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
 
         if verbose && (iter <= 4 || iter % 10 == 0)
             data_ss = sum(w_vec[i] * (y_vec[i] - f_vec[i])^2 for i in 1:n_data)
-            println("Iter $iter: obj=$(round(curr_obj, sigdigits=6)), " *
-                    "SS=$(round(data_ss, sigdigits=6)), " *
-                    "θ=$(round.(theta, sigdigits=3))")
+            println(
+                "Iter $iter: obj=$(round(curr_obj, sigdigits = 6)), " *
+                    "SS=$(round(data_ss, sigdigits = 6)), " *
+                    "θ=$(round.(theta, sigdigits = 3))"
+            )
         end
 
         beta .= beta_new
 
         # Check convergence
         if iter >= 3 && abs(curr_obj - prev_obj) < alg.tol * max(abs(prev_obj), 1.0)
-            if verbose; println("Converged at iter $iter (objective stable)"); end
+            if verbose
+                println("Converged at iter $iter (objective stable)")
+            end
             conv_converged = true
             conv_reason = :converged_tol
             break
@@ -904,7 +969,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
 
     # ── Build solution ──
     p_opt = copy(beta)
-    pred  = simulate_psm(prob, p_opt)
+    pred = simulate_psm(prob, p_opt)
 
     # Data loss (weighted SS)
     data_loss = weighted_data_loss(prob, pred)
@@ -915,16 +980,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
         f_vec[k] = pred[ti, oi]
         k += 1
     end
-    compute_jacobian!(J, prob, p_opt, f_vec, n_times, n_obs; dam=dam,
-                      jac=alg.jac, fd_cfg=fd_cfg, grow=false)
+    compute_jacobian!(
+        J, prob, p_opt, f_vec, n_times, n_obs; dam = dam,
+        jac = alg.jac, fd_cfg = fd_cfg, grow = false
+    )
 
-    B_final  = build_B(theta)
-    W_irls   = irls_weights(prob.likelihood, y_vec, f_vec, w_vec)
-    JWJ      = J' * Diagonal(W_irls) * J
-    H_final  = JWJ + B_final
+    B_final = build_B(theta)
+    W_irls = irls_weights(prob.likelihood, y_vec, f_vec, w_vec)
+    JWJ = J' * Diagonal(W_irls) * J
+    H_final = JWJ + B_final
     maxd = maximum(abs.(diag(H_final)))
     for i in 1:n_p
-        H_final[i, i] += 1e-12 * maxd + 1e-15
+        H_final[i, i] += 1.0e-12 * maxd + 1.0e-15
     end
     edf = try
         tr(cholesky(Symmetric(H_final)) \ JWJ)
@@ -932,7 +999,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
         tr(H_final \ JWJ)
     end
 
-    pen_ss  = dot(p_opt, B_final * p_opt)
+    pen_ss = dot(p_opt, B_final * p_opt)
     obj_val = if prob.likelihood isa GaussianLikelihood
         0.5 * (data_loss + pen_ss)
     else
@@ -951,24 +1018,24 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
         NaN
     end
     ridge = length(theta) > 0 && conv_converged && isfinite(final_parameter_step) &&
-            final_parameter_step > _RIDGE_PARAM_TOL
+        final_parameter_step > _RIDGE_PARAM_TOL
     if ridge
         @warn "$crit_name: the objective converged but the parameters did not — " *
-              "one more PCLS step from the reported fit moves β by " *
-              "$(round(final_parameter_step, sigdigits=3)) (relative), above " *
-              "$(_RIDGE_PARAM_TOL). The fit stopped on a flat ridge of the " *
-              "penalized objective: the fitted FUNCTIONS are usable, but " *
-              "individual coefficients and their covariance are not pinned. " *
-              "See `convergence.ridge` and `convergence.final_parameter_step`." maxlog=1 _id=:gcv_ridge
+            "one more PCLS step from the reported fit moves β by " *
+            "$(round(final_parameter_step, sigdigits = 3)) (relative), above " *
+            "$(_RIDGE_PARAM_TOL). The fit stopped on a flat ridge of the " *
+            "penalized objective: the fitted FUNCTIONS are usable, but " *
+            "individual coefficients and their covariance are not pinned. " *
+            "See `convergence.ridge` and `convergence.final_parameter_step`." maxlog = 1 _id = :gcv_ridge
     end
 
     # Build ComponentArray for parameter access
     uf_syms = Symbol[a.name for a in prob.approximators]
     uf_vals = Vector{Float64}[]
-    offset  = 0
+    offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(uf_vals, Float64.(p_opt[offset+1:offset+np]))
+        push!(uf_vals, Float64.(p_opt[(offset + 1):(offset + np)]))
         offset += np
     end
     params = ComponentArray(NamedTuple{Tuple(uf_syms)}(Tuple(uf_vals)))
@@ -978,27 +1045,33 @@ function SciMLBase.solve(prob::PSMProblem, alg::GCVSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = p_opt[offset+1:offset+np]
+        params_k = p_opt[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
 
     if verbose
-        println("\nGCV final: data_loss=$(round(data_loss, sigdigits=6)), " *
-                "penalty=$(round(pen_ss, sigdigits=6)), " *
-                "EDF=$(round(edf, digits=2))")
-        println("Final θ: ", [round(t, sigdigits=4) for t in theta])
+        println(
+            "\nGCV final: data_loss=$(round(data_loss, sigdigits = 6)), " *
+                "penalty=$(round(pen_ss, sigdigits = 6)), " *
+                "EDF=$(round(edf, digits = 2))"
+        )
+        println("Final θ: ", [round(t, sigdigits = 4) for t in theta])
         if isfinite(gcv_val)
-            println("Final $crit_name: $(round(gcv_val, sigdigits=6))")
+            println("Final $crit_name: $(round(gcv_val, sigdigits = 6))")
         end
     end
 
-    PSMSolution(params, obj_val, data_loss, edf, copy(theta),
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (converged=conv_converged, iterations=conv_iters,
-                 reason=conv_reason, criterion=criterion,
-                 gcv=(criterion === :gcv ? gcv_val : NaN),
-                 ncv=(criterion === :ncv ? gcv_val : NaN),
-                 ridge=ridge, final_parameter_step=final_parameter_step))
+    return PSMSolution(
+        params, obj_val, data_loss, edf, copy(theta),
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            converged = conv_converged, iterations = conv_iters,
+            reason = conv_reason, criterion = criterion,
+            gcv = (criterion === :gcv ? gcv_val : NaN),
+            ncv = (criterion === :ncv ? gcv_val : NaN),
+            ridge = ridge, final_parameter_step = final_parameter_step,
+        )
+    )
 end

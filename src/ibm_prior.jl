@@ -31,22 +31,19 @@ function ibm_state(dt::Float64, q::Int, σ::Float64)
     Q = zeros(n, n)
     R = zeros(n, n)
 
-    for i in 0:n-1, j in 0:n-1
+    for i in 0:(n - 1), j in 0:(n - 1)
         # Transition matrix: Q[i,j] = dt^(j-i)/(j-i)! for j >= i
         if j >= i
-            Q[i+1, j+1] = dt^(j - i) / factorial(j - i)
+            Q[i + 1, j + 1] = dt^(j - i) / factorial(j - i)
         end
 
         # Variance matrix: R[i,j] = σ² dt^(2q-1-i-j) / ((2q-1-i-j)(q-1-i)!(q-1-j)!)
         exp_val = 2 * q - 1 - i - j
         if exp_val > 0
-            R[i+1, j+1] = σ^2 * dt^exp_val /
+            R[i + 1, j + 1] = σ^2 * dt^exp_val /
                 (exp_val * factorial(q - 1 - i) * factorial(q - 1 - j))
         end
     end
 
-    Q, R
+    return Q, R
 end
-
-
-

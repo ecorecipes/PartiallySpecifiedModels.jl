@@ -42,16 +42,16 @@ For the Matérn-3/2 kernel k(r)=σ²(1+√3 r/ℓ)e^{−√3 r/ℓ} on grid `t`,
 function _matern32_gp_matrices(t::Vector{Float64}, ℓ::Float64, σ2::Float64)
     n = length(t)
     s3 = sqrt(3.0)
-    C  = zeros(n, n); K1 = zeros(n, n); K2 = zeros(n, n)
+    C = zeros(n, n); K1 = zeros(n, n); K2 = zeros(n, n)
     for i in 1:n, j in 1:n
         d = t[i] - t[j]
         ad = abs(d)
         e = exp(-s3 * ad / ℓ)
-        C[i, j]  = σ2 * (1 + s3 * ad / ℓ) * e
+        C[i, j] = σ2 * (1 + s3 * ad / ℓ) * e
         K1[i, j] = -3σ2 / ℓ^2 * d * e
         K2[i, j] = 3σ2 / ℓ^2 * (1 - s3 * ad / ℓ) * e
     end
-    C, K1, K2
+    return C, K1, K2
 end
 
 """
@@ -65,34 +65,40 @@ function _magi_fit_hyperparams(td::Vector{Float64}, y::Vector{Float64}, obs_var:
     trange = maximum(td) - minimum(td)
     ybar = Statistics.mean(y)
     yc = y .- ybar
-    σ2_0 = max(Statistics.var(y), 1e-3)
+    σ2_0 = max(Statistics.var(y), 1.0e-3)
     nll = function (lp)
         ℓ = exp(lp[1]); σ2 = exp(lp[2])
         C, _, _ = _matern32_gp_matrices(td, ℓ, σ2)
-        M = Symmetric(C + (obs_var + 1e-8) * I)
-        F = cholesky(M, check=false)
-        issuccess(F) || return 1e10
-        0.5 * dot(yc, F \ yc) + sum(log, diag(F.U))
+        M = Symmetric(C + (obs_var + 1.0e-8) * I)
+        F = cholesky(M, check = false)
+        issuccess(F) || return 1.0e10
+        return 0.5 * dot(yc, F \ yc) + sum(log, diag(F.U))
     end
     ℓ, σ2 = trange / 4, σ2_0
     try
-        res = Optim.optimize(nll, [log(trange / 4), log(σ2_0)],
-                             Optim.NelderMead(), Optim.Options(iterations=150))
+        res = Optim.optimize(
+            nll, [log(trange / 4), log(σ2_0)],
+            Optim.NelderMead(), Optim.Options(iterations = 150)
+        )
         lp = Optim.minimizer(res)
         ℓ = clamp(exp(lp[1]), trange / 50, trange * 2)
-        σ2 = clamp(exp(lp[2]), 1e-4, 1e6)
+        σ2 = clamp(exp(lp[2]), 1.0e-4, 1.0e6)
     catch
     end
-    ℓ, σ2
+    return ℓ, σ2
 end
 
 _magi_linear_interp(xs, ys, xq) = begin
-    if xq <= xs[1]; return ys[1]; end
-    if xq >= xs[end]; return ys[end]; end
+    if xq <= xs[1]
+        return ys[1]
+    end
+    if xq >= xs[end]
+        return ys[end]
+    end
     j = searchsortedlast(xs, xq)
     j = clamp(j, 1, length(xs) - 1)
-    w = (xq - xs[j]) / (xs[j+1] - xs[j])
-    (1 - w) * ys[j] + w * ys[j+1]
+    w = (xq - xs[j]) / (xs[j + 1] - xs[j])
+    (1 - w) * ys[j] + w * ys[j + 1]
 end
 
 # ─── MAGI log-density (samples θ and the state grid X jointly) ───────
@@ -118,7 +124,7 @@ struct MAGILogDensity{P <: PSMProblem}
     mmap::Vector{Matrix{Float64}}      # 'K C⁻¹
     Kstar_inv::Vector{Matrix{Float64}}
     μ::Vector{Vector{Float64}}         # GP prior mean per component
-    penalties::Vector{Tuple{Int,Int,Matrix{Float64}}}  # precomputed (off, nk, S)
+    penalties::Vector{Tuple{Int, Int, Matrix{Float64}}}  # precomputed (off, nk, S)
 end
 
 LogDensityProblems.dimension(ld::MAGILogDensity) = ld.n_params + ld.n_vars * ld.n_grid
@@ -129,18 +135,18 @@ function _magi_build_uf(prob, theta)
     uf_entries = Pair{Symbol, Any}[]
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = theta[offset+1:offset+np]
+        params_k = theta[(offset + 1):(offset + np)]
         offset += np
         push!(uf_entries, approx.name => build_evaluator(approx, params_k))
     end
-    merge(NamedTuple(uf_entries), prob.known_params)
+    return merge(NamedTuple(uf_entries), prob.known_params)
 end
 
-function _magi_logposterior(ld::MAGILogDensity, v::AbstractVector{T}) where T
+function _magi_logposterior(ld::MAGILogDensity, v::AbstractVector{T}) where {T}
     prob = ld.prob
     n_vars = ld.n_vars; n_grid = ld.n_grid; np = ld.n_params
     theta = @view v[1:np]
-    Xflat = @view v[np+1:end]
+    Xflat = @view v[(np + 1):end]
     # X[i, d] = state d at grid point i
     X = reshape(Xflat, n_grid, n_vars)
 
@@ -192,17 +198,17 @@ function _magi_logposterior(ld::MAGILogDensity, v::AbstractVector{T}) where T
     # Parameter prior (precomputed smoothing penalties + broad ridge)
     inv_ps = T(0.5) / T(ld.prior_scale)
     for (off, nk, S) in ld.penalties
-        pk = @view theta[off+1:off+nk]
+        pk = @view theta[(off + 1):(off + nk)]
         lp -= inv_ps * dot(pk, S * pk)
     end
     lp -= T(0.5) / T(100.0 * ld.prior_scale) * dot(theta, theta)
-    lp
+    return lp
 end
 
-function LogDensityProblems.logdensity(ld::MAGILogDensity, v::AbstractVector)
+function LogDensityProblems.logdensity(ld::MAGILogDensity, v::AbstractVector{<:Real})
     T = eltype(v)
     val = _magi_logposterior(ld, v)
-    isfinite(ForwardDiff.value(val)) ? val : T(-1e10)
+    return isfinite(ForwardDiff.value(val)) ? val : T(-1.0e10)
 end
 
 # ─── Main solve method ──────────────────────────────────────────────
@@ -244,9 +250,11 @@ are dropped from the data term, the GP hyperparameter fit and the state
 initialization.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
-    _validate_problem(prob, "MagiSolver"; require_continuous=true,
-                      reject_delays=true, delay_reason=
-                      "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t).")
+    _validate_problem(
+        prob, "MagiSolver"; require_continuous = true,
+        reject_delays = true, delay_reason =
+            "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t)."
+    )
     _require_gaussian_likelihood(prob, "MagiSolver")
     verbose = alg.verbose
     u0v = _resolve_u0_init(prob)
@@ -258,8 +266,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     # observation timestamp verbatim so data are never snapped to a wrong time,
     # then augment with evenly spaced infill points up to at least n_gridpoints.
     grid_pts = sort(unique(data_times))
-    tol_t = 1e-10 * max(tf - t0, 1.0)
-    for t_in in range(t0, tf, length=alg.n_gridpoints)
+    tol_t = 1.0e-10 * max(tf - t0, 1.0)
+    for t_in in range(t0, tf, length = alg.n_gridpoints)
         if !any(tg -> abs(tg - t_in) <= tol_t, grid_pts)
             push!(grid_pts, Float64(t_in))
         end
@@ -286,13 +294,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     # distorting the posterior.
     if alg.sigma !== nothing
         length(alg.sigma) == n_vars ||
-            error("MagiSolver: sigma must supply one observation SD per " *
-                  "state component ($n_vars); got length $(length(alg.sigma)).")
+            error(
+            "MagiSolver: sigma must supply one observation SD per " *
+                "state component ($n_vars); got length $(length(alg.sigma))."
+        )
         all(>(0.0), alg.sigma) ||
             error("MagiSolver: sigma entries must be positive.")
         alg.obs_var === nothing ||
-            error("MagiSolver: specify observation noise via sigma " *
-                  "(per-state SDs) or obs_var (shared variance), not both.")
+            error(
+            "MagiSolver: specify observation noise via sigma " *
+                "(per-state SDs) or obs_var (shared variance), not both."
+        )
         obs_var_vec = alg.sigma .^ 2
     elseif alg.obs_var !== nothing
         obs_var_vec = fill(alg.obs_var, n_vars)
@@ -313,17 +325,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
             n >= 4 || continue
             acc = 0.0
             for i in 2:(n - 1)
-                den = tv[i+1] - tv[i-1]
+                den = tv[i + 1] - tv[i - 1]
                 den > 0 || continue
-                a = (tv[i+1] - tv[i]) / den
-                b = (tv[i] - tv[i-1]) / den
-                ε = yv[i] - a * yv[i-1] - b * yv[i+1]
+                a = (tv[i + 1] - tv[i]) / den
+                b = (tv[i] - tv[i - 1]) / den
+                ε = yv[i] - a * yv[i - 1] - b * yv[i + 1]
                 acc += ε^2 / (a^2 + b^2 + 1)
             end
-            push!(ests, max(acc / (n - 2), 1e-10))
+            push!(ests, max(acc / (n - 2), 1.0e-10))
         end
         obs_var = isempty(ests) ? 0.01 : Statistics.mean(ests)
-        verbose && println("MAGI: estimated obs_var = $(round(obs_var, sigdigits=3))")
+        verbose && println("MAGI: estimated obs_var = $(round(obs_var, sigdigits = 3))")
         obs_var_vec = fill(obs_var, n_vars)
     end
 
@@ -367,9 +379,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
         end
         ℓ = ells[d]; σ2 = sig2s[d]; ybar = ybars[d]
         C, K1, K2 = _matern32_gp_matrices(grid_times, ℓ, σ2)
-        jitter_c = max(1e-7 * σ2, 1e-10)
+        jitter_c = max(1.0e-7 * σ2, 1.0e-10)
         # Derivative-scale jitter: diag(K2) = 3 σ² / ℓ² for Matérn-3/2
-        jitter_k = max(1e-6 * (3.0 * σ2 / ℓ^2), 1e-9)
+        jitter_k = max(1.0e-6 * (3.0 * σ2 / ℓ^2), 1.0e-9)
         Cf = cholesky(Symmetric(C + jitter_c * I))
         Ci = inv(Cf)
         m = K1 * Ci
@@ -379,7 +391,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
         Kstar_inv[d] = Matrix(inv(cholesky(Kstar)))
         μ[d] = fill(ybar, n_grid)
         if verbose
-            println("MAGI: component $d  ℓ=$(round(ℓ,sigdigits=3)) σ²=$(round(σ2,sigdigits=3))")
+            println("MAGI: component $d  ℓ=$(round(ℓ, sigdigits = 3)) σ²=$(round(σ2, sigdigits = 3))")
         end
     end
 
@@ -390,7 +402,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     end
     v0 = vcat(theta0, vec(Xinit))
 
-    magi_penalties = Tuple{Int,Int,Matrix{Float64}}[]
+    magi_penalties = Tuple{Int, Int, Matrix{Float64}}[]
     let off = 0
         for approx in prob.approximators
             nk = nparams(approx)
@@ -402,9 +414,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
         end
     end
 
-    ld = MAGILogDensity(prob, grid_times, obs_indices, obs_var_vec, alg.prior_scale,
-                        temper, n_vars, n_grid, n_params, Cinv, mmap, Kstar_inv, μ,
-                        magi_penalties)
+    ld = MAGILogDensity(
+        prob, grid_times, obs_indices, obs_var_vec, alg.prior_scale,
+        temper, n_vars, n_grid, n_params, Cinv, mmap, Kstar_inv, μ,
+        magi_penalties
+    )
 
     ld_ad = LogDensityProblemsAD.ADgradient(Val(:ForwardDiff), ld)
 
@@ -418,8 +432,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
             g
         end
         try
-            res = Optim.optimize(negf, negg!, v0, Optim.LBFGS(),
-                                 Optim.Options(iterations=60, show_trace=false))
+            res = Optim.optimize(
+                negf, negg!, v0, Optim.LBFGS(),
+                Optim.Options(iterations = 60, show_trace = false)
+            )
             if isfinite(Optim.minimum(res)) && Optim.minimum(res) < negf(v0)
                 v0 = Optim.minimizer(res)
             end
@@ -434,9 +450,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     # n_adapts must equal n_warmup so all discarded draws are adaptation
     # and all retained draws come from the frozen kernel.
     rng_magi = alg.rng_seed === nothing ? Random.default_rng() : Random.Xoshiro(alg.rng_seed)
-    chain_raw = AbstractMCMC.sample(rng_magi, ld_ad, nuts, n_total;
-                                    n_adapts=alg.n_warmup,
-                                    initial_params=v0, progress=verbose)
+    chain_raw = AbstractMCMC.sample(
+        rng_magi, ld_ad, nuts, n_total;
+        n_adapts = alg.n_warmup,
+        initial_params = v0, progress = verbose
+    )
 
     n_keep = alg.n_samples
     sample_matrix = zeros(n_keep, n_params)       # θ samples only
@@ -450,7 +468,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     for i in 1:n_keep
         z = chain_raw[alg.n_warmup + i].z.θ
         sample_matrix[i, :] = z[1:n_params]
-        state_mean .+= reshape(z[n_params+1:end], n_grid, n_vars) ./ n_keep
+        state_mean .+= reshape(z[(n_params + 1):end], n_grid, n_vars) ./ n_keep
         mean_logpost += _magi_logposterior(ld, z) / n_keep
     end
 
@@ -461,13 +479,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     chains = MCMCChains.Chains(sample_matrix, Symbol.(param_names))
 
     # Posterior mean of the pooled draws (a point summary; not a MAP)
-    posterior_mean_beta = vec(Statistics.mean(sample_matrix, dims=1))
+    posterior_mean_beta = vec(Statistics.mean(sample_matrix, dims = 1))
     map_beta = posterior_mean_beta  # retained name for downstream code
     uf_evals = Dict{Symbol, Any}()
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = map_beta[offset+1:offset+np]
+        params_k = map_beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -476,7 +494,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => map_beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => map_beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
@@ -505,12 +523,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::MagiSolver)
     # is loop exhaustion — `:maxiters`, the same taxonomy the iterative
     # solvers use. Assess the sampler with the R̂/ESS diagnostics of
     # `convergence.chains`, not with this flag.
-    PSMSolution(params, -mean_logpost, data_loss, Float64(n_params), Float64[],
-                pred, Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (method=:magi, chains=chains, state_mean=state_mean,
-                 grid_times=grid_times, obs_indices=obs_indices,
-                 temper=temper, mean_logposterior=mean_logpost,
-                 converged=false, reason=:maxiters,
-                 iterations=n_total))
+    return PSMSolution(
+        params, -mean_logpost, data_loss, Float64(n_params), Float64[],
+        pred, Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            method = :magi, chains = chains, state_mean = state_mean,
+            grid_times = grid_times, obs_indices = obs_indices,
+            temper = temper, mean_logposterior = mean_logpost,
+            converged = false, reason = :maxiters,
+            iterations = n_total,
+        )
+    )
 end

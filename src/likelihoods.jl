@@ -16,18 +16,26 @@ _normpdf(x::Real) = _INV_SQRT_2PI * exp(-0.5 * x^2)
 """Standard normal CDF Φ(x) via rational approximation (Abramowitz & Stegun 26.2.17)."""
 function _normcdf(x::Real)
     # Accuracy: |ε| < 7.5e-8
-    if x >= 0
+    return if x >= 0
         t = 1.0 / (1.0 + 0.2316419 * x)
-        poly = t * (0.319381530 + t * (-0.356563782 +
-               t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+        poly = t * (
+            0.31938153 + t * (
+                -0.356563782 +
+                    t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))
+            )
+        )
         1.0 - _normpdf(x) * poly
     else
         # Compute the small tail DIRECTLY: 1 − Φ(−x) cancels catastrophically
         # below x ≈ −7.5 (Φ underflows against 1), which inflated the
         # TruncatedNormal information ~300× in the far tail.
         t = 1.0 / (1.0 - 0.2316419 * x)
-        poly = t * (0.319381530 + t * (-0.356563782 +
-               t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+        poly = t * (
+            0.31938153 + t * (
+                -0.356563782 +
+                    t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))
+            )
+        )
         _normpdf(x) * poly
     end
 end
@@ -45,7 +53,7 @@ function _norm_tail_moments(t::Real)
         r = k / denom
         variance = (r / denom) * (1 - variance)
     end
-    r, variance
+    return r, variance
 end
 
 """
@@ -68,7 +76,7 @@ whole function. Going through the (tiny, fully accurate) upper tail
 instead keeps ~1e-16 relative accuracy for every x > 0.
 """
 function _normlogcdf(x::Real)
-    if x > 0.0
+    return if x > 0.0
         # Φ(x) = 1 − Φ(−x) with Φ(−x) ≤ ½ computed to full relative
         # precision by the branches below; log1p is exact for tiny inputs.
         log1p(-exp(_normlogcdf(-x)))
@@ -80,7 +88,7 @@ function _normlogcdf(x::Real)
         term = x
         s = x
         n = 0
-        while abs(term) > 1e-17 * abs(s) && n < 200
+        while abs(term) > 1.0e-17 * abs(s) && n < 200
             n += 1
             term *= x * x / (2n + 1)
             s += term
@@ -107,7 +115,7 @@ function _truncated_normal_moments(fam::TruncatedNormalLikelihood, mu::Real)
         return a + σ * r, variance
     end
     λ = exp(-0.5 * ξ^2 - 0.5 * log(2π) - _normlogcdf(ξ))
-    mu + σ * λ, 1 - λ * (ξ + λ)
+    return mu + σ * λ, 1 - λ * (ξ + λ)
 end
 
 function _truncated_normal_loglik(fam::TruncatedNormalLikelihood, y::Real, mu::Real)
@@ -121,7 +129,7 @@ function _truncated_normal_loglik(fam::TruncatedNormalLikelihood, y::Real, mu::R
         return log(t + r) - log(σ) - d * (t + 0.5 * d)
     end
     z = (y - mu) / σ
-    -0.5 * z^2 - log(σ) - 0.5 * log(2π) - _normlogcdf(ξ)
+    return -0.5 * z^2 - log(σ) - 0.5 * log(2π) - _normlogcdf(ξ)
 end
 
 # ─── log Γ (Lanczos; avoids a SpecialFunctions dependency) ──────────
@@ -129,9 +137,11 @@ end
 """Log-gamma via the Lanczos approximation (g=7), accurate to ~1e-13 for x>0."""
 function _loggamma(x::Real)
     g = 7.0
-    c = (0.99999999999980993, 676.5203681218851, -1259.1392167224028,
-         771.32342877765313, -176.61502916214059, 12.507343278686905,
-         -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7)
+    c = (
+        0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905,
+        -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+    )
     if x < 0.5
         return log(π / abs(sin(π * x))) - _loggamma(1 - x)
     end
@@ -141,7 +151,7 @@ function _loggamma(x::Real)
     for i in 2:9
         a += c[i] / (x + (i - 1))
     end
-    0.5 * log(2π) + (x + 0.5) * log(t) - t + log(a)
+    return 0.5 * log(2π) + (x + 0.5) * log(t) - t + log(a)
 end
 
 # ─── Cell usability (the package-wide masking convention) ───────────
@@ -186,7 +196,7 @@ function _n_usable(y::AbstractVector, w::AbstractVector)
     for i in eachindex(y)
         _usable(y[i], w[i]) && (c += 1)
     end
-    c
+    return c
 end
 
 # ─── Log-likelihood functions ───────────────────────────────────────
@@ -203,18 +213,22 @@ normalizing constants and are mutually comparable (e.g. for AIC). The
 elsewhere, so the −(n/2)log(2πσ²) term is omitted and Gaussian values are
 NOT comparable across families.
 """
-function log_likelihood(::GaussianLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        ::GaussianLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
         ll -= 0.5 * w[i] * (y[i] - mu[i])^2
     end
-    ll
+    return ll
 end
 
-function log_likelihood(::PoissonLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        ::PoissonLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
@@ -224,86 +238,98 @@ function log_likelihood(::PoissonLikelihood, y::AbstractVector,
         # nonpositive. (Flooring at 1e-10 here while the weights used
         # max(|μ|, 1e-6) put a flat cliff in the objective exactly where
         # the curvature was still finite.) Identity for healthy μ > 1e-6.
-        mu_i = max(abs(mu[i]), 1e-6)
+        mu_i = max(abs(mu[i]), 1.0e-6)
         kern = y[i] > 0 ? y[i] * log(mu_i) - mu_i : -mu_i
         ll += w[i] * (kern - _loggamma(y[i] + 1))   # − log(y!)
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::NegativeBinomialLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::NegativeBinomialLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     θ = fam.theta
     lgθ = _loggamma(θ)
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
-        mu_i = max(abs(mu[i]), 1e-6)
+        mu_i = max(abs(mu[i]), 1.0e-6)
         kern = y[i] * log(mu_i / (mu_i + θ)) + θ * log(θ / (mu_i + θ))
         norm = _loggamma(y[i] + θ) - lgθ - _loggamma(y[i] + 1)
         ll += w[i] * (kern + norm)
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::TruncatedNormalLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::TruncatedNormalLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
         ll += w[i] * _truncated_normal_loglik(fam, y[i], mu[i])
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::GammaLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::GammaLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ν = 1.0 / fam.phi
     lgν = _loggamma(ν)
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
-        yi = max(y[i], 1e-10)
-        mi = max(abs(mu[i]), 1e-6)
+        yi = max(y[i], 1.0e-10)
+        mi = max(abs(mu[i]), 1.0e-6)
         ll += w[i] * (ν * log(ν / mi) + (ν - 1.0) * log(yi) - ν * yi / mi - lgν)
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::LogNormalLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::LogNormalLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     σ = fam.sigma
     c = -log(σ) - 0.5 * log(2π)
     inv_2s2 = 0.5 / (σ * σ)
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
-        yi = max(y[i], 1e-10)
-        mi = max(abs(mu[i]), 1e-6)
+        yi = max(y[i], 1.0e-10)
+        mi = max(abs(mu[i]), 1.0e-6)
         ly = log(yi)
         d = ly - log(mi)
         ll += w[i] * (c - ly - inv_2s2 * d * d)
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::BinomialLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::BinomialLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     n = fam.n_trials
     lgn = _loggamma(n + 1.0)
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
         yi = clamp(y[i], 0.0, Float64(n))
-        pi = clamp(mu[i], 1e-6, 1.0 - 1e-6)
+        pi = clamp(mu[i], 1.0e-6, 1.0 - 1.0e-6)
         norm = lgn - _loggamma(yi + 1.0) - _loggamma(n - yi + 1.0)
         ll += w[i] * (norm + yi * log(pi) + (n - yi) * log1p(-pi))
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::StudentTLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::StudentTLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ν = fam.df; σ = fam.sigma
     c = _loggamma(0.5 * (ν + 1.0)) - _loggamma(0.5 * ν) - 0.5 * log(π * ν) - log(σ)
     ll = 0.0
@@ -312,17 +338,19 @@ function log_likelihood(fam::StudentTLikelihood, y::AbstractVector,
         z = (y[i] - mu[i]) / σ
         ll += w[i] * (c - 0.5 * (ν + 1.0) * log1p((z * z) / ν))
     end
-    ll
+    return ll
 end
 
-function log_likelihood(fam::CustomLikelihood, y::AbstractVector,
-                        mu::AbstractVector, w::AbstractVector)
+function log_likelihood(
+        fam::CustomLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ll = 0.0
     for i in eachindex(y)
         _usable(y[i], w[i]) || continue
         ll += w[i] * fam.loglik_scalar(y[i], mu[i])
     end
-    ll
+    return ll
 end
 
 # ─── Pointwise log-likelihood (single observation) ──────────────────
@@ -352,48 +380,48 @@ loglik_pointwise(::GaussianLikelihood, y::Real, mu::Real) =
 function loglik_pointwise(::PoissonLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
     # Same μ ≤ 0 convention as log_likelihood/irls_weights: max(|μ|, 1e-6).
-    mu_c = max(abs(mu), 1e-6)
+    mu_c = max(abs(mu), 1.0e-6)
     kern = y > 0 ? y * log(mu_c) - mu_c : -mu_c
-    kern - _loggamma(y + 1)
+    return kern - _loggamma(y + 1)
 end
 
 function loglik_pointwise(fam::NegativeBinomialLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
     θ = fam.theta
-    mu_c = max(abs(mu), 1e-6)
+    mu_c = max(abs(mu), 1.0e-6)
     kern = y * log(mu_c / (mu_c + θ)) + θ * log(θ / (mu_c + θ))
-    kern + _loggamma(y + θ) - _loggamma(θ) - _loggamma(y + 1)
+    return kern + _loggamma(y + θ) - _loggamma(θ) - _loggamma(y + 1)
 end
 
 function loglik_pointwise(fam::TruncatedNormalLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
-    _truncated_normal_loglik(fam, y, mu)
+    return _truncated_normal_loglik(fam, y, mu)
 end
 
 function loglik_pointwise(fam::GammaLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
     ν = 1.0 / fam.phi
-    yi = max(y, 1e-10)
-    mi = max(abs(mu), 1e-6)
-    ν * log(ν / mi) + (ν - 1.0) * log(yi) - ν * yi / mi - _loggamma(ν)
+    yi = max(y, 1.0e-10)
+    mi = max(abs(mu), 1.0e-6)
+    return ν * log(ν / mi) + (ν - 1.0) * log(yi) - ν * yi / mi - _loggamma(ν)
 end
 
 function loglik_pointwise(fam::LogNormalLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
     σ = fam.sigma
-    yi = max(y, 1e-10)
-    mi = max(abs(mu), 1e-6)
+    yi = max(y, 1.0e-10)
+    mi = max(abs(mu), 1.0e-6)
     ly = log(yi)
     d = ly - log(mi)
-    -ly - log(σ) - 0.5 * log(2π) - 0.5 * (d * d) / (σ * σ)
+    return -ly - log(σ) - 0.5 * log(2π) - 0.5 * (d * d) / (σ * σ)
 end
 
 function loglik_pointwise(fam::BinomialLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
     n = fam.n_trials
     yi = clamp(y, 0.0, Float64(n))
-    pi = clamp(mu, 1e-6, 1.0 - 1e-6)
-    _loggamma(n + 1.0) - _loggamma(yi + 1.0) - _loggamma(n - yi + 1.0) +
+    pi = clamp(mu, 1.0e-6, 1.0 - 1.0e-6)
+    return _loggamma(n + 1.0) - _loggamma(yi + 1.0) - _loggamma(n - yi + 1.0) +
         yi * log(pi) + (n - yi) * log1p(-pi)
 end
 
@@ -401,7 +429,7 @@ function loglik_pointwise(fam::StudentTLikelihood, y::Real, mu::Real)
     !isfinite(y) && return zero(y * mu)
     ν = fam.df; σ = fam.sigma
     z = (y - mu) / σ
-    _loggamma(0.5 * (ν + 1.0)) - _loggamma(0.5 * ν) - 0.5 * log(π * ν) - log(σ) -
+    return _loggamma(0.5 * (ν + 1.0)) - _loggamma(0.5 * ν) - 0.5 * log(π * ν) - log(σ) -
         0.5 * (ν + 1.0) * log1p((z * z) / ν)
 end
 
@@ -442,31 +470,37 @@ formulae give whenever `y` is finite; the guard matters when `y` is NaN
 differentiating `loglik_scalar(y, ·)`, which returns NaN for a NaN `y`
 and would then be multiplied by `w = 0` to give NaN, not 0.
 """
-function irls_weights(::GaussianLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        ::GaussianLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     wt = copy(w)
     for i in eachindex(wt)
         _usable(y[i], w[i]) || (wt[i] = zero(eltype(wt)))
     end
-    wt
+    return wt
 end
 
-function irls_weights(::PoissonLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        ::PoissonLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     # Identity link, V(μ) = μ → W̃ = w / μ
     wt = similar(w)
     for i in eachindex(w)
         if !_usable(y[i], w[i])
             wt[i] = zero(eltype(wt)); continue
         end
-        mu_i = max(abs(mu[i]), 1e-6)
+        mu_i = max(abs(mu[i]), 1.0e-6)
         wt[i] = w[i] / mu_i
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::NegativeBinomialLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::NegativeBinomialLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     # Identity link, V(μ) = μ + μ²/θ → W̃ = w / V(μ)
     θ = fam.theta
     wt = similar(w)
@@ -474,14 +508,16 @@ function irls_weights(fam::NegativeBinomialLikelihood, y::AbstractVector,
         if !_usable(y[i], w[i])
             wt[i] = zero(eltype(wt)); continue
         end
-        mu_i = max(abs(mu[i]), 1e-6)
+        mu_i = max(abs(mu[i]), 1.0e-6)
         wt[i] = w[i] / (mu_i + mu_i^2 / θ)
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::TruncatedNormalLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::TruncatedNormalLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     # For TruncatedNormal(a, σ), the observed (= Fisher) information is:
     #   I(μ) = (1/σ²)(1 - ξ·λ(ξ) - λ(ξ)²)
     # where ξ = (μ-a)/σ, λ(ξ) = φ(ξ)/Φ(ξ) (inverse Mills ratio), from
@@ -496,55 +532,63 @@ function irls_weights(fam::TruncatedNormalLikelihood, y::AbstractVector,
         end
         _, variance = _truncated_normal_moments(fam, mu[i])
         info = variance / σ^2
-        wt[i] = w[i] * max(info, 1e-10)
+        wt[i] = w[i] * max(info, 1.0e-10)
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::GammaLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::GammaLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ϕ = fam.phi
     wt = similar(w)
     for i in eachindex(w)
         if !_usable(y[i], w[i])
             wt[i] = zero(eltype(wt)); continue
         end
-        mi = max(abs(mu[i]), 1e-6)
+        mi = max(abs(mu[i]), 1.0e-6)
         wt[i] = w[i] / (ϕ * mi * mi)
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::LogNormalLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::LogNormalLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     s2 = fam.sigma^2
     wt = similar(w)
     for i in eachindex(w)
         if !_usable(y[i], w[i])
             wt[i] = zero(eltype(wt)); continue
         end
-        mi = max(abs(mu[i]), 1e-6)
+        mi = max(abs(mu[i]), 1.0e-6)
         wt[i] = w[i] / (s2 * mi * mi)
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::BinomialLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::BinomialLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     n = Float64(fam.n_trials)
     wt = similar(w)
     for i in eachindex(w)
         if !_usable(y[i], w[i])
             wt[i] = zero(eltype(wt)); continue
         end
-        pi = clamp(mu[i], 1e-6, 1.0 - 1e-6)
+        pi = clamp(mu[i], 1.0e-6, 1.0 - 1.0e-6)
         wt[i] = w[i] * n / (pi * (1.0 - pi))
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::StudentTLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::StudentTLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     ν = fam.df; s2 = fam.sigma^2
     wt = similar(w)
     for i in eachindex(w)
@@ -556,11 +600,13 @@ function irls_weights(fam::StudentTLikelihood, y::AbstractVector,
         # satisfies W̃_i * (y_i - μ_i) == w_i * ∂ℓ/∂μ_i identically.
         wt[i] = w[i] * (ν + 1.0) / (ν * s2 + r * r)
     end
-    wt
+    return wt
 end
 
-function irls_weights(fam::CustomLikelihood, y::AbstractVector,
-                      mu::AbstractVector, w::AbstractVector)
+function irls_weights(
+        fam::CustomLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     # Derive via ForwardDiff: w̃_i = w_i × (-∂²ℓ/∂μ²)
     wt = similar(w)
     for i in eachindex(w)
@@ -572,9 +618,9 @@ function irls_weights(fam::CustomLikelihood, y::AbstractVector,
             μ -> ForwardDiff.derivative(μ2 -> fam.loglik_scalar(yi, μ2), μ),
             mu[i]
         )
-        wt[i] = w[i] * max(neg_d2l, 1e-10)
+        wt[i] = w[i] * max(neg_d2l, 1.0e-10)
     end
-    wt
+    return wt
 end
 
 # ─── Working residual (z − η) for Fisher scoring ────────────────────
@@ -664,9 +710,9 @@ function _working_residual_scalar(fam::TruncatedNormalLikelihood, y::Real, mu::R
     mean_y, variance = _truncated_normal_moments(fam, mu)
     # Same guarded information as `irls_weights`, so W̃·(z−η) = w·score holds
     # even where the floor is active.
-    info = max(variance / σ^2, 1e-10)
+    info = max(variance / σ^2, 1.0e-10)
     score = (y - mean_y) / σ^2
-    score / info
+    return score / info
 end
 
 """
@@ -687,23 +733,24 @@ The cost is one extra first-derivative sweep alongside the second-derivative
 sweep `irls_weights` already performs.
 """
 function _working_residual_scalar(fam::LogNormalLikelihood, y::Real, mu::Real)
-    yi = max(y, 1e-10)
-    mi = max(abs(mu), 1e-6)
-    mi * (log(yi) - log(mi))
+    yi = max(y, 1.0e-10)
+    mi = max(abs(mu), 1.0e-6)
+    return mi * (log(yi) - log(mi))
 end
 
 function _working_residual_scalar(fam::BinomialLikelihood, y::Real, mu::Real)
     n = Float64(fam.n_trials)
     yi = clamp(y, 0.0, n)
-    pi = clamp(mu, 1e-6, 1.0 - 1e-6)
-    yi / n - pi
+    pi = clamp(mu, 1.0e-6, 1.0 - 1.0e-6)
+    return yi / n - pi
 end
 
 function _working_residual_scalar(fam::CustomLikelihood, y::Real, mu::Real)
     score = ForwardDiff.derivative(m -> fam.loglik_scalar(y, m), mu)
     neg_d2l = -ForwardDiff.derivative(
-        m -> ForwardDiff.derivative(m2 -> fam.loglik_scalar(y, m2), m), mu)
-    score / max(neg_d2l, 1e-10)
+        m -> ForwardDiff.derivative(m2 -> fam.loglik_scalar(y, m2), m), mu
+    )
+    return score / max(neg_d2l, 1.0e-10)
 end
 
 # The vector form is a broadcast of the scalar one — deliberately ONE
@@ -711,8 +758,10 @@ end
 # one for the LAML/GCV pseudodata and a scalar one for the collocation
 # residual rows) is precisely how a fix lands in one solver and not its
 # sibling, which is the defect class this package keeps rediscovering.
-function _working_residual(fam::AbstractLikelihood, y::AbstractVector,
-                           mu::AbstractVector, w::AbstractVector)
+function _working_residual(
+        fam::AbstractLikelihood, y::AbstractVector,
+        mu::AbstractVector, w::AbstractVector
+    )
     T = float(promote_type(eltype(y), eltype(mu)))
     out = Vector{T}(undef, length(y))
     @inbounds for i in eachindex(y)
@@ -722,6 +771,5 @@ function _working_residual(fam::AbstractLikelihood, y::AbstractVector,
             out[i] = _working_residual_scalar(fam, y[i], mu[i])
         end
     end
-    out
+    return out
 end
-

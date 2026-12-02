@@ -40,19 +40,19 @@ function sir_true!(du, u, p, t)
     β = true_β(I)
     du[1] = -β * S * I / N
     du[2] = β * S * I / N - γ * I
-    du[3] = γ * I
+    return du[3] = γ * I
 end
 
 u0_true = [N - 1.0, 1.0, 0.0]
 prob_true = ODEProblem(sir_true!, u0_true, tspan)
-sol_true = OrdinaryDiffEq.solve(prob_true, Tsit5(); saveat=data_times)
+sol_true = OrdinaryDiffEq.solve(prob_true, Tsit5(); saveat = data_times)
 
 # Extract observations: S and I with Gaussian noise
 S_obs = Float64[sol_true(t)[1] + 5.0 * randn() for t in data_times]
 I_obs = Float64[max(sol_true(t)[2] + 2.0 * randn(), 0.1) for t in data_times]
 
 println("Synthetic SIR-UDE data: $(length(data_times)) observations")
-println("Peak I: $(round(maximum([sol_true(t)[2] for t in data_times]), digits=1))")
+println("Peak I: $(round(maximum([sol_true(t)[2] for t in data_times]), digits = 1))")
 
 # ─── Define PSM dynamics with neural β ───────────────────────────
 
@@ -64,7 +64,7 @@ function sir_neural!(du, u, p, t)
     foi = max(β, 0.001) * S * I / N_val
     du[1] = -foi
     du[2] = foi - γ_val * I
-    du[3] = γ_val * I
+    return du[3] = γ_val * I
 end
 
 # ─── Neural network approximator ─────────────────────────────────
@@ -80,9 +80,11 @@ nn_model = Lux.Chain(
 # stable optimization. Match it to the observed I range (with margin).
 I_domain = (0.0, ceil(maximum(I_obs) / 10) * 10 + 10)
 
-approx_β = NeuralApproximator(:β, nn_model;
-                               domain = I_domain,
-                               rng_seed = 42)
+approx_β = NeuralApproximator(
+    :β, nn_model;
+    domain = I_domain,
+    rng_seed = 42
+)
 
 println("Neural network parameters: $(nparams(approx_β))")
 
@@ -93,25 +95,27 @@ u0 = [N - 1.0, 1.0, 0.0]
 # Observe both S and I
 data_values = hcat(S_obs, I_obs)
 
-prob = PSMProblem(sir_neural!, u0, tspan, [approx_β];
+prob = PSMProblem(
+    sir_neural!, u0, tspan, [approx_β];
     data_times = data_times,
     data_values = data_values,
     obs_to_state = [1, 2],  # observe S and I
     known_params = (γ = γ, N = N),
     likelihood = GaussianLikelihood(),
     solver = Tsit5(),
-    abstol = 1e-6,
-    reltol = 1e-6)
+    abstol = 1.0e-6,
+    reltol = 1.0e-6
+)
 
 # ─── Solve ────────────────────────────────────────────────────────
 
 println("\nFitting SIR with neural β(I) via LAML...")
-sol = solve(prob, LAML(maxiters=50, verbose=true))
+sol = solve(prob, LAML(maxiters = 50, verbose = true))
 
 println("\n" * "="^60)
 println("Results:")
 println("  Data loss (SS): ", @sprintf("%.4e", sol.data_loss))
-println("  EDF:            ", round(sol.edf, digits=2))
+println("  EDF:            ", round(sol.edf, digits = 2))
 
 # ─── Compare fitted β(I) to truth ────────────────────────────────
 
@@ -120,8 +124,10 @@ println("  EDF:            ", round(sol.edf, digits=2))
 β_laml = sol.unknown_functions[:β]
 println("\nβ(I) comparison (true vs LAML-fitted):")
 for I_val in [1.0, 10.0, 25.0, 50.0, 70.0]
-    @printf("  I=%5.1f: true=%.4f, fitted=%.4f\n",
-            I_val, true_β(I_val), β_laml(I_val))
+    @printf(
+        "  I=%5.1f: true=%.4f, fitted=%.4f\n",
+        I_val, true_β(I_val), β_laml(I_val)
+    )
 end
 
 # ─── UDE-style fit with AdamSolver ───────────────────────────────
@@ -132,7 +138,7 @@ end
 # mapping than LAML's IRLS linearization. 2000 iterations take only a
 # few seconds for this small network.
 println("\nFitting SIR with neural β(I) via AdamSolver (UDE-style)...")
-sol_adam = solve(prob, AdamSolver(maxiters=2000, lr=0.01, verbose=false))
+sol_adam = solve(prob, AdamSolver(maxiters = 2000, lr = 0.01, verbose = false))
 
 println("\n" * "="^60)
 println("AdamSolver results:")
@@ -141,6 +147,8 @@ println("  Data loss (SS): ", @sprintf("%.4e", sol_adam.data_loss))
 β_adam = sol_adam.unknown_functions[:β]
 println("\nβ(I) comparison (true vs LAML vs Adam):")
 for I_val in [1.0, 10.0, 25.0, 50.0, 70.0]
-    @printf("  I=%5.1f: true=%.4f, LAML=%.4f, Adam=%.4f\n",
-            I_val, true_β(I_val), β_laml(I_val), β_adam(I_val))
+    @printf(
+        "  I=%5.1f: true=%.4f, LAML=%.4f, Adam=%.4f\n",
+        I_val, true_β(I_val), β_laml(I_val), β_adam(I_val)
+    )
 end

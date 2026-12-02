@@ -29,8 +29,10 @@ is what gradient matching requires: differentiating an interpolant amplifies
 observation noise, whereas the penalized fit suppresses it (Wood 2001;
 Varah 1982). Shared by the gradient-matching, two-stage, and BNG solvers.
 """
-function _smoothing_spline(t::AbstractVector{Float64}, y::AbstractVector{Float64};
-                           max_basis::Int=15)
+function _smoothing_spline(
+        t::AbstractVector{Float64}, y::AbstractVector{Float64};
+        max_basis::Int = 15
+    )
     n = length(t)
     a, b = minimum(t), maximum(t)
     if b <= a || n < 4
@@ -46,34 +48,36 @@ function _smoothing_spline(t::AbstractVector{Float64}, y::AbstractVector{Float64
     # Second-order difference penalty D'D.
     D = zeros(q - 2, q)
     for i in 1:(q - 2)
-        D[i, i] = 1.0; D[i, i+1] = -2.0; D[i, i+2] = 1.0
+        D[i, i] = 1.0; D[i, i + 1] = -2.0; D[i, i + 2] = 1.0
     end
     P = D' * D
     BtB = B' * B; Bty = B' * y
     best_gcv = Inf
-    F0 = cholesky(Symmetric(BtB + 1e-6 * P + 1e-10 * I), check=false)
-    β = issuccess(F0) ? (F0 \ Bty) : (pinv(BtB + 1e-6 * P) * Bty)
-    for logλ in range(-6.0, 6.0, length=40)
+    F0 = cholesky(Symmetric(BtB + 1.0e-6 * P + 1.0e-10 * I), check = false)
+    β = issuccess(F0) ? (F0 \ Bty) : (pinv(BtB + 1.0e-6 * P) * Bty)
+    for logλ in range(-6.0, 6.0, length = 40)
         λ = 10.0^logλ
-        F = cholesky(Symmetric(BtB + λ * P + 1e-10 * I), check=false)
+        F = cholesky(Symmetric(BtB + λ * P + 1.0e-10 * I), check = false)
         issuccess(F) || continue
         βλ = F \ Bty
         resid = y - B * βλ
         trH = tr(B * (F \ B'))
         denom = (n - trH)^2
-        gcv = denom > 1e-8 ? n * sum(abs2, resid) / denom : Inf
+        gcv = denom > 1.0e-8 ? n * sum(abs2, resid) / denom : Inf
         if gcv < best_gcv
             best_gcv = gcv; β = βλ
         end
     end
-    h = (b - a) * 1e-6
+    h = (b - a) * 1.0e-6
     value = x -> dot(_bspline_basis_vector(clamp(Float64(x), a, b), knots, 4), β)
     deriv = x -> begin
         xc = clamp(Float64(x), a + h, b - h)
-        (dot(_bspline_basis_vector(xc + h, knots, 4), β) -
-         dot(_bspline_basis_vector(xc - h, knots, 4), β)) / (2h)
+        (
+            dot(_bspline_basis_vector(xc + h, knots, 4), β) -
+                dot(_bspline_basis_vector(xc - h, knots, 4), β)
+        ) / (2h)
     end
-    value, deriv
+    return value, deriv
 end
 
 """
@@ -97,20 +101,24 @@ right behavior for interior gaps and honest at the ends.
 When every row is usable this delegates unchanged, so complete-data fits
 are bit-for-bit identical to calling `_smoothing_spline` directly.
 """
-function _smoothing_spline_masked(t::AbstractVector{Float64},
-                                  y::AbstractVector{Float64},
-                                  w::Union{Nothing,AbstractVector}=nothing;
-                                  max_basis::Int=15)
+function _smoothing_spline_masked(
+        t::AbstractVector{Float64},
+        y::AbstractVector{Float64},
+        w::Union{Nothing, AbstractVector} = nothing;
+        max_basis::Int = 15
+    )
     keep = if w === nothing
         [i for i in eachindex(y) if isfinite(y[i])]
     else
         [i for i in eachindex(y) if _usable(y[i], w[i])]
     end
-    length(keep) == length(y) && return _smoothing_spline(t, y; max_basis=max_basis)
-    isempty(keep) && error("_smoothing_spline: an observation column is " *
-        "entirely masked (every weight is 0 or every value is NaN); there " *
-        "is nothing to smooth.")
-    _smoothing_spline(Float64.(t[keep]), Float64.(y[keep]); max_basis=max_basis)
+    length(keep) == length(y) && return _smoothing_spline(t, y; max_basis = max_basis)
+    isempty(keep) && error(
+        "_smoothing_spline: an observation column is " *
+            "entirely masked (every weight is 0 or every value is NaN); there " *
+            "is nothing to smooth."
+    )
+    return _smoothing_spline(Float64.(t[keep]), Float64.(y[keep]); max_basis = max_basis)
 end
 
 """
@@ -124,11 +132,13 @@ Returns:
 - `y_smooth`: smoothed state values (n_times × K)
 - `dydt`: time derivatives from the smoother (n_times × K)
 """
-function smooth_and_differentiate(times::Vector{Float64},
-                                  data::Matrix{Float64},
-                                  obs_to_state::Vector{Int},
-                                  K::Int;
-                                  weights::Union{Nothing,AbstractMatrix}=nothing)
+function smooth_and_differentiate(
+        times::Vector{Float64},
+        data::Matrix{Float64},
+        obs_to_state::Vector{Int},
+        K::Int;
+        weights::Union{Nothing, AbstractMatrix} = nothing
+    )
     T = length(times)
     n_obs = size(data, 2)
     y_smooth = zeros(T, K)
@@ -139,15 +149,17 @@ function smooth_and_differentiate(times::Vector{Float64},
     # only the LAST column mapped to a state is used (no averaging).
     if length(unique(@view obs_to_state[1:n_obs])) < n_obs
         @warn "smooth_and_differentiate: multiple observation columns map to " *
-              "the same state; only the last column per state is used in the " *
-              "smoothing path (earlier columns are ignored, not averaged)." maxlog=1
+            "the same state; only the last column per state is used in the " *
+            "smoothing path (earlier columns are ignored, not averaged)." maxlog = 1
     end
 
     for j in 1:n_obs
         sk = obs_to_state[j]
-        val, der = _smoothing_spline_masked(times, data[:, j],
-                                            weights === nothing ? nothing :
-                                            @view(weights[:, j]))
+        val, der = _smoothing_spline_masked(
+            times, data[:, j],
+            weights === nothing ? nothing :
+                @view(weights[:, j])
+        )
         for i in 1:T
             y_smooth[i, sk] = val(times[i])
             dydt[i, sk] = der(times[i])
@@ -156,7 +168,7 @@ function smooth_and_differentiate(times::Vector{Float64},
 
     # For unobserved states, leave as zero (user must observe all states
     # for gradient matching to work)
-    y_smooth, dydt
+    return y_smooth, dydt
 end
 
 # ─── Step 2: Derivative matching ─────────────────────────────────
@@ -172,8 +184,10 @@ Same `(values, failure-count)` shape as `eval_ode_rhs_masked`
 see how much of `F` is fictitious cannot report an honest convergence
 verdict (see [`_dynamics_failure_verdict`](@ref)).
 """
-function eval_rhs_at_smooth(prob::PSMProblem, times::Vector{Float64},
-                            y_smooth::Matrix{Float64}, beta::Vector{Float64})
+function eval_rhs_at_smooth(
+        prob::PSMProblem, times::Vector{Float64},
+        y_smooth::Matrix{Float64}, beta::Vector{Float64}
+    )
     T, K = size(y_smooth)
     F = zeros(T, K)
     p = build_param_struct(prob, beta)
@@ -186,12 +200,12 @@ function eval_rhs_at_smooth(prob::PSMProblem, times::Vector{Float64},
             prob.dynamics!(du, u, p, times[i])
         catch e
             _is_program_error(e) && rethrow()
-            du .= 1e6
+            du .= 1.0e6
             n_failed += 1
         end
         F[i, :] .= du
     end
-    F, n_failed
+    return F, n_failed
 end
 
 """
@@ -200,9 +214,11 @@ Compute gradient-matching residual and Jacobian.
 Residual: r[i,k] = √w × (dŷ_k/dt(t_i) - f_k(ŷ(t_i), p, t_i))
 Jacobian: ∂r/∂β via finite differences
 """
-function gm_residual_jacobian(prob::PSMProblem, times::Vector{Float64},
-                              y_smooth::Matrix{Float64}, dydt::Matrix{Float64},
-                              beta::Vector{Float64}, w::Vector{Float64})
+function gm_residual_jacobian(
+        prob::PSMProblem, times::Vector{Float64},
+        y_smooth::Matrix{Float64}, dydt::Matrix{Float64},
+        beta::Vector{Float64}, w::Vector{Float64}
+    )
     T, K = size(y_smooth)
     n_beta = length(beta)
     n_match = prob.discrete ? T - 1 : T
@@ -219,7 +235,7 @@ function gm_residual_jacobian(prob::PSMProblem, times::Vector{Float64},
 
     # Jacobian via FD
     J = zeros(n_match * K, n_beta)
-    eps = 1e-5
+    eps = 1.0e-5
     for b in 1:n_beta
         beta_p = copy(beta)
         step = max(eps, abs(beta[b]) * eps)
@@ -232,7 +248,7 @@ function gm_residual_jacobian(prob::PSMProblem, times::Vector{Float64},
         end
     end
 
-    resid, J
+    return resid, J
 end
 
 # ─── Main solver ─────────────────────────────────────────────────
@@ -260,7 +276,7 @@ the smoothed derivatives to the model right-hand side.
 `PSMSolution` with fitted parameters, trajectory, and unknown functions.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
-    _validate_problem(prob, "GradientMatching"; reject_delays=true)
+    _validate_problem(prob, "GradientMatching"; reject_delays = true)
     _require_gaussian_likelihood(prob, "GradientMatching")
     times = Float64.(prob.data_times)
     T_pts = length(times)
@@ -270,7 +286,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     verbose = alg.verbose
 
     # Step 1: Smooth data and compute derivatives / forward differences
-    if verbose; println("Step 1: Smoothing data and computing derivatives..."); end
+    if verbose
+        println("Step 1: Smoothing data and computing derivatives...")
+    end
 
     if prob.discrete
         # For discrete models, smooth data first (just like continuous) then
@@ -281,9 +299,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
         y_smooth = zeros(T_pts, K)
         for j in 1:n_obs
             sk = prob.obs_to_state[j]
-            sval, _ = _smoothing_spline_masked(times,
-                                               Float64.(prob.data_values[:, j]),
-                                               @view(prob.data_weights[:, j]))
+            sval, _ = _smoothing_spline_masked(
+                times,
+                Float64.(prob.data_values[:, j]),
+                @view(prob.data_weights[:, j])
+            )
             for i in 1:T_pts
                 y_smooth[i, sk] = sval(times[i])
             end
@@ -291,15 +311,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
         # Target: smoothed next-state value u[t+1] = f(u[t], p, t)
         dydt = zeros(T_pts, K)
         for k in 1:K
-            for i in 1:(T_pts-1)
-                dydt[i, k] = y_smooth[i+1, k]
+            for i in 1:(T_pts - 1)
+                dydt[i, k] = y_smooth[i + 1, k]
             end
             dydt[T_pts, k] = y_smooth[T_pts, k]  # unused; last point has no forward diff
         end
     else
-        y_smooth, dydt = smooth_and_differentiate(times, Float64.(prob.data_values),
-                                                   prob.obs_to_state, K;
-                                                   weights=prob.data_weights)
+        y_smooth, dydt = smooth_and_differentiate(
+            times, Float64.(prob.data_values),
+            prob.obs_to_state, K;
+            weights = prob.data_weights
+        )
     end
 
     # Initialize unknown function parameters
@@ -315,7 +337,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
 
     # Smoothing parameters
     theta = if m > 0
-        Float64[1.0 / max(tr(S_list[l]), 1e-10) for l in 1:m]
+        Float64[1.0 / max(tr(S_list[l]), 1.0e-10) for l in 1:m]
     else
         Float64[]
     end
@@ -329,7 +351,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     if m > 0  # only weight for penalized (Gauss-Newton) branch
         for k in 1:K
             dydt_k = @view dydt[1:n_match, k]
-            scale_k = max(std(dydt_k), 1e-10)
+            scale_k = max(std(dydt_k), 1.0e-10)
             for i in 1:n_match
                 idx = (k - 1) * n_match + i
                 w[idx] = 1.0 / scale_k^2
@@ -382,11 +404,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             for l in 1:m
                 off = uf_offsets[l]
                 nk = uf_nk[l]
-                beta_k = β_eval[off+1:off+nk]
+                beta_k = β_eval[(off + 1):(off + nk)]
                 loss_val += theta[l] * dot(beta_k, S_list[l] * beta_k)
             end
         end
-        loss_val
+        return loss_val
     end
 
     # Honest convergence reporting, same taxonomy as the sibling
@@ -407,19 +429,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             for l in 1:m
                 off = uf_offsets[l]
                 nk = uf_nk[l]
-                B[off+1:off+nk, off+1:off+nk] .+= theta[l] .* S_list[l]
+                B[(off + 1):(off + nk), (off + 1):(off + nk)] .+= theta[l] .* S_list[l]
             end
 
-            resid_ss = sum(resid.^2)
+            resid_ss = sum(resid .^ 2)
             pen_ss = dot(beta, B * beta)
             obj = resid_ss + pen_ss
 
             if verbose && (iter <= 3 || iter % 10 == 0)
-                println("  iter $iter: deriv_SS=$(round(resid_ss, sigdigits=5)) pen=$(round(pen_ss, sigdigits=4))")
+                println("  iter $iter: deriv_SS=$(round(resid_ss, sigdigits = 5)) pen=$(round(pen_ss, sigdigits = 4))")
             end
 
             if iter > 1 && abs(obj - prev_obj) < alg.tol * max(abs(prev_obj), 1.0)
-                if verbose; println("  Converged at iter $iter"); end
+                if verbose
+                    println("  Converged at iter $iter")
+                end
                 conv_converged = true
                 conv_reason = :objective_tol
                 break
@@ -433,7 +457,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             catch e
                 _is_program_error(e) && rethrow()
                 try
-                    (JtJ + 1e-6 * I) \ neg_Jtr
+                    (JtJ + 1.0e-6 * I) \ neg_Jtr
                 catch e2
                     _is_program_error(e2) && rethrow()
                     # Even the ridged normal equations are unsolvable — a
@@ -448,10 +472,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
                 ss = 0.5^k
                 beta_new = beta .+ ss .* delta
                 obj_new = gm_loss(beta_new)
-                if obj_new < best_obj; best_obj = obj_new; best_step = ss; end
+                if obj_new < best_obj
+                    best_obj = obj_new; best_step = ss
+                end
             end
             if best_step == 0.0
-                if verbose; println("  No improvement, stopping"); end
+                if verbose
+                    println("  No improvement, stopping")
+                end
                 # No step of any length improved the objective. That is a
                 # stalled line search, not a satisfied criterion.
                 conv_reason = :line_search_failure
@@ -466,7 +494,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
                 # would bias sigma2 low (over-smoothing theta).
                 n_eff = count(!iszero, w)
                 sigma2 = resid_ss / max(n_eff, 1)
-                if alg.sigma2_init !== nothing; sigma2 = min(sigma2, alg.sigma2_init); end
+                if alg.sigma2_init !== nothing
+                    sigma2 = min(sigma2, alg.sigma2_init)
+                end
                 # Fellner–Schall smoothing update (Wood & Fasiolo 2017), in
                 # PARITY with `estimate_smoothing_params` (laml.jl) and the
                 # collocation sibling (collocation_solver.jl). The numerator
@@ -502,22 +532,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
                     idx = (off + 1):(off + nk)
                     bSb = dot(beta[idx], S_list[l] * beta[idx])
                     fs_num = _rank_penalty(S_list[l]) -
-                             theta[l] * tr(H_inv[idx, idx] * S_list[l])
+                        theta[l] * tr(H_inv[idx, idx] * S_list[l])
                     # Degenerate-update policy, verbatim from the LAML and
                     # collocation siblings: adopt mgcv's direction where the
                     # fixed point it names is FINITE (fs_num ≤ 0 with
                     # β'S_lβ > 0 ⇒ θ* ≤ 0 ⇒ release by one bounded decade),
                     # and HOLD where it is not (β'S_lβ ≈ 0 ⇒ θ* = +∞).
-                    if bSb > 1e-30
+                    if bSb > 1.0e-30
                         if fs_num > 0
                             cand = sigma2 * fs_num / bSb
                             # mgcv's `r[!is.finite(r)] <- 1e6` hole; we hold,
                             # as laml.jl and collocation_solver.jl do. A NaN
                             # θ would pass every subsequent comparison.
                             isfinite(cand) &&
-                                (theta[l] = clamp(cand, 1e-20, 1e20))
+                                (theta[l] = clamp(cand, 1.0e-20, 1.0e20))
                         else
-                            theta[l] = max(theta[l] / 10.0, 1e-20)  # θ* ≤ 0
+                            theta[l] = max(theta[l] / 10.0, 1.0e-20)  # θ* ≤ 0
                         end
                     end                     # no finite θ*, or 0/0 ⇒ hold
                 end
@@ -538,7 +568,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
                     prob.dynamics!(du, u, p, times[i])
                 catch e
                     _is_program_error(e) && rethrow()
-                    du .= eltype(β_eval)(1e6)
+                    du .= eltype(β_eval)(1.0e6)
                 end
                 for k in 1:K
                     # w carries the observed-state mask (zeroed for
@@ -547,12 +577,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
                     loss_val += wi * (dydt[i, k] - du[k])^2
                 end
             end
-            loss_val
+            return loss_val
         end
 
         # Adam state
         lr = alg.lr
-        β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1e-8
+        β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1.0e-8
         m_adam = zeros(n_beta)
         v_adam = zeros(n_beta)
         best_beta = copy(beta)
@@ -575,13 +605,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
 
             # Adam update
             m_adam .= β1_adam .* m_adam .+ (1 - β1_adam) .* grad
-            v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad.^2
+            v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad .^ 2
             m_hat = m_adam ./ (1 - β1_adam^iter)
             v_hat = v_adam ./ (1 - β2_adam^iter)
             beta .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ eps_adam)
 
             if verbose && (iter <= 5 || iter % 50 == 0 || iter == alg.maxiters)
-                println("  Adam iter $iter: loss=$(round(loss_val, sigdigits=5)) lr=$(round(lr_t, sigdigits=3))")
+                println("  Adam iter $iter: loss=$(round(loss_val, sigdigits = 5)) lr=$(round(lr_t, sigdigits = 3))")
             end
 
             # Convergence: loss plateau (relative change < tol over window).
@@ -598,11 +628,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             # always true today. It is kept so the family reads the same
             # way and so lowering that floor cannot silently reintroduce
             # spurious end-of-schedule "convergence".
-            if iter > 50 && best_loss < 1e9 && lr_t > 0.05 * lr
+            if iter > 50 && best_loss < 1.0e9 && lr_t > 0.05 * lr
                 recent_min = minimum(loss_window)
                 recent_max = maximum(loss_window)
                 if (recent_max - recent_min) / max(abs(recent_min), 1.0) < alg.tol
-                    if verbose; println("  Converged at iter $iter (loss plateau)"); end
+                    if verbose
+                        println("  Converged at iter $iter (loss plateau)")
+                    end
                     conv_converged = true
                     conv_reason = :plateau
                     break
@@ -610,7 +642,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             end
         end
         beta .= best_beta
-        if verbose; println("  Best loss: $(round(best_loss, sigdigits=5))"); end
+        if verbose
+            println("  Best loss: $(round(best_loss, sigdigits = 5))")
+        end
     end
 
     # ─── Optional shooting refinement ────────────────────────────
@@ -618,7 +652,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     # where |dy/dt| is small.  A few Adam shooting steps through the actual
     # model corrects this by using trajectory-level information.
     if alg.refine_iters > 0
-        if verbose; println("\nStep 3: Shooting refinement ($(alg.refine_iters) iters)..."); end
+        if verbose
+            println("\nStep 3: Shooting refinement ($(alg.refine_iters) iters)...")
+        end
 
         # Reuse the proven adam_loss_mse (with data weights, correct ODE/discrete setup)
         refine_loss = β_eval -> adam_loss_mse(prob, β_eval)
@@ -636,21 +672,25 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             rl = DiffResults.value(result)
             grad_r = DiffResults.gradient(result)
 
-            if rl < best_rl; best_rl = rl; best_r .= beta; end
+            if rl < best_rl
+                best_rl = rl; best_r .= beta
+            end
 
             lr_t = lr_refine * (0.1 + 0.45 * (1 + cos(π * iter / alg.refine_iters)))
             m_r .= 0.9 .* m_r .+ 0.1 .* grad_r
-            v_r .= 0.999 .* v_r .+ 0.001 .* grad_r.^2
+            v_r .= 0.999 .* v_r .+ 0.001 .* grad_r .^ 2
             m_hat = m_r ./ (1 - 0.9^iter)
             v_hat = v_r ./ (1 - 0.999^iter)
-            beta .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ 1e-8)
+            beta .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ 1.0e-8)
 
             if verbose && (iter <= 3 || iter % 20 == 0)
-                println("  Refine iter $iter: loss=$(round(rl, sigdigits=5)) lr=$(round(lr_t, sigdigits=3))")
+                println("  Refine iter $iter: loss=$(round(rl, sigdigits = 5)) lr=$(round(lr_t, sigdigits = 3))")
             end
         end
         beta .= best_r
-        if verbose; println("  Best refine loss: $(round(best_rl, sigdigits=5))"); end
+        if verbose
+            println("  Best refine loss: $(round(best_rl, sigdigits = 5))")
+        end
     end
 
     # Build solution
@@ -688,7 +728,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     # the spurious warning preceded the real error. Establish that there is a
     # fit, then report it.
     conv_converged, conv_reason = _dynamics_failure_verdict(
-        "GradientMatching", n_dyn_fail, T_pts, conv_converged, conv_reason)
+        "GradientMatching", n_dyn_fail, T_pts, conv_converged, conv_reason
+    )
 
     # `fitted_values` is the trajectory the FITTED model produces, in both
     # branches below. `sim_ok` records whether that trajectory was actually
@@ -702,15 +743,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
         u_next_sim = similar(u_sim)
         sim_states = zeros(T_pts, K)
         sim_states[1, :] .= u_sim
-        for step in 1:(T_pts-1)
+        for step in 1:(T_pts - 1)
             try
                 prob.dynamics!(u_next_sim, u_sim, p_sim, times[step])
             catch e
                 _is_program_error(e) && rethrow()
-                u_next_sim .= 1e6
+                u_next_sim .= 1.0e6
             end
             u_sim = copy(u_next_sim)
-            sim_states[step+1, :] .= u_sim
+            sim_states[step + 1, :] .= u_sim
         end
         pred = zeros(T_pts, n_obs)
         for j in 1:n_obs
@@ -738,10 +779,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
             _is_program_error(e) && rethrow()
             sim_ok = false
             @warn "GradientMatching: integrating the fitted dynamics from u0 " *
-                  "failed ($(sprint(showerror, e))). Reporting the stage-1 " *
-                  "data smoother as `fitted_values`; `data_loss` therefore " *
-                  "measures the SMOOTHER, not the model fit. See " *
-                  "`convergence.simulation_failed`."
+                "failed ($(sprint(showerror, e))). Reporting the stage-1 " *
+                "data smoother as `fitted_values`; `data_loss` therefore " *
+                "measures the SMOOTHER, not the model fit. See " *
+                "`convergence.simulation_failed`."
             pr = zeros(T_pts, n_obs)
             for j in 1:n_obs
                 pr[:, j] .= y_smooth[:, prob.obs_to_state[j]]
@@ -759,7 +800,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta[offset+1:offset+np]
+        params_k = beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -770,12 +811,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
-    pen_ss = m > 0 ? sum(theta[l] * dot(beta[uf_offsets[l]+1:uf_offsets[l]+uf_nk[l]],
-                  S_list[l] * beta[uf_offsets[l]+1:uf_offsets[l]+uf_nk[l]]) for l in 1:m) : 0.0
+    pen_ss = m > 0 ? sum(
+            theta[l] * dot(
+                beta[(uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])],
+                S_list[l] * beta[(uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])]
+            ) for l in 1:m
+        ) : 0.0
     # `objective` must be the criterion this solver MINIMISES. The
     # Gauss-Newton loop above minimises `resid_ss + pen_ss` (line ~412) and
     # `deriv_loss` is that same derivative-matching SS recomputed at the
@@ -788,15 +833,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
     obj_val = deriv_loss + pen_ss
 
     if verbose
-        println("\nFinal: data_SS=$(round(data_loss, sigdigits=5)) " *
-                "deriv_SS=$(round(deriv_loss, sigdigits=5)) EDF=$(round(edf, digits=1))")
+        println(
+            "\nFinal: data_SS=$(round(data_loss, sigdigits = 5)) " *
+                "deriv_SS=$(round(deriv_loss, sigdigits = 5)) EDF=$(round(edf, digits = 1))"
+        )
     end
 
-    PSMSolution(params, obj_val, data_loss, edf, copy(theta),
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (deriv_loss=deriv_loss, method=:gradient_matching,
-                 converged=conv_converged, reason=conv_reason,
-                 iterations=conv_iters, n_dynamics_failures=n_dyn_fail,
-                 simulation_failed=!sim_ok))
+    return PSMSolution(
+        params, obj_val, data_loss, edf, copy(theta),
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            deriv_loss = deriv_loss, method = :gradient_matching,
+            converged = conv_converged, reason = conv_reason,
+            iterations = conv_iters, n_dynamics_failures = n_dyn_fail,
+            simulation_failed = !sim_ok,
+        )
+    )
 end

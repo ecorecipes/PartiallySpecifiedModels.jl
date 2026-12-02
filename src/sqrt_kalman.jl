@@ -52,17 +52,19 @@ touches the ill-conditioned small-`dt` matrix directly.
 function _sqrt_ibm_noise_factor(dt::Float64, q::Int, sigma::Vector{Float64})
     n_vars = length(sigma)
     D = n_vars * q
-    Qhat = [1.0 / ((2q - 1 - i - j) * factorial(q - 1 - i) * factorial(q - 1 - j))
-            for i in 0:q-1, j in 0:q-1]
+    Qhat = [
+        1.0 / ((2q - 1 - i - j) * factorial(q - 1 - i) * factorial(q - 1 - j))
+            for i in 0:(q - 1), j in 0:(q - 1)
+    ]
     Rhat = Matrix(cholesky(Symmetric(Qhat)).U)   # Q̂ = Rhatᵀ Rhat
-    T = Diagonal([dt^(q - 0.5 - i) for i in 0:q-1])
+    T = Diagonal([dt^(q - 0.5 - i) for i in 0:(q - 1)])
     Rblock = Rhat * T                            # right factor of T Q̂ T
     RQ = zeros(D, D)
     for k in 1:n_vars
-        idx = ((k-1)*q+1):(k*q)
+        idx = ((k - 1) * q + 1):(k * q)
         RQ[idx, idx] .= sigma[k] .* Rblock
     end
-    RQ
+    return RQ
 end
 
 """
@@ -88,18 +90,22 @@ H P Hᵀ + V), the Kalman gain `K = Yᵀ S_R⁻ᵀ = P Hᵀ S⁻¹` (triangular
 solve), and the filtered right factor `R_filt` with
 R_filtᵀR_filt = P − K S Kᵀ. The mean update is `μ + K ν` as usual.
 """
-function _sqrt_update(R_pred::AbstractMatrix, H::AbstractMatrix,
-                      R_V::AbstractMatrix)
+function _sqrt_update(
+        R_pred::AbstractMatrix, H::AbstractMatrix,
+        R_V::AbstractMatrix
+    )
     m = size(H, 1)
     D = size(R_pred, 1)
-    pre = [R_V zeros(m, D);
-           R_pred * H' R_pred]
+    pre = [
+        R_V zeros(m, D);
+        R_pred * H' R_pred
+    ]
     Rpost = Matrix(qr(pre).R)
     S_R = Rpost[1:m, 1:m]
-    Y = Rpost[1:m, (m+1):(m+D)]
-    R_filt = Rpost[(m+1):(m+D), (m+1):(m+D)]
+    Y = Rpost[1:m, (m + 1):(m + D)]
+    R_filt = Rpost[(m + 1):(m + D), (m + 1):(m + D)]
     K = Matrix((UpperTriangular(S_R) \ Y)')      # K = Yᵀ S_R⁻ᵀ
-    S_R, K, R_filt
+    return S_R, K, R_filt
 end
 
 """
@@ -114,7 +120,7 @@ triangle (QR sign-indeterminacy handled by the absolute value).
 function _sqrt_gauss_logpdf(ν::AbstractVector, S_R::AbstractMatrix)
     m = length(ν)
     z = LowerTriangular(Matrix(S_R')) \ ν        # S_R⁻ᵀ ν
-    -0.5 * sum(abs2, z) - sum(x -> log(abs(x)), diag(S_R)) - 0.5 * m * log(2π)
+    return -0.5 * sum(abs2, z) - sum(x -> log(abs(x)), diag(S_R)) - 0.5 * m * log(2π)
 end
 
 """
@@ -124,11 +130,13 @@ RTS smoother gain `G = P_f Aᵀ P_pred⁻¹` from right factors only:
 `G = R_fᵀ ((R_f Aᵀ) R_pred⁻¹) R_pred⁻ᵀ` via two triangular solves —
 no covariance is ever formed or jittered.
 """
-function _sqrt_smoother_gain(R_f::AbstractMatrix, A::AbstractMatrix,
-                             R_pred::AbstractMatrix)
+function _sqrt_smoother_gain(
+        R_f::AbstractMatrix, A::AbstractMatrix,
+        R_pred::AbstractMatrix
+    )
     U = UpperTriangular(R_pred)
     X = (R_f * A') / U
-    R_f' * (X / LowerTriangular(Matrix(R_pred')))
+    return R_f' * (X / LowerTriangular(Matrix(R_pred')))
 end
 
 """
@@ -140,11 +148,13 @@ G P_next Gᵀ + (I − GA) P_f (I − GA)ᵀ + G Q Gᵀ` (exact because
 `G P_pred = P_f Aᵀ`), each term PSD, triangularized in one QR of
 `[R_next Gᵀ; R_f (I − GA)ᵀ; R_Q Gᵀ]`.
 """
-function _sqrt_smooth_factor(R_next::AbstractMatrix, G::AbstractMatrix,
-                             R_f::AbstractMatrix, A::AbstractMatrix,
-                             R_Q::AbstractMatrix)
+function _sqrt_smooth_factor(
+        R_next::AbstractMatrix, G::AbstractMatrix,
+        R_f::AbstractMatrix, A::AbstractMatrix,
+        R_Q::AbstractMatrix
+    )
     IGA = I - G * A
-    Matrix(qr(vcat(R_next * G', R_f * IGA', R_Q * G')).R)
+    return Matrix(qr(vcat(R_next * G', R_f * IGA', R_Q * G')).R)
 end
 
 """
@@ -155,8 +165,10 @@ Right factor of the FFBS backward-sampling covariance
 identity as the smoother, with the `G P_next Gᵀ` term dropped). PSD by
 construction, so backward sampling needs no jitter escalation.
 """
-_sqrt_ffbs_factor(G::AbstractMatrix, R_f::AbstractMatrix,
-                  A::AbstractMatrix, R_Q::AbstractMatrix) =
+_sqrt_ffbs_factor(
+    G::AbstractMatrix, R_f::AbstractMatrix,
+    A::AbstractMatrix, R_Q::AbstractMatrix
+) =
     Matrix(qr(vcat(R_f * (I - G * A)', R_Q * G')).R)
 
 # ─── square-root probabilistic ODE filter/smoother ──────────────────
@@ -173,12 +185,14 @@ PSD-by-construction reconstructions `RᵀR`) plus the factors themselves
 (`"R_pred"`, `"R_filt"`) and the calibrated process-noise factor
 (`"R_Q"`) for the square-root smoother/FFBS backward passes.
 """
-function _sqrt_probsolve_filter(ode_fun!, p, u0::AbstractVector,
-                                tspan::Tuple{Float64, Float64},
-                                n_steps::Int, n_deriv::Int,
-                                sigma::Vector{Float64};
-                                interrogate::Symbol=:kramer,
-                                calibrate::Bool=true)
+function _sqrt_probsolve_filter(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, n_deriv::Int,
+        sigma::Vector{Float64};
+        interrogate::Symbol = :kramer,
+        calibrate::Bool = true
+    )
     t_min, t_max = tspan
     dt = (t_max - t_min) / n_steps
     n_vars = length(u0)
@@ -189,7 +203,7 @@ function _sqrt_probsolve_filter(ode_fun!, p, u0::AbstractVector,
     R_Q = _sqrt_ibm_noise_factor(dt, q, sigma)
     E0, E1 = _joint_selectors(n_vars, q)
     X0 = _joint_init(ode_fun!, Float64.(u0), t_min, p, q)
-    R_V = Matrix(sqrt(1e-10) * I, n_vars, n_vars)  # factor of the ODE nugget
+    R_V = Matrix(sqrt(1.0e-10) * I, n_vars, n_vars)  # factor of the ODE nugget
 
     μ_pred = Vector{Vector{Float64}}(undef, n_steps + 1)
     R_pred = Vector{Matrix{Float64}}(undef, n_steps + 1)
@@ -210,21 +224,23 @@ function _sqrt_probsolve_filter(ode_fun!, p, u0::AbstractVector,
         μp = A * μ_filt[n]
         Rp = _sqrt_predict(R_filt[n], A, R_Q)
 
-        H, b = _joint_interrogate(ode_fun!, E0, E1, t_n, μp, p, n_vars;
-                                  method=interrogate)
+        H, b = _joint_interrogate(
+            ode_fun!, E0, E1, t_n, μp, p, n_vars;
+            method = interrogate
+        )
         ν = -(H * μp + b)                 # innovation at z = 0
         S_R, K, Rf = _sqrt_update(Rp, H, R_V)
         calib_acc += sum(abs2, LowerTriangular(Matrix(S_R')) \ ν)
         μf = μp + K * ν
 
-        μ_pred[n+1] = μp; R_pred[n+1] = Rp
-        μ_filt[n+1] = μf; R_filt[n+1] = Rf
+        μ_pred[n + 1] = μp; R_pred[n + 1] = Rp
+        μ_filt[n + 1] = μf; R_filt[n + 1] = Rf
     end
 
     # Same quasi-MLE global diffusion calibration as the standard path;
     # covariance factors (and the process-noise factor used by the
     # backward passes) scale by √σ̂².
-    ssq = calibrate ? max(calib_acc / max(n_steps * n_vars, 1), 1e-12) : 1.0
+    ssq = calibrate ? max(calib_acc / max(n_steps * n_vars, 1), 1.0e-12) : 1.0
     if calibrate && ssq != 1.0
         s = sqrt(ssq)
         for n in 1:(n_steps + 1)
@@ -234,12 +250,14 @@ function _sqrt_probsolve_filter(ode_fun!, p, u0::AbstractVector,
         R_Q = s .* R_Q
     end
 
-    times = collect(range(t_min, t_max, length=n_steps + 1))
-    Dict("μ_pred" => μ_pred, "Σ_pred" => [R' * R for R in R_pred],
-         "μ_filt" => μ_filt, "Σ_filt" => [R' * R for R in R_filt],
-         "R_pred" => R_pred, "R_filt" => R_filt, "R_Q" => R_Q,
-         "times" => times, "A" => A, "ssq" => ssq,
-         "n_vars" => n_vars, "q" => q)
+    times = collect(range(t_min, t_max, length = n_steps + 1))
+    return Dict(
+        "μ_pred" => μ_pred, "Σ_pred" => [R' * R for R in R_pred],
+        "μ_filt" => μ_filt, "Σ_filt" => [R' * R for R in R_filt],
+        "R_pred" => R_pred, "R_filt" => R_filt, "R_Q" => R_Q,
+        "times" => times, "A" => A, "ssq" => ssq,
+        "n_vars" => n_vars, "q" => q
+    )
 end
 
 """
@@ -261,19 +279,19 @@ function _sqrt_probsolve_smooth(filt_out::Dict, n_vars::Int)
     RJ[end] = R_filt[end]
 
     for n in n_steps:-1:1
-        G = _sqrt_smoother_gain(R_filt[n], A, R_pred[n+1])
-        μJ[n] = μ_filt[n] + G * (μJ[n+1] - μ_pred[n+1])
-        RJ[n] = _sqrt_smooth_factor(RJ[n+1], G, R_filt[n], A, R_Q)
+        G = _sqrt_smoother_gain(R_filt[n], A, R_pred[n + 1])
+        μJ[n] = μ_filt[n] + G * (μJ[n + 1] - μ_pred[n + 1])
+        RJ[n] = _sqrt_smooth_factor(RJ[n + 1], G, R_filt[n], A, R_Q)
     end
 
     μ_smooth = Vector{Vector{Vector{Float64}}}(undef, n_steps + 1)
     Σ_smooth = Vector{Vector{Matrix{Float64}}}(undef, n_steps + 1)
     for n in 1:(n_steps + 1)
         ΣJ = RJ[n]' * RJ[n]
-        μ_smooth[n] = [μJ[n][((k-1)*q+1):(k*q)] for k in 1:n_vars]
-        Σ_smooth[n] = [ΣJ[((k-1)*q+1):(k*q), ((k-1)*q+1):(k*q)] for k in 1:n_vars]
+        μ_smooth[n] = [μJ[n][((k - 1) * q + 1):(k * q)] for k in 1:n_vars]
+        Σ_smooth[n] = [ΣJ[((k - 1) * q + 1):(k * q), ((k - 1) * q + 1):(k * q)] for k in 1:n_vars]
     end
-    μ_smooth, Σ_smooth
+    return μ_smooth, Σ_smooth
 end
 
 """
@@ -286,22 +304,26 @@ Square-root variant of [`fenrir_loglik`](@ref) (dispatched to by its
 backward Gauss–Markov data-conditioning pass on right factors, with each
 data-evidence contribution read off the triangular innovation factor.
 """
-function _sqrt_fenrir_loglik(ode_fun!, p, u0::AbstractVector,
-                             tspan::Tuple{Float64, Float64},
-                             n_steps::Int, n_deriv::Int,
-                             sigma::Vector{Float64},
-                             obs_data::Matrix{Float64},
-                             obs_times::Vector{Float64},
-                             obs_to_state::Vector{Int},
-                             obs_var::Float64;
-                             interrogate::Symbol=:kramer)
+function _sqrt_fenrir_loglik(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, n_deriv::Int,
+        sigma::Vector{Float64},
+        obs_data::Matrix{Float64},
+        obs_times::Vector{Float64},
+        obs_to_state::Vector{Int},
+        obs_var::Float64;
+        interrogate::Symbol = :kramer
+    )
     n_vars = length(u0)
     q = n_deriv
     D = n_vars * q
     n_obs_vars = length(obs_to_state)
 
-    filt_out = _sqrt_probsolve_filter(ode_fun!, p, u0, tspan, n_steps,
-                                      n_deriv, sigma; interrogate=interrogate)
+    filt_out = _sqrt_probsolve_filter(
+        ode_fun!, p, u0, tspan, n_steps,
+        n_deriv, sigma; interrogate = interrogate
+    )
     μ_filt = filt_out["μ_filt"]; R_filt = filt_out["R_filt"]
     μ_pred = filt_out["μ_pred"]; R_pred = filt_out["R_pred"]
     A = filt_out["A"]; R_Q = filt_out["R_Q"]; times = filt_out["times"]
@@ -309,8 +331,10 @@ function _sqrt_fenrir_loglik(ode_fun!, p, u0::AbstractVector,
     n_t_obs = size(obs_data, 1)
     obs_ind = _nearest_grid_indices(times, obs_times)
 
-    Dmats = [reshape([(c == (obs_to_state[j]-1)*q + 1) ? 1.0 : 0.0 for c in 1:D], 1, D)
-             for j in 1:n_obs_vars]
+    Dmats = [
+        reshape([(c == (obs_to_state[j] - 1) * q + 1) ? 1.0 : 0.0 for c in 1:D], 1, D)
+            for j in 1:n_obs_vars
+    ]
     R_Vobs = fill(sqrt(obs_var), 1, 1)
 
     logdens = 0.0
@@ -326,6 +350,7 @@ function _sqrt_fenrir_loglik(ode_fun!, p, u0::AbstractVector,
             bμ = bμ + K * ν
             bR = bRnew
         end
+        return
     end
 
     while obs_ptr >= 1 && obs_ind[obs_ptr] >= n_steps + 1
@@ -333,15 +358,15 @@ function _sqrt_fenrir_loglik(ode_fun!, p, u0::AbstractVector,
     end
 
     for n in n_steps:-1:1
-        G = _sqrt_smoother_gain(R_filt[n], A, R_pred[n+1])
-        bμ = μ_filt[n] + G * (bμ - μ_pred[n+1])
+        G = _sqrt_smoother_gain(R_filt[n], A, R_pred[n + 1])
+        bμ = μ_filt[n] + G * (bμ - μ_pred[n + 1])
         bR = _sqrt_smooth_factor(bR, G, R_filt[n], A, R_Q)
         while obs_ptr >= 1 && obs_ind[obs_ptr] == n
             condition!(obs_ptr); obs_ptr -= 1
         end
     end
 
-    logdens
+    return logdens
 end
 
 # ─── square-root DALTON passes ───────────────────────────────────────
@@ -356,17 +381,19 @@ triple: the log-evidence comes from the triangular innovation factors
 and the calibration statistic from `‖S_R⁻ᵀν‖²`, both mathematically
 identical to the standard accumulators.
 """
-function _sqrt_dalton_reference(ode_fun!, p, u0::AbstractVector,
-                                tspan::Tuple{Float64,Float64},
-                                n_steps::Int, q::Int, sigma::Vector{Float64};
-                                interrogate::Symbol=:kramer)
+function _sqrt_dalton_reference(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, q::Int, sigma::Vector{Float64};
+        interrogate::Symbol = :kramer
+    )
     t_min, t_max = tspan
     dt = (t_max - t_min) / n_steps
     n_vars = length(u0); D = n_vars * q
     A, _ = _joint_ibm(dt, q, sigma)
     R_Q = _sqrt_ibm_noise_factor(dt, q, sigma)
     E0, E1 = _joint_selectors(n_vars, q)
-    R_V = Matrix(sqrt(1e-10) * I, n_vars, n_vars)
+    R_V = Matrix(sqrt(1.0e-10) * I, n_vars, n_vars)
 
     μf = _joint_init(ode_fun!, Float64.(u0), t_min, p, q)
     R_f = sqrt.(_joint_init_cov(n_vars, q, sigma, dt))
@@ -377,16 +404,18 @@ function _sqrt_dalton_reference(ode_fun!, p, u0::AbstractVector,
         t_n = t_min + (t_max - t_min) * n / n_steps
         μp = A * μf
         Rp = _sqrt_predict(R_f, A, R_Q)
-        H, b = _joint_interrogate(ode_fun!, E0, E1, t_n, μp, p, n_vars;
-                                  method=interrogate)
+        H, b = _joint_interrogate(
+            ode_fun!, E0, E1, t_n, μp, p, n_vars;
+            method = interrogate
+        )
         zmean = H * μp + b
         S_R, K, R_f = _sqrt_update(Rp, H, R_V)
         logZ += _sqrt_gauss_logpdf(-zmean, S_R)
         calib_acc += sum(abs2, LowerTriangular(Matrix(S_R')) \ zmean)
         μf = μp - K * zmean
     end
-    ssq = max(calib_acc / max(n_steps * n_vars, 1), 1e-12)
-    logZ, ssq, calib_acc
+    ssq = max(calib_acc / max(n_steps * n_vars, 1), 1.0e-12)
+    return logZ, ssq, calib_acc
 end
 
 """
@@ -399,13 +428,15 @@ by its `sqrt_filter=true` keyword): the joint data-adaptive pass with
 both the ODE pseudo-observations and the data assimilated through
 square-root updates.
 """
-function _sqrt_dalton_joint_evidence(ode_fun!, p, u0::AbstractVector,
-                                     tspan::Tuple{Float64,Float64},
-                                     n_steps::Int, q::Int, sigma::Vector{Float64},
-                                     obs_data::Matrix{Float64}, obs_times::Vector{Float64},
-                                     obs_to_state::Vector{Int}, obs_var::Float64;
-                                     interrogate::Symbol=:kramer,
-                                     ode_nugget::Float64=1e-10)
+function _sqrt_dalton_joint_evidence(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, q::Int, sigma::Vector{Float64},
+        obs_data::Matrix{Float64}, obs_times::Vector{Float64},
+        obs_to_state::Vector{Int}, obs_var::Float64;
+        interrogate::Symbol = :kramer,
+        ode_nugget::Float64 = 1.0e-10
+    )
     t_min, t_max = tspan
     dt = (t_max - t_min) / n_steps
     n_vars = length(u0); D = n_vars * q
@@ -419,39 +450,47 @@ function _sqrt_dalton_joint_evidence(ode_fun!, p, u0::AbstractVector,
     times = collect(range(t_min, t_max, length = n_steps + 1))
     n_t_obs = size(obs_data, 1); n_obs_vars = length(obs_to_state)
     obs_ind = _nearest_grid_indices(times, obs_times)
-    Dmats = [reshape([(c == (obs_to_state[j]-1)*q + 1) ? 1.0 : 0.0 for c in 1:D], 1, D)
-             for j in 1:n_obs_vars]
+    Dmats = [
+        reshape([(c == (obs_to_state[j] - 1) * q + 1) ? 1.0 : 0.0 for c in 1:D], 1, D)
+            for j in 1:n_obs_vars
+    ]
     R_Vobs = fill(sqrt(obs_var), 1, 1)
     logEv = 0.0
 
-    function assimilate_data!(gi)
+    function assimilate_data(gi, μf_in, R_f_in, logEv_in)
+        μf_cur = μf_in
+        R_f_cur = R_f_in
+        logEv_cur = logEv_in
         for i in 1:n_t_obs
             obs_ind[i] == gi || continue
             for j in 1:n_obs_vars
                 Dj = Dmats[j]
-                ν = [obs_data[i, j]] - Dj * μf
-                S_R, K, R_new = _sqrt_update(R_f, Dj, R_Vobs)
-                logEv += _sqrt_gauss_logpdf(ν, S_R)
-                μf = μf + K * ν
-                R_f = R_new
+                ν = [obs_data[i, j]] - Dj * μf_cur
+                S_R, K, R_new = _sqrt_update(R_f_cur, Dj, R_Vobs)
+                logEv_cur += _sqrt_gauss_logpdf(ν, S_R)
+                μf_cur = μf_cur + K * ν
+                R_f_cur = R_new
             end
         end
+        return μf_cur, R_f_cur, logEv_cur
     end
 
-    assimilate_data!(1)
+    μf, R_f, logEv = assimilate_data(1, μf, R_f, logEv)
     for n in 1:n_steps
         t_n = t_min + (t_max - t_min) * n / n_steps
         μp = A * μf
         Rp = _sqrt_predict(R_f, A, R_Q)
-        H, b = _joint_interrogate(ode_fun!, E0, E1, t_n, μp, p, n_vars;
-                                  method=interrogate)
+        H, b = _joint_interrogate(
+            ode_fun!, E0, E1, t_n, μp, p, n_vars;
+            method = interrogate
+        )
         zmean = H * μp + b
         S_R, K, R_f = _sqrt_update(Rp, H, R_V)
         logEv += _sqrt_gauss_logpdf(-zmean, S_R)
         μf = μp - K * zmean
-        assimilate_data!(n + 1)
+        μf, R_f, logEv = assimilate_data(n + 1, μf, R_f, logEv)
     end
-    logEv
+    return logEv
 end
 
 # ─── square-root FFBS backward sampling ──────────────────────────────
@@ -472,12 +511,12 @@ function _sqrt_pm_sample_traj(filt_out::Dict, rng)
     N = length(μ_filt) - 1
     D = length(μ_filt[1])
     X = Vector{Vector{Float64}}(undef, N + 1)
-    X[N+1] = μ_filt[N+1] .+ R_filt[N+1]' * randn(rng, D)
+    X[N + 1] = μ_filt[N + 1] .+ R_filt[N + 1]' * randn(rng, D)
     for n in N:-1:1
-        G = _sqrt_smoother_gain(R_filt[n], A, R_pred[n+1])
-        m = μ_filt[n] + G * (X[n+1] - μ_pred[n+1])
+        G = _sqrt_smoother_gain(R_filt[n], A, R_pred[n + 1])
+        m = μ_filt[n] + G * (X[n + 1] - μ_pred[n + 1])
         R_c = _sqrt_ffbs_factor(G, R_filt[n], A, R_Q)
         X[n] = m .+ R_c' * randn(rng, D)
     end
-    X
+    return X
 end

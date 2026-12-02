@@ -26,10 +26,12 @@ one-sided differences at boundaries.
 """
 function build_diff_matrix(times::AbstractVector{Float64})
     T = length(times)
-    T >= 3 || error("build_diff_matrix: need at least 3 time points for " *
-                    "second-order differences, got $T")
-    for i in 1:T-1
-        times[i+1] <= times[i] && error("build_diff_matrix: times must be strictly increasing (duplicate at index $i)")
+    T >= 3 || error(
+        "build_diff_matrix: need at least 3 time points for " *
+            "second-order differences, got $T"
+    )
+    for i in 1:(T - 1)
+        times[i + 1] <= times[i] && error("build_diff_matrix: times must be strictly increasing (duplicate at index $i)")
     end
     D = zeros(T, T)
 
@@ -40,22 +42,22 @@ function build_diff_matrix(times::AbstractVector{Float64})
     D[1, 3] = -dt1 / (dt2 * (dt2 - dt1))
 
     # Central differences for interior points
-    for i in 2:(T-1)
-        h_m = times[i] - times[i-1]
-        h_p = times[i+1] - times[i]
-        D[i, i-1] = -h_p / (h_m * (h_m + h_p))
-        D[i, i]   = (h_p - h_m) / (h_m * h_p)
-        D[i, i+1] = h_m / (h_p * (h_m + h_p))
+    for i in 2:(T - 1)
+        h_m = times[i] - times[i - 1]
+        h_p = times[i + 1] - times[i]
+        D[i, i - 1] = -h_p / (h_m * (h_m + h_p))
+        D[i, i] = (h_p - h_m) / (h_m * h_p)
+        D[i, i + 1] = h_m / (h_p * (h_m + h_p))
     end
 
     # Backward difference at t_T (second-order)
-    dt1 = times[T] - times[T-1]
-    dt2 = times[T] - times[T-2]
-    D[T, T]   = (dt2 + dt1) / (dt1 * dt2)
-    D[T, T-1] = -dt2 / (dt1 * (dt2 - dt1))
-    D[T, T-2] = dt1 / (dt2 * (dt2 - dt1))
+    dt1 = times[T] - times[T - 1]
+    dt2 = times[T] - times[T - 2]
+    D[T, T] = (dt2 + dt1) / (dt1 * dt2)
+    D[T, T - 1] = -dt2 / (dt1 * (dt2 - dt1))
+    D[T, T - 2] = dt1 / (dt2 * (dt2 - dt1))
 
-    D
+    return D
 end
 
 # ─── ODE/Discrete RHS evaluation at collocation points ────────────
@@ -80,7 +82,7 @@ end
 #
 # So: large residual, zero Jacobian. Programming errors (see
 # `_is_program_error`) are always rethrown.
-const _COLLOC_FAIL_SENTINEL = 1e6
+const _COLLOC_FAIL_SENTINEL = 1.0e6
 
 """
 Evaluate the dynamics right-hand side at all collocation points, also
@@ -109,11 +111,13 @@ function _eval_discrete_multi!(du, u, prob::PSMProblem, p, t_start::Float64, n_s
         cur, nxt = nxt, cur
     end
     du .= cur
-    du
+    return du
 end
 
-function eval_ode_rhs_masked(prob::PSMProblem, times::Vector{Float64},
-                             alpha::Matrix{Float64}, beta::Vector{Float64})
+function eval_ode_rhs_masked(
+        prob::PSMProblem, times::Vector{Float64},
+        alpha::Matrix{Float64}, beta::Vector{Float64}
+    )
     T, K = size(alpha)
     F = zeros(T, K)
     failed = fill(false, T)
@@ -137,7 +141,7 @@ function eval_ode_rhs_masked(prob::PSMProblem, times::Vector{Float64},
         end
         F[i, :] .= du
     end
-    F, failed
+    return F, failed
 end
 
 """
@@ -147,9 +151,11 @@ Returns a (T × K) matrix where entry [i,k] = f_k(x(t_i), p, t_i).
 See [`eval_ode_rhs_masked`](@ref) for the variant that also reports which
 points fell back to the failure sentinel.
 """
-function eval_ode_rhs(prob::PSMProblem, times::Vector{Float64},
-                      alpha::Matrix{Float64}, beta::Vector{Float64})
-    first(eval_ode_rhs_masked(prob, times, alpha, beta))
+function eval_ode_rhs(
+        prob::PSMProblem, times::Vector{Float64},
+        alpha::Matrix{Float64}, beta::Vector{Float64}
+    )
+    return first(eval_ode_rhs_masked(prob, times, alpha, beta))
 end
 
 # ─── Pointwise state Jacobian ∂F/∂x (FD / ForwardDiff) ────────────
@@ -179,22 +185,27 @@ differentiated):
 `du0`/`du_p` are Float64 work buffers (used by the `:fd` path only).
 Program errors are always rethrown.
 """
-function _colloc_state_jac!(dFdx::Matrix{Float64}, prob::PSMProblem, p,
-                            u::Vector{Float64}, t::Float64,
-                            du0::Vector{Float64}, du_p::Vector{Float64};
-                            jac::Symbol=:fd, n_steps::Int=1)
+function _colloc_state_jac!(
+        dFdx::Matrix{Float64}, prob::PSMProblem, p,
+        u::Vector{Float64}, t::Float64,
+        du0::Vector{Float64}, du_p::Vector{Float64};
+        jac::Symbol = :fd, n_steps::Int = 1
+    )
     K = length(u)
     if jac === :forwarddiff
         fill!(dFdx, 0.0)
         M = try
             ForwardDiff.jacobian(
-                uu -> (duu = zero(uu);
-                       if prob.discrete && n_steps > 1
-                           _eval_discrete_multi!(duu, uu, prob, p, t, n_steps)
-                       else
-                           prob.dynamics!(duu, uu, p, t)
-                       end;
-                       duu), u)
+                uu -> (
+                    duu = zero(uu);
+                    if prob.discrete && n_steps > 1
+                        _eval_discrete_multi!(duu, uu, prob, p, t, n_steps)
+                    else
+                        prob.dynamics!(duu, uu, p, t)
+                    end;
+                    duu
+                ), u
+            )
         catch e
             _is_program_error(e) && rethrow()
             nothing   # numerical failure → zero block (sentinel convention)
@@ -219,7 +230,7 @@ function _colloc_state_jac!(dFdx::Matrix{Float64}, prob::PSMProblem, p,
         base_failed = true
     end
 
-    eps_x = 1e-6
+    eps_x = 1.0e-6
     for k_pert in 1:K
         u_p = copy(u)
         u_p[k_pert] += eps_x
@@ -243,7 +254,7 @@ function _colloc_state_jac!(dFdx::Matrix{Float64}, prob::PSMProblem, p,
             dFdx[:, k_pert] .= (du_p .- du0) ./ eps_x
         end
     end
-    nothing
+    return nothing
 end
 
 # ─── ∂F/∂β via ForwardDiff (jac=:forwarddiff) ────────────────────
@@ -270,12 +281,14 @@ convention EXACTLY:
 Returns `true` on success. Returns `false` — caller falls back to the FD
 loop — when the sweep itself fails or produces non-finite entries.
 """
-function _colloc_beta_jac_ad!(J::AbstractMatrix, prob::PSMProblem,
-                              times::Vector{Float64},
-                              alpha::Matrix{Float64},
-                              beta::Vector{Float64},
-                              F_failed::Vector{Bool}, sqrt_lode::Float64,
-                              n_data::Int, n_alpha::Int, cfg)
+function _colloc_beta_jac_ad!(
+        J::AbstractMatrix, prob::PSMProblem,
+        times::Vector{Float64},
+        alpha::Matrix{Float64},
+        beta::Vector{Float64},
+        F_failed::Vector{Bool}, sqrt_lode::Float64,
+        n_data::Int, n_alpha::Int, cfg
+    )
     T, K = size(alpha)
     n_beta = length(beta)
     n_rhs = prob.discrete ? T - 1 : T
@@ -309,7 +322,7 @@ function _colloc_beta_jac_ad!(J::AbstractMatrix, prob::PSMProblem,
                 Fd[(k - 1) * T + i] = dud[k]
             end
         end
-        Fd
+        return Fd
     end
     JF = try
         if cfg === nothing
@@ -331,7 +344,7 @@ function _colloc_beta_jac_ad!(J::AbstractMatrix, prob::PSMProblem,
                 -sqrt_lode * JF[(k - 1) * T + i, b]
         end
     end
-    true
+    return true
 end
 
 # ─── Combined residual and Jacobian ───────────────────────────────
@@ -359,7 +372,8 @@ function collocation_residual_jacobian(
         alpha::Matrix{Float64}, beta::Vector{Float64},
         D::Matrix{Float64}, lambda_ode::Float64,
         w_vec::Vector{Float64};
-        jac::Symbol=:fd, fd_cfg=nothing)
+        jac::Symbol = :fd, fd_cfg = nothing
+    )
 
     T, K = size(alpha)
     n_obs = size(prob.data_values, 2)
@@ -391,7 +405,8 @@ function collocation_residual_jacobian(
             # this Fisher scoring rather than a full Newton step.
             data_resid[idx] = usable_cell(prob, i, j) ?
                 sqrt(w_vec[idx]) * _working_residual_scalar(
-                    prob.likelihood, prob.data_values[i, j], alpha[i, sk]) : 0.0
+                    prob.likelihood, prob.data_values[i, j], alpha[i, sk]
+                ) : 0.0
         end
     end
 
@@ -403,8 +418,8 @@ function collocation_residual_jacobian(
         # Discrete-time: alpha[t+1] ≈ F(alpha[t], p, t)
         # Residual at time i: alpha[i+1] - F[i] for i=1..T-1, last row = 0
         for k in 1:K
-            for i in 1:(T-1)
-                ode_resid[(k - 1) * T + i] = sqrt_lode * (alpha[i+1, k] - F[i, k])
+            for i in 1:(T - 1)
+                ode_resid[(k - 1) * T + i] = sqrt_lode * (alpha[i + 1, k] - F[i, k])
             end
             ode_resid[(k - 1) * T + T] = 0.0
         end
@@ -428,9 +443,9 @@ function collocation_residual_jacobian(
         smooth_resid = zeros(n_smooth)
         sqrt_lsmooth = lambda_ode^0.25
         for k in 1:K
-            for i in 2:(T-1)
+            for i in 2:(T - 1)
                 idx = (k - 1) * (T - 2) + (i - 1)
-                smooth_resid[idx] = sqrt_lsmooth * (alpha[i+1, k] - 2*alpha[i, k] + alpha[i-1, k])
+                smooth_resid[idx] = sqrt_lsmooth * (alpha[i + 1, k] - 2 * alpha[i, k] + alpha[i - 1, k])
             end
         end
     end
@@ -465,10 +480,10 @@ function collocation_residual_jacobian(
         # Discrete: residual_i = sqrt_lode * (alpha[i+1,k] - F[i,k])
         # ∂/∂alpha[i+1,k_pert] for same state k_eq: +sqrt_lode * δ(k_eq==k_pert)
         # ∂/∂alpha[i,k_pert]: -sqrt_lode * ∂F[i,k_eq]/∂x[k_pert]
-        for i in 1:(T-1)
+        for i in 1:(T - 1)
             u = alpha[i, :]
             n_st = max(round(Int, times[i + 1] - times[i]), 1)
-            _colloc_state_jac!(dFdx, prob, p, u, times[i], du0, du_p; jac=jac, n_steps=n_st)
+            _colloc_state_jac!(dFdx, prob, p, u, times[i], du0, du_p; jac = jac, n_steps = n_st)
 
             for k_pert in 1:K
                 col_i = (k_pert - 1) * T + i  # alpha[i, k_pert]
@@ -489,7 +504,7 @@ function collocation_residual_jacobian(
         # Continuous: residual_i = sqrt_lode * (D*alpha[i] - F[i])
         for i in 1:T
             u = alpha[i, :]
-            _colloc_state_jac!(dFdx, prob, p, u, times[i], du0, du_p; jac=jac)
+            _colloc_state_jac!(dFdx, prob, p, u, times[i], du0, du_p; jac = jac)
 
             for k_pert in 1:K
                 col = (k_pert - 1) * T + i  # alpha parameter index
@@ -520,14 +535,15 @@ function collocation_residual_jacobian(
     if jac === :forwarddiff
         beta_block_done = _colloc_beta_jac_ad!(
             J, prob, times, alpha, beta, F_failed, sqrt_lode,
-            n_data, n_alpha, fd_cfg)
+            n_data, n_alpha, fd_cfg
+        )
         beta_block_done ||
             @debug "CollocationLAML: ForwardDiff ∂F/∂β sweep failed or " *
-                   "returned non-finite entries; falling back to finite " *
-                   "differences for this evaluation"
+            "returned non-finite entries; falling back to finite " *
+            "differences for this evaluation"
     end
     if !beta_block_done
-        eps_beta = 1e-5
+        eps_beta = 1.0e-5
         for b in 1:n_beta
             col = n_alpha + b
             beta_p = copy(beta)
@@ -552,19 +568,19 @@ function collocation_residual_jacobian(
     if prob.discrete && T >= 3
         sqrt_lsmooth = lambda_ode^0.25
         for k in 1:K
-            for i in 2:(T-1)
+            for i in 2:(T - 1)
                 row_s = n_data + n_ode + (k - 1) * (T - 2) + (i - 1)
                 col_im1 = (k - 1) * T + (i - 1)  # alpha[i-1, k]
-                col_i   = (k - 1) * T + i         # alpha[i, k]
+                col_i = (k - 1) * T + i         # alpha[i, k]
                 col_ip1 = (k - 1) * T + (i + 1)   # alpha[i+1, k]
                 J[row_s, col_im1] += sqrt_lsmooth
-                J[row_s, col_i]   -= 2 * sqrt_lsmooth
+                J[row_s, col_i] -= 2 * sqrt_lsmooth
                 J[row_s, col_ip1] += sqrt_lsmooth
             end
         end
     end
 
-    resid, J
+    return resid, J
 end
 
 # ─── Residual-only evaluation (for line search) ──────────────────
@@ -576,7 +592,8 @@ function collocation_residual_only(
         prob::PSMProblem, times::Vector{Float64},
         alpha::Matrix{Float64}, beta::Vector{Float64},
         D::Matrix{Float64}, lambda_ode::Float64,
-        w_vec::Vector{Float64})
+        w_vec::Vector{Float64}
+    )
 
     T, K = size(alpha)
     n_obs = size(prob.data_values, 2)
@@ -602,7 +619,8 @@ function collocation_residual_only(
             # this Fisher scoring rather than a full Newton step.
             data_resid[idx] = usable_cell(prob, i, j) ?
                 sqrt(w_vec[idx]) * _working_residual_scalar(
-                    prob.likelihood, prob.data_values[i, j], alpha[i, sk]) : 0.0
+                    prob.likelihood, prob.data_values[i, j], alpha[i, sk]
+                ) : 0.0
         end
     end
 
@@ -611,8 +629,8 @@ function collocation_residual_only(
 
     if prob.discrete
         for k in 1:K
-            for i in 1:(T-1)
-                ode_resid[(k - 1) * T + i] = sqrt_lode * (alpha[i+1, k] - F[i, k])
+            for i in 1:(T - 1)
+                ode_resid[(k - 1) * T + i] = sqrt_lode * (alpha[i + 1, k] - F[i, k])
             end
             ode_resid[(k - 1) * T + T] = 0.0
         end
@@ -632,14 +650,14 @@ function collocation_residual_only(
         smooth_resid = zeros(n_smooth)
         sqrt_lsmooth = lambda_ode^0.25
         for k in 1:K
-            for i in 2:(T-1)
+            for i in 2:(T - 1)
                 idx = (k - 1) * (T - 2) + (i - 1)
-                smooth_resid[idx] = sqrt_lsmooth * (alpha[i+1, k] - 2*alpha[i, k] + alpha[i-1, k])
+                smooth_resid[idx] = sqrt_lsmooth * (alpha[i + 1, k] - 2 * alpha[i, k] + alpha[i - 1, k])
             end
         end
     end
 
-    vcat(data_resid, ode_resid, smooth_resid)
+    return vcat(data_resid, ode_resid, smooth_resid)
 end
 
 # ─── Main collocation solver ──────────────────────────────────────
@@ -695,10 +713,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     # condition as solver.jl / gcv_solver.jl.
     _warn_unanchored_index(prob, "CollocationLAML")
     isempty(prob.delays) ||
-        error("CollocationLAML does not support DDE problems: " *
-              "the collocation residual evaluates the dynamics with the " *
-              "4-argument ODE signature and cannot supply the delayed " *
-              "history. Use LAML for DDEs.")
+        error(
+        "CollocationLAML does not support DDE problems: " *
+            "the collocation residual evaluates the dynamics with the " *
+            "4-argument ODE signature and cannot supply the delayed " *
+            "history. Use LAML for DDEs."
+    )
     times = Float64.(prob.data_times)
     T_pts = length(times)
     n_obs = size(prob.data_values, 2)
@@ -736,8 +756,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 if prob.discrete && T_pts >= 4 && length(keep) >= 4
                     # Unchanged discrete path: spline through the kept rows
                     # (all rows when nothing is masked).
-                    itp = CubicSpline(raw, times[keep];
-                                      extrapolation=ExtrapolationType.Extension)
+                    itp = CubicSpline(
+                        raw, times[keep];
+                        extrapolation = ExtrapolationType.Extension
+                    )
                     for i in 1:T_pts
                         alpha[i, k] = max(itp(times[i]), floor_k)
                     end
@@ -747,8 +769,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 elseif length(keep) >= 4
                     # Continuous with masked rows: interpolate the kept rows
                     # onto the full grid rather than dropping the state.
-                    itp = CubicSpline(raw, times[keep];
-                                      extrapolation=ExtrapolationType.Extension)
+                    itp = CubicSpline(
+                        raw, times[keep];
+                        extrapolation = ExtrapolationType.Extension
+                    )
                     for i in 1:T_pts
                         alpha[i, k] = max(itp(times[i]), floor_k)
                     end
@@ -780,7 +804,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
 
     # Smoothing parameters for unknown functions
     if m > 0
-        theta = Float64[1.0 / max(tr(S_list[l]), 1e-10) for l in 1:m]
+        theta = Float64[1.0 / max(tr(S_list[l]), 1.0e-10) for l in 1:m]
     else
         theta = Float64[]
     end
@@ -790,14 +814,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     w_vec = zeros(T_pts * n_obs)
     for j in 1:n_obs, i in 1:T_pts
         w_vec[(j - 1) * T_pts + i] = usable_cell(prob, i, j) ?
-                                     prob.data_weights[i, j] : 0.0
+            prob.data_weights[i, j] : 0.0
     end
     # The package-wide count (`solver.jl`), not a re-derived one, so
     # this can never drift from the predicate the flatten applied.
     n_usable_cells = n_usable(prob)
-    n_usable_cells == 0 && error("CollocationLAML: every observation is " *
-        "masked (every weight is 0 or every value is non-finite); there " *
-        "is nothing to fit.")
+    n_usable_cells == 0 && error(
+        "CollocationLAML: every observation is " *
+            "masked (every weight is 0 or every value is non-finite); there " *
+            "is nothing to fit."
+    )
 
     # ── Likelihood-aware data block (PIRLS) ───────────────────────
     # The data-fidelity rows are √w̃·(y − α_obs). The package fits on the
@@ -818,7 +844,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     y_flat = zeros(T_pts * n_obs)
     for j in 1:n_obs, i in 1:T_pts
         y_flat[(j - 1) * T_pts + i] = usable_cell(prob, i, j) ?
-                                      Float64(prob.data_values[i, j]) : 0.0
+            Float64(prob.data_values[i, j]) : 0.0
     end
     mu_flat = zeros(T_pts * n_obs)   # μ = α_obs at the accepted iterate
     mu_ls = zeros(T_pts * n_obs)     # line-search candidate buffer
@@ -830,7 +856,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 mu[(j - 1) * T_pts + i] = a[i, sk]
             end
         end
-        mu
+        return mu
     end
 
     # Continuation schedule for λ_ode
@@ -839,15 +865,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     # continuous D matrix which couples all states), so very high λ overwhelms
     # data fidelity without improving dynamics fit.
     lode_end = prob.discrete ? min(alg.lambda_ode_end, 100.0) : alg.lambda_ode_end
-    lambda_ode_schedule = exp.(range(log(alg.lambda_ode_start),
-                                     log(lode_end),
-                                     length=alg.n_continuation))
+    lambda_ode_schedule = exp.(
+        range(
+            log(alg.lambda_ode_start),
+            log(lode_end),
+            length = alg.n_continuation
+        )
+    )
 
     verbose = alg.verbose
     if verbose
-        println("CollocationLAML: $(n_alpha) state params + $(n_beta) function params, " *
-                "$(T_pts) collocation points, $(K) states")
-        println("λ_ode schedule: ", round.(lambda_ode_schedule, sigdigits=3))
+        println(
+            "CollocationLAML: $(n_alpha) state params + $(n_beta) function params, " *
+                "$(T_pts) collocation points, $(K) states"
+        )
+        println("λ_ode schedule: ", round.(lambda_ode_schedule, sigdigits = 3))
     end
 
     # ─── Continuation loop ────────────────────────────────────────
@@ -899,7 +931,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     conv_iters_total = 0
     for (level, lambda_ode) in enumerate(lambda_ode_schedule)
         if verbose
-            println("\n=== Continuation level $level: λ_ode = $(round(lambda_ode, sigdigits=4)) ===")
+            println("\n=== Continuation level $level: λ_ode = $(round(lambda_ode, sigdigits = 4)) ===")
         end
 
         prev_obj = Inf
@@ -923,7 +955,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
             # Compute combined residual and Jacobian
             resid, J_full = collocation_residual_jacobian(
                 prob, times, alpha, beta, D, lambda_ode, w_iter;
-                jac=alg.jac, fd_cfg=fd_cfg)
+                jac = alg.jac, fd_cfg = fd_cfg
+            )
 
             # Build penalty for beta only (alpha is unpenalized)
             # The penalty is embedded in the full parameter space [alpha; beta]
@@ -932,12 +965,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
             for l in 1:m
                 off = uf_offsets[l]
                 nk = uf_nk[l]
-                B_beta[off+1:off+nk, off+1:off+nk] .+= theta[l] .* S_list[l]
+                B_beta[(off + 1):(off + nk), (off + 1):(off + nk)] .+= theta[l] .* S_list[l]
             end
 
             # Augmented penalty in full space (only beta penalized)
             B_full = zeros(n_total, n_total)
-            B_full[n_alpha+1:end, n_alpha+1:end] .= B_beta
+            B_full[(n_alpha + 1):end, (n_alpha + 1):end] .= B_beta
 
             # Current objective. Gaussian: the historical residual-SS form,
             # bit-identical. Non-Gaussian: the data block is the
@@ -947,21 +980,25 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
             # re-computed weights themselves game the convergence test and
             # line search. The compliance/roughness rows are weight-free, so
             # their SS is the same in both forms.
-            data_ss = sum(resid[1:T_pts*n_obs].^2)
-            ode_ss = sum(resid[T_pts*n_obs+1:end].^2)
+            data_ss = sum(resid[1:(T_pts * n_obs)] .^ 2)
+            ode_ss = sum(resid[(T_pts * n_obs + 1):end] .^ 2)
             pen = dot(beta, B_beta * beta)
-            curr_obj = is_gauss ? sum(resid.^2) + pen :
+            curr_obj = is_gauss ? sum(resid .^ 2) + pen :
                 -2.0 * log_likelihood(lik, y_flat, mu_flat, w_vec) +
-                    ode_ss + pen
+                ode_ss + pen
 
             if verbose && (iter <= 3 || iter % 10 == 0)
-                println("  iter $iter: data_SS=$(round(data_ss, sigdigits=5)) " *
-                        "ode_SS=$(round(ode_ss, sigdigits=5)) pen=$(round(pen, sigdigits=4))")
+                println(
+                    "  iter $iter: data_SS=$(round(data_ss, sigdigits = 5)) " *
+                        "ode_SS=$(round(ode_ss, sigdigits = 5)) pen=$(round(pen, sigdigits = 4))"
+                )
             end
 
             # Check convergence
             if iter > 1 && abs(curr_obj - prev_obj) < alg.tol * max(abs(prev_obj), 1.0)
-                if verbose; println("  Converged at iter $iter"); end
+                if verbose
+                    println("  Converged at iter $iter")
+                end
                 conv_converged = true
                 conv_reason = :converged_tol
                 break
@@ -983,9 +1020,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 JtJ \ neg_Jtr
             catch
                 try
-                    (JtJ + 1e-6 * I) \ neg_Jtr
+                    (JtJ + 1.0e-6 * I) \ neg_Jtr
                 catch
-                    if verbose; println("  Singular system, breaking"); end
+                    if verbose
+                        println("  Singular system, breaking")
+                    end
                     conv_reason = :early_break
                     break
                 end
@@ -998,19 +1037,20 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 step_size = 0.5^k
                 params_new = params_vec .+ step_size .* delta
                 alpha_new = reshape(params_new[1:n_alpha], T_pts, K)
-                beta_new = params_new[n_alpha+1:end]
+                beta_new = params_new[(n_alpha + 1):end]
 
                 resid_new = collocation_residual_only(
-                    prob, times, alpha_new, beta_new, D, lambda_ode, w_iter)
+                    prob, times, alpha_new, beta_new, D, lambda_ode, w_iter
+                )
                 pen_new = dot(beta_new, B_beta * beta_new)
                 # Same objective form as curr_obj (candidates must be
                 # compared on the criterion actually being minimized).
                 obj_new = if is_gauss
-                    sum(resid_new.^2) + pen_new
+                    sum(resid_new .^ 2) + pen_new
                 else
                     fill_mu!(mu_ls, alpha_new)
                     -2.0 * log_likelihood(lik, y_flat, mu_ls, w_vec) +
-                        sum(resid_new[T_pts*n_obs+1:end].^2) + pen_new
+                        sum(resid_new[(T_pts * n_obs + 1):end] .^ 2) + pen_new
                 end
 
                 if obj_new < best_obj
@@ -1020,7 +1060,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
             end
 
             if best_step == 0.0
-                if verbose; println("  No improvement, stopping"); end
+                if verbose
+                    println("  No improvement, stopping")
+                end
                 conv_converged = true
                 conv_reason = :plateau
                 break
@@ -1029,7 +1071,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
             # Apply best step
             params_new = params_vec .+ best_step .* delta
             alpha .= reshape(params_new[1:n_alpha], T_pts, K)
-            beta .= params_new[n_alpha+1:end]
+            beta .= params_new[(n_alpha + 1):end]
             # (α, β) were just stepped under the penalty B(theta). Record it
             # HERE — the only place β is accepted — and before the
             # Fellner–Schall block at the end of this level moves `theta` onto
@@ -1058,9 +1100,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
             if μ_pred === nothing
                 if !fs_skip_warned
                     @warn "CollocationLAML: model simulation failed during " *
-                          "the Fellner–Schall step; smoothing parameters " *
-                          "remain at their initialization and the reported " *
-                          "EDF is an upper bound from initialization."
+                        "the Fellner–Schall step; smoothing parameters " *
+                        "remain at their initialization and the reported " *
+                        "EDF is an upper bound from initialization."
                     fs_skip_warned = true
                 end
             else
@@ -1072,8 +1114,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 # subsequent continuation level.
                 w_vec2 = ord(prob.data_weights)
                 for k in eachindex(y_vec2)
-                    _usable(y_vec2[k], w_vec2[k]) || (w_vec2[k] = 0.0;
-                                                             y_vec2[k] = 0.0)
+                    _usable(y_vec2[k], w_vec2[k]) || (
+                        w_vec2[k] = 0.0;
+                        y_vec2[k] = 0.0
+                    )
                 end
                 mu_base = ord(μ_pred)
                 n_data = length(y_vec2)          # row count for Jb
@@ -1089,16 +1133,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 # order matches); FD loop below on failure.
                 jb_ad_ok = false
                 if alg.jac === :forwarddiff
-                    jb_ad_ok = _forwarddiff_jacobian!(Jb, prob, beta,
-                                                      T_pts, n_obs, fd_cfg)
+                    jb_ad_ok = _forwarddiff_jacobian!(
+                        Jb, prob, beta,
+                        T_pts, n_obs, fd_cfg
+                    )
                     jb_ad_ok ||
                         @debug "CollocationLAML: ForwardDiff Fellner–Schall " *
-                               "Jacobian failed or returned non-finite " *
-                               "entries; falling back to finite differences"
+                        "Jacobian failed or returned non-finite " *
+                        "entries; falling back to finite differences"
                 end
                 if !jb_ad_ok
                     for b in 1:n_beta
-                        step = max(1e-6, abs(beta[b]) * 1e-6)
+                        step = max(1.0e-6, abs(beta[b]) * 1.0e-6)
                         bp = copy(beta); bp[b] += step
                         pp = try
                             simulate_psm(prob, bp)
@@ -1113,18 +1159,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 # the main LAML loop's JWJ = J'W̃J (irls_weights); Gaussian
                 # passes w_vec2 through bit-identically.
                 w_fs = is_gauss ? w_vec2 :
-                       irls_weights(lik, y_vec2, mu_base, w_vec2)
+                    irls_weights(lik, y_vec2, mu_base, w_vec2)
                 JWJ = Jb' * Diagonal(w_fs) * Jb
                 S_full = zeros(n_beta, n_beta)
                 for l in 1:m
-                    idx = (uf_offsets[l]+1):(uf_offsets[l]+uf_nk[l])
+                    idx = (uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])
                     S_full[idx, idx] .+= theta[l] .* S_list[l]
                 end
                 H = JWJ + S_full
                 H_inv = _safe_inv(H)
                 edf_total = clamp(tr(H_inv * JWJ), 1.0, Float64(n_beta))
                 sigma2_est = if is_gauss
-                    sum(w_vec2 .* (y_vec2 .- mu_base).^2) /
+                    sum(w_vec2 .* (y_vec2 .- mu_base) .^ 2) /
                         max(n_eff_cells - edf_total, 1.0)
                 else
                     # Pearson dispersion as the effective Fellner–Schall
@@ -1148,8 +1194,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                         # family except `TruncatedNormal`, whose μ is the
                         # latent normal location.
                         pearson += w_vec2[c] *
-                                   (y_vec2[c] - _family_mean(lik, mu_base[c]))^2 /
-                                   max(_pearson_variance(lik, mu_base[c]), 1e-10)
+                            (y_vec2[c] - _family_mean(lik, mu_base[c]))^2 /
+                            max(_pearson_variance(lik, mu_base[c]), 1.0e-10)
                     end
                     max(pearson / max(n_eff_cells - edf_total, 1.0), 1.0)
                 end
@@ -1158,7 +1204,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                 end
                 edf_final = edf_total
                 for l in 1:m
-                    idx = (uf_offsets[l]+1):(uf_offsets[l]+uf_nk[l])
+                    idx = (uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])
                     beta_k = beta[idx]
                     bSb = dot(beta_k, S_list[l] * beta_k)
                     # Fellner–Schall numerator (Wood & Fasiolo 2017):
@@ -1196,20 +1242,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
                     # Preserve the existing (1e-20, 1e20) cap as the outer
                     # bound, and leave the hold cases bit-identical (θ
                     # untouched, never re-clamped).
-                    if bSb > 1e-30
+                    if bSb > 1.0e-30
                         if fs_num > 0
                             cand = sigma2_est * fs_num / bSb
                             # mgcv's `r[!is.finite(r)] <- 1e6` hole; we hold.
                             isfinite(cand) &&
-                                (theta[l] = clamp(cand, 1e-20, 1e20))
+                                (theta[l] = clamp(cand, 1.0e-20, 1.0e20))
                         else
-                            theta[l] = max(theta[l] / 10.0, 1e-20)  # θ* ≤ 0
+                            theta[l] = max(theta[l] / 10.0, 1.0e-20)  # θ* ≤ 0
                         end
                     end                     # no finite θ*, or 0/0 ⇒ hold
                 end
                 if verbose
-                    println("  FS update: σ²=$(round(sigma2_est, sigdigits=4)) " *
-                            "edf=$(round(edf_total, sigdigits=3)) θ=$(round.(theta, sigdigits=3))")
+                    println(
+                        "  FS update: σ²=$(round(sigma2_est, sigdigits = 4)) " *
+                            "edf=$(round(edf_total, sigdigits = 3)) θ=$(round.(theta, sigdigits = 3))"
+                    )
                 end
             end
         end
@@ -1248,8 +1296,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     if prob.discrete
         # Discrete: compliance is alpha[i+1] - F[i]
         for k in 1:K
-            for i in 1:(T_pts-1)
-                ode_loss += (alpha[i+1, k] - F[i, k])^2
+            for i in 1:(T_pts - 1)
+                ode_loss += (alpha[i + 1, k] - F[i, k])^2
             end
         end
     else
@@ -1277,32 +1325,33 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
         end
         resid_r, J_r = collocation_residual_jacobian(
             prob, times, alpha, beta, D, lode_end, w_end;
-            jac=alg.jac, fd_cfg=fd_cfg)
+            jac = alg.jac, fd_cfg = fd_cfg
+        )
         n_total = n_alpha + n_beta
         B_r = zeros(n_total, n_total)
         for l in 1:m
             off = n_alpha + uf_offsets[l]
             nk = uf_nk[l]
-            B_r[off+1:off+nk, off+1:off+nk] .+= theta[l] .* S_list[l]
+            B_r[(off + 1):(off + nk), (off + 1):(off + nk)] .+= theta[l] .* S_list[l]
         end
         params_r = vcat(vec(alpha), beta)
         delta_r = (J_r' * J_r + B_r) \ (-(J_r' * resid_r .+ B_r * params_r))
-        beta_r = beta .+ delta_r[n_alpha+1:end]
+        beta_r = beta .+ delta_r[(n_alpha + 1):end]
         all(isfinite, beta_r) ? _rel_step(beta_r, beta) : NaN
     catch e
         _is_program_error(e) && rethrow()
         NaN
     end
     ridge = m > 0 && conv_converged && isfinite(final_parameter_step) &&
-            final_parameter_step > _RIDGE_PARAM_TOL
+        final_parameter_step > _RIDGE_PARAM_TOL
     if ridge
         @warn "CollocationLAML: the objective converged but the coefficients did " *
-              "not — one more Gauss–Newton step from the reported fit moves β by " *
-              "$(round(final_parameter_step, sigdigits=3)) (relative), above " *
-              "$(_RIDGE_PARAM_TOL). The fit stopped on a flat ridge of the " *
-              "penalized objective: the fitted FUNCTIONS are usable, but " *
-              "individual coefficients and their covariance are not pinned. " *
-              "See `convergence.ridge` and `convergence.final_parameter_step`." maxlog=1 _id=:collocation_ridge
+            "not — one more Gauss–Newton step from the reported fit moves β by " *
+            "$(round(final_parameter_step, sigdigits = 3)) (relative), above " *
+            "$(_RIDGE_PARAM_TOL). The fit stopped on a flat ridge of the " *
+            "penalized objective: the fitted FUNCTIONS are usable, but " *
+            "individual coefficients and their covariance are not pinned. " *
+            "See `convergence.ridge` and `convergence.final_parameter_step`." maxlog = 1 _id = :collocation_ridge
     end
 
     p_opt = build_param_struct(prob, beta)
@@ -1321,21 +1370,29 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
-    pen_total = sum((theta[l] * dot(beta[uf_offsets[l]+1:uf_offsets[l]+uf_nk[l]],
-                    S_list[l] * beta[uf_offsets[l]+1:uf_offsets[l]+uf_nk[l]]) for l in 1:m);
-                    init=0.0)
+    pen_total = sum(
+        (
+            theta[l] * dot(
+                beta[(uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])],
+                S_list[l] * beta[(uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])]
+            ) for l in 1:m
+        );
+        init = 0.0
+    )
     # Honor cross-solver squared-error reporting convention (`objective == data_loss + pen_total`).
     obj_val = data_loss + pen_total
 
     if verbose
-        println("\nFinal: data_SS=$(round(data_loss, sigdigits=5)) " *
-                "ode_compliance=$(round(ode_loss, sigdigits=5)) " *
-                "EDF=$(round(edf, digits=2))")
+        println(
+            "\nFinal: data_SS=$(round(data_loss, sigdigits = 5)) " *
+                "ode_compliance=$(round(ode_loss, sigdigits = 5)) " *
+                "EDF=$(round(edf, digits = 2))"
+        )
     end
 
     # `fitted_values` above are the ESTIMATED STATE, not a simulation of the
@@ -1345,40 +1402,44 @@ function SciMLBase.solve(prob::PSMProblem, alg::CollocationLAML)
     sim_loss, sim_failed, sim_ratio = _simulated_companion(prob, beta, data_loss)
     if sim_failed
         @warn "CollocationLAML: `fitted_values` are the estimated state, and " *
-              "integrating the FITTED dynamics from u0 failed outright, so " *
-              "`data_loss` ($(round(data_loss, sigdigits=5))) says nothing " *
-              "about how the model itself fits. See " *
-              "`convergence.simulated_data_loss`."
+            "integrating the FITTED dynamics from u0 failed outright, so " *
+            "`data_loss` ($(round(data_loss, sigdigits = 5))) says nothing " *
+            "about how the model itself fits. See " *
+            "`convergence.simulated_data_loss`."
     elseif isfinite(sim_ratio) && sim_ratio > 10
         @warn "CollocationLAML: simulating the fitted dynamics gives a data loss " *
-              "$(round(sim_ratio, sigdigits=4))× the reported " *
-              "`data_loss`. `fitted_values` are the estimated STATE, which " *
-              "need not lie near any trajectory the dynamics admit, so the " *
-              "reported loss understates the model's error by that factor. " *
-              "See `convergence.simulated_data_loss`."
+            "$(round(sim_ratio, sigdigits = 4))× the reported " *
+            "`data_loss`. `fitted_values` are the estimated STATE, which " *
+            "need not lie near any trajectory the dynamics admit, so the " *
+            "reported loss understates the model's error by that factor. " *
+            "See `convergence.simulated_data_loss`."
     end
-    PSMSolution(params, obj_val, data_loss, edf, copy(theta),
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                # `lode_end`, NOT `alg.lambda_ode_end`: discrete problems cap
-                # the compliance penalty at 100 (see the schedule above), so
-                # the setting the caller passed can be an order of magnitude
-                # away from what the run used. The report must be the
-                # ENDPOINT THE SCHEDULE WAS BUILT TO — downstream code (e.g.
-                # the F1b stationarity check in the suite) feeds this straight
-                # back into `collocation_residual_jacobian`, so a misreport
-                # there silently rebuilds a different objective.
-                # Not `last(lambda_ode_schedule)`, which is the round-tripped
-                # `exp(log(lode_end))`: that differs from `lode_end` in the
-                # last bits (measured 100.00000000000004 for `lode_end = 100`,
-                # 10000.00000000001 for 1e4), so `lode_end` is both the
-                # cleaner report and the one an `==` assertion can pin. The
-                # ~4e-14 gap is the only sense in which this is not literally
-                # the number the final level multiplied by.
-                (simulated_data_loss=sim_loss,
-                 simulation_failed=sim_failed,
-                 ode_compliance=ode_loss, lambda_ode_final=lode_end,
-                 converged=conv_converged, iterations=conv_iters,
-                 reason=conv_reason, iterations_total=conv_iters_total,
-                 ridge=ridge, final_parameter_step=final_parameter_step))
+    return PSMSolution(
+        params, obj_val, data_loss, edf, copy(theta),
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        # `lode_end`, NOT `alg.lambda_ode_end`: discrete problems cap
+        # the compliance penalty at 100 (see the schedule above), so
+        # the setting the caller passed can be an order of magnitude
+        # away from what the run used. The report must be the
+        # ENDPOINT THE SCHEDULE WAS BUILT TO — downstream code (e.g.
+        # the F1b stationarity check in the suite) feeds this straight
+        # back into `collocation_residual_jacobian`, so a misreport
+        # there silently rebuilds a different objective.
+        # Not `last(lambda_ode_schedule)`, which is the round-tripped
+        # `exp(log(lode_end))`: that differs from `lode_end` in the
+        # last bits (measured 100.00000000000004 for `lode_end = 100`,
+        # 10000.00000000001 for 1e4), so `lode_end` is both the
+        # cleaner report and the one an `==` assertion can pin. The
+        # ~4e-14 gap is the only sense in which this is not literally
+        # the number the final level multiplied by.
+        (
+            simulated_data_loss = sim_loss,
+            simulation_failed = sim_failed,
+            ode_compliance = ode_loss, lambda_ode_final = lode_end,
+            converged = conv_converged, iterations = conv_iters,
+            reason = conv_reason, iterations_total = conv_iters_total,
+            ridge = ridge, final_parameter_step = final_parameter_step,
+        )
+    )
 end

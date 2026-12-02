@@ -49,8 +49,10 @@ through the ODE term alone. All approximator types are supported.
 values are the RKHS trajectory at the data times.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
-    _validate_problem(prob, "RKHSSolver"; require_continuous=true,
-                      reject_delays=true)
+    _validate_problem(
+        prob, "RKHSSolver"; require_continuous = true,
+        reject_delays = true
+    )
     _require_gaussian_likelihood(prob, "RKHSSolver")
     verbose = alg.verbose
 
@@ -68,26 +70,34 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     ℓ = alg.lengthscale
     if ℓ <= 0.0
         ℓ = (times[end] - times[1]) / 8.0
-        if verbose; println("RKHSSolver: auto time-kernel lengthscale ℓ=$(round(ℓ, sigdigits=3))"); end
+        if verbose
+            println("RKHSSolver: auto time-kernel lengthscale ℓ=$(round(ℓ, sigdigits = 3))")
+        end
     end
     kernel_fn, dkernel_fn = if alg.kernel == :rbf
-        ((t1, t2) -> exp(-0.5 * (t1 - t2)^2 / ℓ^2),
-         (t1, t2) -> -(t1 - t2) / ℓ^2 * exp(-0.5 * (t1 - t2)^2 / ℓ^2))
+        (
+            (t1, t2) -> exp(-0.5 * (t1 - t2)^2 / ℓ^2),
+            (t1, t2) -> -(t1 - t2) / ℓ^2 * exp(-0.5 * (t1 - t2)^2 / ℓ^2),
+        )
     elseif alg.kernel == :matern32
-        ((t1, t2) -> begin
-             r = abs(t1 - t2) / ℓ
-             (1 + sqrt(3) * r) * exp(-sqrt(3) * r)
-         end,
-         (t1, t2) -> -3 * (t1 - t2) / ℓ^2 * exp(-sqrt(3) * abs(t1 - t2) / ℓ))
+        (
+            (t1, t2) -> begin
+                r = abs(t1 - t2) / ℓ
+                (1 + sqrt(3) * r) * exp(-sqrt(3) * r)
+            end,
+            (t1, t2) -> -3 * (t1 - t2) / ℓ^2 * exp(-sqrt(3) * abs(t1 - t2) / ℓ),
+        )
     elseif alg.kernel == :matern52
-        ((t1, t2) -> begin
-             r = abs(t1 - t2) / ℓ
-             (1 + sqrt(5) * r + 5/3 * r^2) * exp(-sqrt(5) * r)
-         end,
-         (t1, t2) -> begin
-             r = abs(t1 - t2) / ℓ
-             -5/3 * (t1 - t2) / ℓ^2 * (1 + sqrt(5) * r) * exp(-sqrt(5) * r)
-         end)
+        (
+            (t1, t2) -> begin
+                r = abs(t1 - t2) / ℓ
+                (1 + sqrt(5) * r + 5 / 3 * r^2) * exp(-sqrt(5) * r)
+            end,
+            (t1, t2) -> begin
+                r = abs(t1 - t2) / ℓ
+                -5 / 3 * (t1 - t2) / ℓ^2 * (1 + sqrt(5) * r) * exp(-sqrt(5) * r)
+            end,
+        )
     else
         error("Unknown kernel: $(alg.kernel). Use :rbf, :matern32, or :matern52.")
     end
@@ -97,7 +107,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     centers = times
     m = n_times
     n_g = max(alg.n_repr_points, 2)
-    t_grid = collect(range(times[1], times[end], length=n_g))
+    t_grid = collect(range(times[1], times[end], length = n_g))
 
     K_cc = [kernel_fn(centers[i], centers[j]) for i in 1:m, j in 1:m]
     Φd = K_cc                                     # kernel at data times × centers
@@ -109,7 +119,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     A_data = Φd' * Φd
     # 1e-8 jitter regularizes the solves; full_objective tracks the exact
     # λ bᵀKb, so tracked J and minimized J differ by a negligible 1e-8‖b‖².
-    A_pen = Symmetric(K_cc + 1e-8 * I)
+    A_pen = Symmetric(K_cc + 1.0e-8 * I)
     # The ODE weight is ramped in over the first fifth of the iterations:
     # starting data-dominant prevents the Picard alternation from locking
     # onto the degenerate flat-trajectory fixed point before the coupling
@@ -118,8 +128,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
 
     # Usable rows per observation column; `rkhs_all_usable` selects the
     # original (bit-for-bit unchanged) vectorized paths below.
-    rkhs_keep = Dict{Int,Vector{Int}}(j => usable_rows(prob, j)
-                                      for j in 1:n_obs)
+    rkhs_keep = Dict{Int, Vector{Int}}(
+        j => usable_rows(prob, j)
+            for j in 1:n_obs
+    )
     rkhs_all_usable = all(length(rkhs_keep[j]) == n_times for j in 1:n_obs)
 
     # ── Centers m_k and initial trajectory (kernel ridge on the data) ──
@@ -130,13 +142,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
             # Pool over replicate columns, USABLE cells only: `mean` over a
             # column holding a NaN is NaN, and that center then makes the
             # whole trajectory-coefficient block NaN.
-            vals = Float64[prob.data_values[i, jc] for jc in obs_of_state[k]
-                           for i in axes(prob.data_values, 1)
-                           if usable_cell(prob, i, jc)]
-            isempty(vals) && error("RKHSSolver: state $k has no usable " *
-                "observations (all masked).")
+            vals = Float64[
+                prob.data_values[i, jc] for jc in obs_of_state[k]
+                    for i in axes(prob.data_values, 1)
+                    if usable_cell(prob, i, jc)
+            ]
+            isempty(vals) && error(
+                "RKHSSolver: state $k has no usable " *
+                    "observations (all masked)."
+            )
             m_center[k] = length(vals) == n_times * length(obs_of_state[k]) ?
-                          mean(prob.data_values[:, obs_of_state[k]]) : mean(vals)
+                mean(prob.data_values[:, obs_of_state[k]]) : mean(vals)
             jc1 = obs_of_state[k][1]
             keep1 = usable_rows(prob, jc1)
             if length(keep1) == n_times
@@ -157,7 +173,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     for approx in prob.approximators
         if approx isa NeuralApproximator
             rng = approx.rng_seed !== nothing ? Random.Xoshiro(approx.rng_seed) :
-                  Random.default_rng()
+                Random.default_rng()
             append!(beta, neural_init_params(approx, rng))
         else
             append!(beta, initial_params(approx))
@@ -166,8 +182,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     n_beta = length(beta)
 
     if verbose
-        println("RKHSSolver: $m centers/state × $n_vars states, $n_beta θ, " *
-                "grid $n_g, λ=$λ ρ=$ρ")
+        println(
+            "RKHSSolver: $m centers/state × $n_vars states, $n_beta θ, " *
+                "grid $n_g, λ=$λ ρ=$ρ"
+        )
     end
 
     # Trajectory and derivative on the collocation grid for given B
@@ -186,15 +204,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
                 prob.dynamics!(du, u, p, t_grid[i])
             catch e
                 _is_program_error(e) && rethrow()
-                du .= T_el(1e6)
+                du .= T_el(1.0e6)
             end
             F[i, :] .= du
         end
-        F
+        return F
     end
 
     # Precompute smoothing penalties once before alternating optimization.
-    rkhs_penalties = Tuple{Int,Int,Matrix{Float64}}[]
+    rkhs_penalties = Tuple{Int, Int, Matrix{Float64}}[]
     let off = 0
         for approx in prob.approximators
             np = nparams(approx)
@@ -205,7 +223,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     end
 
     # θ objective: ODE mismatch on the grid + smoothing penalty
-    function theta_loss(β_eval, Xg, dXg, ρ_use=ρ)
+    function theta_loss(β_eval, Xg, dXg, ρ_use = ρ)
         T_el = eltype(β_eval)
         F = rhs_on_grid(Xg, β_eval)
         loss = zero(T_el)
@@ -215,10 +233,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
             end
         end
         for (off, np, S) in rkhs_penalties
-            pk = @view β_eval[off+1:off+np]
+            pk = @view β_eval[(off + 1):(off + np)]
             loss += dot(pk, S * pk)
         end
-        loss
+        return loss
     end
 
     # Full objective J(B, θ) for convergence tracking
@@ -243,13 +261,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
             end
             J += λ * dot(Bmat[:, k], K_cc * Bmat[:, k])
         end
-        J + theta_loss(β_eval, X_g(Bmat), dX_g(Bmat))
+        return J + theta_loss(β_eval, X_g(Bmat), dX_g(Bmat))
     end
 
     # ── Alternating optimisation ─────────────────────────────────────
     n_inner = 10                                  # θ Adam steps per outer iter
     lr = alg.lr
-    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1e-8
+    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1.0e-8
     m_adam = zeros(n_beta); v_adam = zeros(n_beta)
     adam_t = 0
     result = DiffResults.MutableDiffResult(0.0, (zeros(n_beta),))
@@ -265,15 +283,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
         for i in 1:n_g
             u_i = Vector{Float64}(@view Xg[i, :])
             Ji = try
-                ForwardDiff.jacobian((du, u) -> prob.dynamics!(du, u, p_now, t_grid[i]),
-                                     du_buf, u_i)
+                ForwardDiff.jacobian(
+                    (du, u) -> prob.dynamics!(du, u, p_now, t_grid[i]),
+                    du_buf, u_i
+                )
             catch e
                 _is_program_error(e) && rethrow()
                 zeros(n_vars, n_vars)
             end
             G[i, :, :] = Ji
         end
-        G
+        return G
     end
 
     J_prev = Inf
@@ -293,7 +313,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
         G = grid_jacobians(Xg_prev, p_float)
         H = zeros(n_B, n_B)
         rhs = zeros(n_B)
-        blk(j) = ((j-1)*m + 1):(j*m)
+        blk(j) = ((j - 1) * m + 1):(j * m)
         for j in 1:n_vars
             w_j = haskey(obs_of_state, j) ? Float64(length(obs_of_state[j])) : 0.0
             # `w_j .* A_data` is a shortcut for Σ_jc Φd'Φd that is only valid
@@ -338,7 +358,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
                 rhs[blk(j)] .+= ρ_eff .* (Ms[j]' * c_k)
             end
         end
-        B_new = reshape(Symmetric(H + 1e-10 * I) \ rhs, m, n_vars)
+        B_new = reshape(Symmetric(H + 1.0e-10 * I) \ rhs, m, n_vars)
         B .= 0.5 .* B .+ 0.5 .* B_new      # damped step for stability
 
         # θ-step: Adam on the ODE mismatch with the trajectory fixed
@@ -357,13 +377,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
 
         J = full_objective(B, beta)
         if verbose && (iter <= 3 || iter % 25 == 0)
-            println("  iter $iter: J=$(round(J, sigdigits=6))")
+            println("  iter $iter: J=$(round(J, sigdigits = 6))")
         end
         if iter > n_ramp &&
-           isfinite(J_prev) && abs(J_prev - J) / max(abs(J_prev), 1e-12) < 1e-9
+                isfinite(J_prev) && abs(J_prev - J) / max(abs(J_prev), 1.0e-12) < 1.0e-9
             converged = true
             final_iter = iter
-            if verbose; println("  Converged at iter $iter"); end
+            if verbose
+                println("  Converged at iter $iter")
+            end
             break
         end
         J_prev = J
@@ -422,13 +444,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     n_dyn_fail = _count_dynamics_failures(prob, t_grid, X_g(B), beta)
     conv_reason_rkhs = converged ? :converged_tol : :maxiters
     converged, conv_reason_rkhs = _dynamics_failure_verdict(
-        "RKHSSolver", n_dyn_fail, n_g, converged, conv_reason_rkhs)
+        "RKHSSolver", n_dyn_fail, n_g, converged, conv_reason_rkhs
+    )
 
     uf_evals = Dict{Symbol, Any}()
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta[offset+1:offset+np]
+        params_k = beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -437,7 +460,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
@@ -451,25 +474,29 @@ function SciMLBase.solve(prob::PSMProblem, alg::RKHSSolver)
     sim_loss, sim_failed, sim_ratio = _simulated_companion(prob, beta, data_loss)
     if sim_failed
         @warn "RKHSSolver: `fitted_values` are the estimated state, and " *
-              "integrating the FITTED dynamics from u0 failed outright, so " *
-              "`data_loss` ($(round(data_loss, sigdigits=5))) says nothing " *
-              "about how the model itself fits. See " *
-              "`convergence.simulated_data_loss`."
+            "integrating the FITTED dynamics from u0 failed outright, so " *
+            "`data_loss` ($(round(data_loss, sigdigits = 5))) says nothing " *
+            "about how the model itself fits. See " *
+            "`convergence.simulated_data_loss`."
     elseif isfinite(sim_ratio) && sim_ratio > 10
         @warn "RKHSSolver: simulating the fitted dynamics gives a data loss " *
-              "$(round(sim_ratio, sigdigits=4))× the reported " *
-              "`data_loss`. `fitted_values` are the estimated STATE, which " *
-              "need not lie near any trajectory the dynamics admit, so the " *
-              "reported loss understates the model's error by that factor. " *
-              "See `convergence.simulated_data_loss`."
+            "$(round(sim_ratio, sigdigits = 4))× the reported " *
+            "`data_loss`. `fitted_values` are the estimated STATE, which " *
+            "need not lie near any trajectory the dynamics admit, so the " *
+            "reported loss understates the model's error by that factor. " *
+            "See `convergence.simulated_data_loss`."
     end
-    PSMSolution(params, J_final, data_loss, edf, Float64[λ, ρ],
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (simulated_data_loss=sim_loss,
-                 simulation_failed=sim_failed,
-                 converged=converged, iterations=final_iter,
-                 reason=conv_reason_rkhs, method=:rkhs,
-                 n_dynamics_failures=n_dyn_fail,
-                 kernel=alg.kernel, lengthscale=ℓ))
+    return PSMSolution(
+        params, J_final, data_loss, edf, Float64[λ, ρ],
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            simulated_data_loss = sim_loss,
+            simulation_failed = sim_failed,
+            converged = converged, iterations = final_iter,
+            reason = conv_reason_rkhs, method = :rkhs,
+            n_dynamics_failures = n_dyn_fail,
+            kernel = alg.kernel, lengthscale = ℓ,
+        )
+    )
 end

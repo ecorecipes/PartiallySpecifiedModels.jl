@@ -16,16 +16,19 @@ PSM._coerce_likelihood(::Distributions.Poisson) = PSM.PoissonLikelihood()
 PSM._coerce_likelihood(::Type{<:Distributions.Poisson}) = PSM.PoissonLikelihood()
 
 function PSM._coerce_likelihood(d::Distributions.NegativeBinomial)
-    PSM.NegativeBinomialLikelihood(Float64(d.r))
+    return PSM.NegativeBinomialLikelihood(Float64(d.r))
 end
 
 function PSM._coerce_likelihood(d::Distributions.Truncated{<:Distributions.Normal})
     if !(isfinite(d.lower) && isinf(d.upper) && d.upper > 0)
-        throw(ArgumentError(
-            "PSMProblem: Truncated(Normal(...), lower, upper) requires finite `lower` " *
-            "and `upper = Inf` (got [$(d.lower), $(d.upper)])."))
+        throw(
+            ArgumentError(
+                "PSMProblem: Truncated(Normal(...), lower, upper) requires finite `lower` " *
+                    "and `upper = Inf` (got [$(d.lower), $(d.upper)])."
+            )
+        )
     end
-    PSM.TruncatedNormalLikelihood(Float64(d.lower), Float64(d.untruncated.σ))
+    return PSM.TruncatedNormalLikelihood(Float64(d.lower), Float64(d.untruncated.σ))
 end
 
 PSM._coerce_likelihood(d::Distributions.Gamma) =
@@ -41,7 +44,7 @@ PSM._coerce_likelihood(d::Distributions.TDist) =
     PSM.StudentTLikelihood(Float64(d.ν), 1.0)
 
 function PSM._coerce_likelihood(d::Distributions.LocationScale{<:Real, Distributions.Continuous, <:Distributions.TDist})
-    PSM.StudentTLikelihood(Float64(d.ρ.ν), Float64(d.σ))
+    return PSM.StudentTLikelihood(Float64(d.ρ.ν), Float64(d.σ))
 end
 
 end # module

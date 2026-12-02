@@ -36,25 +36,31 @@ end
 
 # Hook implemented by PartiallySpecifiedModelsGAMExt
 function _build_gam_smooth_approximator(name::Symbol, spec, domain; kwargs...)
-    throw(ArgumentError(
-        "GAMSmoothApproximator requires GAM.jl to be loaded (`using GAM`). " *
-        "Load GAM before constructing GAMSmoothApproximator(:$name, ...)."))
+    throw(
+        ArgumentError(
+            "GAMSmoothApproximator requires GAM.jl to be loaded (`using GAM`). " *
+                "Load GAM before constructing GAMSmoothApproximator(:$name, ...)."
+        )
+    )
 end
 
 function _gam_predict_row(smooth, var_names::Vector{Symbol}, x_tuple)
-    throw(ArgumentError(
-        "GAMSmoothApproximator evaluation requires GAM.jl to be loaded (`using GAM`)."))
+    throw(
+        ArgumentError(
+            "GAMSmoothApproximator evaluation requires GAM.jl to be loaded (`using GAM`)."
+        )
+    )
 end
 
-function GAMSmoothApproximator(name::Union{Symbol,String}, spec, domain; kwargs...)
-    _build_gam_smooth_approximator(Symbol(name), spec, domain; kwargs...)
+function GAMSmoothApproximator(name::Union{Symbol, String}, spec, domain; kwargs...)
+    return _build_gam_smooth_approximator(Symbol(name), spec, domain; kwargs...)
 end
 
 nparams(a::GAMSmoothApproximator) = a.n_basis
 initial_params(a::GAMSmoothApproximator) = copy(a.initial_vec)
 
 function band_domain(a::GAMSmoothApproximator)
-    a.domain isa Tuple{Float64,Float64} ? a.domain : nothing
+    return a.domain isa Tuple{Float64, Float64} ? a.domain : nothing
 end
 
 function penalty_matrix(a::GAMSmoothApproximator)
@@ -63,7 +69,7 @@ function penalty_matrix(a::GAMSmoothApproximator)
     for Sk in a.penalties
         S .+= Sk
     end
-    0.5 .* (S .+ S')
+    return 0.5 .* (S .+ S')
 end
 
 function build_evaluator(a::GAMSmoothApproximator, params_k::AbstractVector)
@@ -73,14 +79,17 @@ function build_evaluator(a::GAMSmoothApproximator, params_k::AbstractVector)
     d = length(vnames)
     nm = a.name
     function gam_eval(xs...)
-        length(xs) == d || throw(ArgumentError(
-            "GAMSmoothApproximator(:$nm) expects $d argument(s), got $(length(xs))"))
+        length(xs) == d || throw(
+            ArgumentError(
+                "GAMSmoothApproximator(:$nm) expects $d argument(s), got $(length(xs))"
+            )
+        )
         row = _gam_predict_row(sm, vnames, xs)
         acc = zero(promote_type(eltype(β), eltype(row)))
         @inbounds for j in 1:length(β)
             acc += row[j] * β[j]
         end
-        acc
+        return acc
     end
-    gam_eval
+    return gam_eval
 end

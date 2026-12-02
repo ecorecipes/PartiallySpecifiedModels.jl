@@ -208,19 +208,19 @@ include("model_comparison.jl")
 
 # Exports — types
 export AbstractApproximator, BSplineApproximator, CyclicBSplineApproximator,
-       RandomEffectApproximator, NeuralApproximator, GPApproximator, SPDEApproximator
+    RandomEffectApproximator, NeuralApproximator, GPApproximator, SPDEApproximator
 export KANApproximator, GAMSmoothApproximator
 export TensorBSplineApproximator
 export SingleIndexApproximator, index_loadings
 export TransformedCovariateApproximator, lag_weights, smoothing_inertia,
-       transformed_covariate
+    transformed_covariate
 export ShapeConstrainedBSplineApproximator, ShapeConstrainedSPDEApproximator, SHAPE_CONSTRAINTS
 export ShapeConstrainedGPApproximator
 export COMONetApproximator, COMONET_CONSTRAINTS
 export AbstractLikelihood, GaussianLikelihood, PoissonLikelihood,
-       NegativeBinomialLikelihood, TruncatedNormalLikelihood,
-       GammaLikelihood, LogNormalLikelihood, BinomialLikelihood,
-       StudentTLikelihood, CustomLikelihood
+    NegativeBinomialLikelihood, TruncatedNormalLikelihood,
+    GammaLikelihood, LogNormalLikelihood, BinomialLikelihood,
+    StudentTLikelihood, CustomLikelihood
 export TrajectoryObservation
 export PSMProblem, MultiTrajectoryPSMProblem, SDEPSMProblem, PSMSolution
 export LAML, MultiStart, CollocationLAML, GradientMatching, EKFSolver

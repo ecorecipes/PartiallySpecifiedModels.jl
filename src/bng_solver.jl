@@ -61,7 +61,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     # mechanism at all — so fixing only the reporting site would turn a hard
     # error into a SILENT wrong answer, which is strictly worse. Real support
     # needs a history-from-the-smoother rework; that is a feature, not a fix.
-    _validate_problem(prob, "BNGSolver"; reject_delays=true)
+    _validate_problem(prob, "BNGSolver"; reject_delays = true)
     _require_gaussian_likelihood(prob, "BNGSolver")
     verbose = alg.verbose
 
@@ -71,18 +71,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     n_vars = length(u0_init)
     n_obs = size(prob.data_values, 2)
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
 
     # ── Step 1: base smooth of the original data ─────────────────
-    if verbose; println("BNGSolver Step 1: smoothing data (GCV splines)..."); end
+    if verbose
+        println("BNGSolver Step 1: smoothing data (GCV splines)...")
+    end
 
     observed_states = Set{Int}(prob.obs_to_state)
     base_fit = zeros(n_times, n_obs)             # smoother fit per data column
     resid = zeros(n_times, n_obs)                # residuals for the bootstrap
     for j in 1:n_obs
-        val, _ = _smoothing_spline_masked(times,
-                                          Float64.(prob.data_values[:, j]),
-                                          @view(prob.data_weights[:, j]))
+        val, _ = _smoothing_spline_masked(
+            times,
+            Float64.(prob.data_values[:, j]),
+            @view(prob.data_weights[:, j])
+        )
         for i in 1:n_times
             base_fit[i, j] = val(times[i])
         end
@@ -92,7 +96,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
         # replicate, spreading the contamination across the ensemble.
         for i in 1:n_times
             resid[i, j] = usable_cell(prob, i, j) ?
-                          prob.data_values[i, j] - base_fit[i, j] : 0.0
+                prob.data_values[i, j] - base_fit[i, j] : 0.0
         end
     end
 
@@ -105,9 +109,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
             # `data_matrix` is the raw data on the first pass and a
             # bootstrap resample of base_fit + resid afterwards; the
             # former can hold NaN, so mask by the original weights.
-            val, der = _smoothing_spline_masked(times,
-                                                Float64.(data_matrix[:, j]),
-                                                @view(prob.data_weights[:, j]))
+            val, der = _smoothing_spline_masked(
+                times,
+                Float64.(data_matrix[:, j]),
+                @view(prob.data_weights[:, j])
+            )
             for i in 1:n_times
                 y_smooth[i, sk] = val(times[i])
                 if !prob.discrete
@@ -131,7 +137,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
                 dydt[:, k] .= 0.0
             end
         end
-        y_smooth, dydt
+        return y_smooth, dydt
     end
 
     # ── Parameter initialisation ─────────────────────────────────
@@ -153,7 +159,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
                 append!(beta_init, b0)
             end
         end
-        beta_init
+        return beta_init
     end
     n_beta = length(init_beta(1))
 
@@ -174,22 +180,26 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     # breaks the self-balancing property this solver advertises. Equals
     # n_match * |observed_states| for complete data.
     n_resid = count(match_usable[i, k] for i in 1:n_match, k in 1:n_vars)
-    n_resid == 0 && error("BNGSolver: every observation is masked; " *
-        "there is nothing to fit.")
+    n_resid == 0 && error(
+        "BNGSolver: every observation is masked; " *
+            "there is nothing to fit."
+    )
     lambda_smooth = alg.lambda_smooth
     prior_sd = alg.prior_sd
     K_total = alg.k_obs * alg.k_proc
 
     if verbose
-        println("BNGSolver Step 2: $(alg.k_obs) obs-ensembles × " *
+        println(
+            "BNGSolver Step 2: $(alg.k_obs) obs-ensembles × " *
                 "$(alg.k_proc) process fits, $n_beta params, " *
                 "$n_match match points; maxiters=$(alg.maxiters), " *
-                "prior_sd=$prior_sd")
+                "prior_sd=$prior_sd"
+        )
     end
 
     # Precompute smoothing penalties once before the ensemble Adam fits.
-    bng_mat_pens = Tuple{Int,Int,Matrix{Float64}}[]
-    bng_l2_pens = Tuple{Int,Int,Float64}[]
+    bng_mat_pens = Tuple{Int, Int, Matrix{Float64}}[]
+    bng_l2_pens = Tuple{Int, Int, Float64}[]
     let off = 0
         for approx in prob.approximators
             np = nparams(approx)
@@ -206,13 +216,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     # Standardize observed state & time scales (Bonnaffé & Coulson 2023) so
     # the variance-marginalized `log1p(ssr / 2)` term is scale-invariant and
     # multi-scale states contribute equitably.
-    time_scale = prob.discrete ? 1.0 : max(times[end] - times[1], 1e-6)
+    time_scale = prob.discrete ? 1.0 : max(times[end] - times[1], 1.0e-6)
     deriv_scale = ones(n_vars)
     for k in observed_states
-        vals_k = Float64[prob.data_values[i, j] for j in 1:n_obs if prob.obs_to_state[j] == k
-                         for i in 1:n_times if usable_cell(prob, i, j)]
+        vals_k = Float64[
+            prob.data_values[i, j] for j in 1:n_obs if prob.obs_to_state[j] == k
+                for i in 1:n_times if usable_cell(prob, i, j)
+        ]
         sd_k = length(vals_k) > 1 ? std(vals_k) : 1.0
-        state_scale_k = (isfinite(sd_k) && sd_k > 1e-8) ? sd_k : 1.0
+        state_scale_k = (isfinite(sd_k) && sd_k > 1.0e-8) ? sd_k : 1.0
         deriv_scale[k] = state_scale_k / time_scale
     end
 
@@ -228,7 +240,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
                 prob.dynamics!(du, u, p, times[i])
             catch e
                 _is_program_error(e) && rethrow()
-                du .= T_el(1e6)
+                du .= T_el(1.0e6)
             end
             for k in 1:n_vars
                 k in observed_states || continue
@@ -237,16 +249,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
             end
         end
         loss_val = (n_resid / 2) * log1p(ssr / 2) +
-                   (n_beta / 2) * log1p(sum(abs2, β_eval ./ prior_sd) / 2)
+            (n_beta / 2) * log1p(sum(abs2, β_eval ./ prior_sd) / 2)
         for (off, np, w_l2) in bng_l2_pens
-            pk = @view β_eval[off+1:off+np]
+            pk = @view β_eval[(off + 1):(off + np)]
             loss_val += w_l2 * sum(abs2, pk)
         end
         for (off, np, S) in bng_mat_pens
-            pk = @view β_eval[off+1:off+np]
+            pk = @view β_eval[(off + 1):(off + np)]
             loss_val += lambda_smooth * dot(pk, S * pk)
         end
-        loss_val
+        return loss_val
     end
 
     # One Adam fit against fixed targets (explicit `local` declarations prevent
@@ -255,7 +267,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
         local beta_cur = copy(beta0)
         local β1_adam = 0.9
         local β2_adam = 0.999
-        local eps_adam = 1e-8
+        local eps_adam = 1.0e-8
         local m_adam = zeros(n_beta)
         local v_adam = zeros(n_beta)
         local best_beta_m = copy(beta_cur)
@@ -276,20 +288,20 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
             loss_window[mod1(iter, 30)] = loss_val
             local lr_t = alg.lr * 0.5 * (1 + cos(π * iter / alg.maxiters))
             m_adam .= β1_adam .* m_adam .+ (1 - β1_adam) .* grad
-            v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad.^2
+            v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad .^ 2
             local m_hat = m_adam ./ (1 - β1_adam^iter)
             local v_hat = v_adam ./ (1 - β2_adam^iter)
             beta_cur .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ eps_adam)
-            if iter > 60 && best_loss_m < 1e9 && lr_t > 0.05 * alg.lr
+            if iter > 60 && best_loss_m < 1.0e9 && lr_t > 0.05 * alg.lr
                 rmin, rmax = extrema(loss_window)
-                if (rmax - rmin) / max(abs(rmin), 1.0) < 1e-6
+                if (rmax - rmin) / max(abs(rmin), 1.0) < 1.0e-6
                     iters_used = iter
                     plateaued = true
                     break
                 end
             end
         end
-        best_beta_m, best_loss_m, iters_used, plateaued
+        return best_beta_m, best_loss_m, iters_used, plateaued
     end
 
     # ── Step 2/3: the K_o × K_p ensemble ─────────────────────────
@@ -343,8 +355,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
             member_plateaued[idx] = plat
             member_iters[idx] = it
             if verbose
-                println("  member (obs $ko, proc $kp): " *
-                        "loss=$(round(lf, sigdigits=5)) [$it iters]")
+                println(
+                    "  member (obs $ko, proc $kp): " *
+                        "loss=$(round(lf, sigdigits = 5)) [$it iters]"
+                )
             end
         end
     end
@@ -357,8 +371,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     best_loss = base_losses[best_idx]
 
     if verbose
-        println("  Best member: $best_idx/$K_total, " *
-                "loss=$(round(best_loss, sigdigits=5))")
+        println(
+            "  Best member: $best_idx/$K_total, " *
+                "loss=$(round(best_loss, sigdigits = 5))"
+        )
     end
 
     # Sentinel accounting at the best member's parameters on the
@@ -372,7 +388,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     bng_reason = bng_converged ? :plateau : :maxiters
     n_dyn_fail = _count_dynamics_failures(prob, times, y_smooth_base, beta)
     bng_converged, bng_reason = _dynamics_failure_verdict(
-        "BNGSolver", n_dyn_fail, n_times, bng_converged, bng_reason)
+        "BNGSolver", n_dyn_fail, n_times, bng_converged, bng_reason
+    )
 
     # ── Build solution ───────────────────────────────────────────
 
@@ -391,7 +408,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
                 prob.dynamics!(u_next_sim, u_sim, p_sim, times[step])
             catch e
                 _is_program_error(e) && rethrow()
-                u_next_sim .= 1e6
+                u_next_sim .= 1.0e6
             end
             u_sim = copy(u_next_sim)
             sim_states[step + 1, :] .= u_sim
@@ -404,11 +421,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     else
         p_opt = build_param_struct(prob, beta)
         u0 = prob.u0 isa Function ? prob.u0(p_opt) : prob.u0
-        ode_prob = ODEProblem((du, u, params, t) -> prob.dynamics!(du, u, p_opt, t),
-                              Float64.(u0), prob.tspan)
-        bng_kw = Dict{Symbol,Any}(:saveat => prob.data_times, :abstol => 1e-7,
-                                  :reltol => 1e-7, :maxiters => 10000,
-                                  :verbose => _quiet_solve())
+        ode_prob = ODEProblem(
+            (du, u, params, t) -> prob.dynamics!(du, u, p_opt, t),
+            Float64.(u0), prob.tspan
+        )
+        bng_kw = Dict{Symbol, Any}(
+            :saveat => prob.data_times, :abstol => 1.0e-7,
+            :reltol => 1.0e-7, :maxiters => 10000,
+            :verbose => _quiet_solve()
+        )
         for (k, v) in _normalise_ode_kwargs(prob.ode_kwargs)
             bng_kw[k] = v
         end
@@ -416,7 +437,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
 
         pred = zeros(n_times, n_obs)
         if sol_ode.retcode == SciMLBase.ReturnCode.Success ||
-           sol_ode.retcode == SciMLBase.ReturnCode.Default
+                sol_ode.retcode == SciMLBase.ReturnCode.Default
             for j in 1:n_obs
                 sk = prob.obs_to_state[j]
                 for i in 1:min(n_times, length(sol_ode.t))
@@ -432,10 +453,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
             # `convergence.simulation_failed` flag as the rest of the family.
             sim_failed = true
             @warn "BNGSolver: integrating the fitted dynamics from u0 " *
-                  "failed (retcode $(sol_ode.retcode)). Reporting the base " *
-                  "data smoother as `fitted_values`; `data_loss` therefore " *
-                  "measures the SMOOTHER, not the model fit. See " *
-                  "`convergence.simulation_failed`."
+                "failed (retcode $(sol_ode.retcode)). Reporting the base " *
+                "data smoother as `fitted_values`; `data_loss` therefore " *
+                "measures the SMOOTHER, not the model fit. See " *
+                "`convergence.simulation_failed`."
             for j in 1:n_obs
                 pred[:, j] .= base_fit[:, j]
             end
@@ -472,8 +493,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        member_evals = [build_evaluator(approx, mb[offset+1:offset+np])
-                        for mb in member_betas]
+        member_evals = [
+            build_evaluator(approx, mb[(offset + 1):(offset + np)])
+                for mb in member_betas
+        ]
         offset += np
         let evs = member_evals, w = w_members
             # Varargs so multi-argument evaluators (TensorBSplineApproximator's
@@ -483,7 +506,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
             ensemble_std[approx.name] = (x...) -> begin
                 vals = [ev(x...) for ev in evs]
                 μ = sum(w .* vals)
-                sqrt(max(sum(w .* (vals .- μ).^2), 0.0))
+                sqrt(max(sum(w .* (vals .- μ) .^ 2), 0.0))
             end
         end
     end
@@ -495,25 +518,31 @@ function SciMLBase.solve(prob::PSMProblem, alg::BNGSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
     if verbose
-        println("\nFinal: data_SS=$(round(data_loss, sigdigits=5)) " *
-                "objective=$(round(best_loss, sigdigits=5)) " *
-                "ensemble=$(K_total) members")
+        println(
+            "\nFinal: data_SS=$(round(data_loss, sigdigits = 5)) " *
+                "objective=$(round(best_loss, sigdigits = 5)) " *
+                "ensemble=$(K_total) members"
+        )
     end
 
-    PSMSolution(params, best_loss, data_loss, edf, Float64[],
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (converged=bng_converged, iterations=total_iters,
-                 reason=bng_reason,
-                 method=:bng, n_dynamics_failures=n_dyn_fail,
-                 n_ensemble=K_total, member_losses=member_losses,
-                 member_weights=w_members, member_converged=member_plateaued,
-                 simulation_failed=sim_failed,
-                 ensemble_std=ensemble_std))
+    return PSMSolution(
+        params, best_loss, data_loss, edf, Float64[],
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            converged = bng_converged, iterations = total_iters,
+            reason = bng_reason,
+            method = :bng, n_dynamics_failures = n_dyn_fail,
+            n_ensemble = K_total, member_losses = member_losses,
+            member_weights = w_members, member_converged = member_plateaued,
+            simulation_failed = sim_failed,
+            ensemble_std = ensemble_std,
+        )
+    )
 end

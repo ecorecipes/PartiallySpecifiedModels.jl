@@ -35,14 +35,14 @@ function _resolve_u0(prob::PSMProblem, beta::AbstractVector)
     end
     prob.u0 isa Function || return prob.u0
     p = build_param_struct(prob, beta)
-    collect(prob.u0(p))
+    return collect(prob.u0(p))
 end
 
 """Return a Float64 initial state vector at the problem's initial parameters."""
 function _resolve_u0_init(prob::PSMProblem)
     prob.u0 isa Function || return Float64.(prob.u0)
     beta0 = build_initial_params(prob)
-    Float64.(collect(_resolve_u0(prob, beta0)))
+    return Float64.(collect(_resolve_u0(prob, beta0)))
 end
 
 """Return state dimension K whether `prob.u0` is a vector or a closure `u0(p)`."""
@@ -56,11 +56,14 @@ Throw `ArgumentError` when a Gaussian-only solver is invoked on a non-Gaussian
 likelihood family instead of silently falling back to unweighted Gaussian L2.
 """
 function _require_gaussian_likelihood(prob::PSMProblem, solver_name::String)
-    prob.likelihood isa GaussianLikelihood || throw(ArgumentError(
-        "$solver_name only supports Gaussian likelihoods, got $(typeof(prob.likelihood)). " *
-        "Use LAML, GCVSolver, CollocationLAML, MCMCSolver, VariationalSolver, AdamSolver, " *
-        "MultipleShootingSolver, or DerivativeFreeSolver for non-Gaussian families."))
-    nothing
+    prob.likelihood isa GaussianLikelihood || throw(
+        ArgumentError(
+            "$solver_name only supports Gaussian likelihoods, got $(typeof(prob.likelihood)). " *
+                "Use LAML, GCVSolver, CollocationLAML, MCMCSolver, VariationalSolver, AdamSolver, " *
+                "MultipleShootingSolver, or DerivativeFreeSolver for non-Gaussian families."
+        )
+    )
+    return nothing
 end
 
 # ─── Input validation ─────────────────────────────────────────────
@@ -82,15 +85,16 @@ function _warn_unanchored_index(prob::PSMProblem, solver_name::String)
     for a in prob.approximators
         if a isa SingleIndexApproximator && a.anchor === nothing
             @warn "$solver_name: SingleIndexApproximator :$(a.name) has " *
-                  "anchor=nothing. The data term is scale-invariant in the " *
-                  "loadings, so the inner ridge is minimized by ‖a‖ → 0 and " *
-                  "this fit will degenerate (near-zero loadings, meaningless " *
-                  "inner λ) while the data loss still looks reasonable. Use " *
-                  "the default anchor=<index> with $solver_name; free mode is " *
-                  "for flat-objective solvers (AdamSolver, DerivativeFreeSolver, " *
-                  "MCMCSolver)." maxlog=1
+                "anchor=nothing. The data term is scale-invariant in the " *
+                "loadings, so the inner ridge is minimized by ‖a‖ → 0 and " *
+                "this fit will degenerate (near-zero loadings, meaningless " *
+                "inner λ) while the data loss still looks reasonable. Use " *
+                "the default anchor=<index> with $solver_name; free mode is " *
+                "for flat-objective solvers (AdamSolver, DerivativeFreeSolver, " *
+                "MCMCSolver)." maxlog = 1
         end
     end
+    return
 end
 
 """
@@ -115,13 +119,15 @@ inner loops. Supplying the delayed history to a gradient-matching
 objective is a feature (the smoother would have to yield a history
 callable, including for unobserved states), not a fix.
 """
-function _validate_problem(prob::PSMProblem, solver_name::String;
-                           require_continuous::Bool=false,
-                           reject_delays::Bool=false,
-                           delay_reason::String=
-                               "It evaluates the dynamics through the " *
-                               "4-argument ODE signature f!(du, u, p, t) on " *
-                               "a smoothed trajectory.")
+function _validate_problem(
+        prob::PSMProblem, solver_name::String;
+        require_continuous::Bool = false,
+        reject_delays::Bool = false,
+        delay_reason::String =
+            "It evaluates the dynamics through the " *
+            "4-argument ODE signature f!(du, u, p, t) on " *
+            "a smoothed trajectory."
+    )
     n_times = length(prob.data_times)
     n_obs = size(prob.data_values, 2)
 
@@ -130,55 +136,69 @@ function _validate_problem(prob::PSMProblem, solver_name::String;
         throw(ArgumentError("$solver_name: data_times must be finite"))
     prob.discrete && _discrete_observation_steps(prob)
     issorted(prob.data_times) ||
-        throw(ArgumentError("$solver_name: data_times must be sorted non-decreasing (the " *
-              "Kalman-filter and profiling paths assume monotone " *
-              "observation indices)"))
+        throw(
+        ArgumentError(
+            "$solver_name: data_times must be sorted non-decreasing (the " *
+                "Kalman-filter and profiling paths assume monotone " *
+                "observation indices)"
+        )
+    )
     size(prob.data_values, 1) != n_times &&
-        error("$solver_name: data_values has $(size(prob.data_values, 1)) rows " *
-              "but data_times has $n_times entries")
+        error(
+        "$solver_name: data_values has $(size(prob.data_values, 1)) rows " *
+            "but data_times has $n_times entries"
+    )
     size(prob.data_weights, 1) != n_times &&
         error("$solver_name: data_weights row count does not match data_times")
     if prob.obs_fn === nothing
         length(prob.obs_to_state) != n_obs &&
-            error("$solver_name: obs_to_state has $(length(prob.obs_to_state)) entries " *
-                  "but data_values has $n_obs columns")
+            error(
+            "$solver_name: obs_to_state has $(length(prob.obs_to_state)) entries " *
+                "but data_values has $n_obs columns"
+        )
     end
     isempty(prob.approximators) &&
         error("$solver_name: no approximators specified")
     # Resolve u0 — may be a function of parameters (e.g., copepod model)
     if prob.obs_fn === nothing && !(prob.u0 isa Function)
         any(s -> s < 1 || s > length(prob.u0), prob.obs_to_state) &&
-            error("$solver_name: obs_to_state contains indices outside " *
-                  "range 1:$(length(prob.u0))")
+            error(
+            "$solver_name: obs_to_state contains indices outside " *
+                "range 1:$(length(prob.u0))"
+        )
     end
     if reject_delays && !isempty(prob.delays)
-        error("$solver_name does not support DDE problems. $delay_reason " *
-              "A PSM DDE's dynamics function has the 5-argument signature " *
-              "f!(du, u, h, p, t), so the delayed history can never be " *
-              "supplied and the model would be fitted as though it had no " *
-              "delays. Use LAML, GCVSolver, AdamSolver, VariationalSolver, " *
-              "MCMCSolver, DerivativeFreeSolver or ProfileLikelihoodSolver " *
-              "for DDEs.")
+        error(
+            "$solver_name does not support DDE problems. $delay_reason " *
+                "A PSM DDE's dynamics function has the 5-argument signature " *
+                "f!(du, u, h, p, t), so the delayed history can never be " *
+                "supplied and the model would be fitted as though it had no " *
+                "delays. Use LAML, GCVSolver, AdamSolver, VariationalSolver, " *
+                "MCMCSolver, DerivativeFreeSolver or ProfileLikelihoodSolver " *
+                "for DDEs."
+        )
     end
     if require_continuous && prob.discrete
-        error("$solver_name does not support discrete-time models. " *
-              "The probabilistic ODE solver is designed for continuous ODEs. " *
-              "Use LAML, GradientMatching, AdamSolver, BNGSolver, GCVSolver, " *
-              "TwoStageSolver, DerivativeFreeSolver, or ABCSolver instead.")
+        error(
+            "$solver_name does not support discrete-time models. " *
+                "The probabilistic ODE solver is designed for continuous ODEs. " *
+                "Use LAML, GradientMatching, AdamSolver, BNGSolver, GCVSolver, " *
+                "TwoStageSolver, DerivativeFreeSolver, or ABCSolver instead."
+        )
     end
-    nothing
+    return nothing
 end
 
 # ─── Parameter layout ─────────────────────────────────────────────
 
 """Number of parameters across all approximators (excluding any estimated u0)."""
 function n_approx_params(prob::PSMProblem)
-    sum(nparams(a) for a in prob.approximators)
+    return sum(nparams(a) for a in prob.approximators)
 end
 
 """Total number of parameters across all approximators plus any estimated u0 entries."""
 function n_total_params(prob::PSMProblem)
-    n_approx_params(prob) + length(prob.estimate_u0)
+    return n_approx_params(prob) + length(prob.estimate_u0)
 end
 
 """Build initial parameter vector by concatenating approximator initial params (and u0 if estimated)."""
@@ -187,7 +207,7 @@ function build_initial_params(prob::PSMProblem)
     if !isempty(prob.estimate_u0)
         b = vcat(b, Float64[Float64(prob.u0[idx]) for idx in prob.estimate_u0])
     end
-    b
+    return b
 end
 
 """Pack parameter vector `beta` into a ComponentArray (including `:u0` when `estimate_u0` is active)."""
@@ -197,15 +217,15 @@ function _build_solution_params(prob::PSMProblem, beta::AbstractVector)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(vals, Float64.(beta[offset+1:offset+np]))
+        push!(vals, Float64.(beta[(offset + 1):(offset + np)]))
         offset += np
     end
     if !isempty(prob.estimate_u0)
         n_u0 = length(prob.estimate_u0)
         push!(syms, :u0)
-        push!(vals, Float64.(beta[offset+1:offset+n_u0]))
+        push!(vals, Float64.(beta[(offset + 1):(offset + n_u0)]))
     end
-    ComponentArray(NamedTuple{Tuple(syms)}(Tuple(vals)))
+    return ComponentArray(NamedTuple{Tuple(syms)}(Tuple(vals)))
 end
 
 """
@@ -220,7 +240,7 @@ function build_param_struct(prob::PSMProblem, beta::AbstractVector)
 
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta[offset+1:offset+np]
+        params_k = beta[(offset + 1):(offset + np)]
         offset += np
 
         # Per-type construction lives in build_evaluator
@@ -231,7 +251,7 @@ function build_param_struct(prob::PSMProblem, beta::AbstractVector)
 
     # Merge unknown function evaluators with known params
     uf_nt = NamedTuple(uf_entries)
-    merge(uf_nt, prob.known_params)
+    return merge(uf_nt, prob.known_params)
 end
 
 """
@@ -253,7 +273,7 @@ function weighted_data_loss(prob::PSMProblem, pred::AbstractMatrix)
         _usable(prob.data_values[k], prob.data_weights[k]) || continue
         dl += prob.data_weights[k] * (pred[k] - prob.data_values[k])^2
     end
-    dl
+    return dl
 end
 
 """
@@ -289,8 +309,10 @@ observations (σ̂²'s `n − edf`, a GCV `n`, a marginal-likelihood
 normalizer) must use. Equals `length(prob.data_values)` for complete data.
 """
 n_usable(prob::PSMProblem) =
-    count(k -> _usable(prob.data_values[k], prob.data_weights[k]),
-          eachindex(prob.data_values))
+    count(
+    k -> _usable(prob.data_values[k], prob.data_weights[k]),
+    eachindex(prob.data_values)
+)
 
 """
     _reject_masked_data(prob, solver_name)
@@ -318,17 +340,19 @@ function _reject_masked_data(prob::PSMProblem, solver_name::String)
     # never drift from the predicate the masking solvers actually apply.
     n_masked = length(prob.data_values) - n_usable(prob)
     n_masked == 0 && return nothing
-    error("$solver_name does not support masked observations, and $n_masked " *
-          "of $(length(prob.data_values)) data cells are masked (weight 0 " *
-          "or non-finite value). Its likelihood is evaluated inside a Kalman / " *
-          "particle recursion that has no per-cell mask, so masked cells " *
-          "would silently corrupt the filter state rather than being " *
-          "skipped. Use LAML, GCVSolver, CollocationLAML, GradientMatching, " *
-          "TwoStageSolver, BNGSolver, ODINSolver, RKHSSolver, " *
-          "IntegralMatchingSolver, AdamSolver, MultipleShootingSolver, " *
-          "DerivativeFreeSolver, MCMCSolver, MagiSolver, VariationalSolver, " *
-          "ABCSolver or ProfileLikelihoodSolver for masked data, or drop " *
-          "the masked rows from data_times/data_values before calling.")
+    error(
+        "$solver_name does not support masked observations, and $n_masked " *
+            "of $(length(prob.data_values)) data cells are masked (weight 0 " *
+            "or non-finite value). Its likelihood is evaluated inside a Kalman / " *
+            "particle recursion that has no per-cell mask, so masked cells " *
+            "would silently corrupt the filter state rather than being " *
+            "skipped. Use LAML, GCVSolver, CollocationLAML, GradientMatching, " *
+            "TwoStageSolver, BNGSolver, ODINSolver, RKHSSolver, " *
+            "IntegralMatchingSolver, AdamSolver, MultipleShootingSolver, " *
+            "DerivativeFreeSolver, MCMCSolver, MagiSolver, VariationalSolver, " *
+            "ABCSolver or ProfileLikelihoodSolver for masked data, or drop " *
+            "the masked rows from data_times/data_values before calling."
+    )
 end
 
 # Relative size of a parameter step, for the ridge diagnostic.
@@ -370,18 +394,20 @@ function _is_program_error(e::InexactError)
     # Julia ≥ 1.12 stores the offending value as the last element of e.args;
     # earlier versions expose it as e.val.
     val = hasfield(InexactError, :val) ? e.val : e.args[end]
-    val isa Number && isfinite(val)
+    return val isa Number && isfinite(val)
 end
-const _PROGRAM_ERROR_TYPES = Union{MethodError, BoundsError, UndefVarError,
-                                   TypeError, KeyError, DimensionMismatch,
-                                   UndefRefError,
-                                   # Not a "program error" as such, but it
-                                   # must escape for the same reason: a
-                                   # Ctrl-C landing inside user dynamics was
-                                   # otherwise swallowed as a numerical
-                                   # failure at ~20 rethrow sites, making
-                                   # long solves uninterruptible.
-                                   InterruptException}
+const _PROGRAM_ERROR_TYPES = Union{
+    MethodError, BoundsError, UndefVarError,
+    TypeError, KeyError, DimensionMismatch,
+    UndefRefError,
+    # Not a "program error" as such, but it
+    # must escape for the same reason: a
+    # Ctrl-C landing inside user dynamics was
+    # otherwise swallowed as a numerical
+    # failure at ~20 rethrow sites, making
+    # long solves uninterruptible.
+    InterruptException,
+}
 
 # `FieldError` was added in Julia 1.12; the package supports ≥ 1.10, so the
 # reference is resolved at load time rather than written literally (a bare
@@ -390,7 +416,7 @@ const _HAS_FIELD_ERROR = isdefined(Base, :FieldError)
 
 @static if _HAS_FIELD_ERROR
     _is_program_error(e) = e isa _PROGRAM_ERROR_TYPES ||
-                           e isa getfield(Base, :FieldError)
+        e isa getfield(Base, :FieldError)
 else
     _is_program_error(e) = e isa _PROGRAM_ERROR_TYPES
 end
@@ -418,8 +444,10 @@ The count is taken over the FINAL evaluation at the fitted parameters,
 not over the whole run: a transient failure at a trial step inside a line
 search is not a defect in the reported fit.
 """
-function _count_dynamics_failures(prob::PSMProblem, times::AbstractVector,
-                                  states::AbstractMatrix, beta::AbstractVector)
+function _count_dynamics_failures(
+        prob::PSMProblem, times::AbstractVector,
+        states::AbstractMatrix, beta::AbstractVector
+    )
     p = build_param_struct(prob, beta)
     K = size(states, 2)
     du = zeros(K)
@@ -433,7 +461,7 @@ function _count_dynamics_failures(prob::PSMProblem, times::AbstractVector,
             n_failed += 1
         end
     end
-    n_failed
+    return n_failed
 end
 
 """
@@ -498,32 +526,36 @@ linear algebra, not by this guard, and must not be credited to it.
 branch above: the NaN states drive the dynamics into raising at all 30
 grid points, so there the exception path is reached after all.)
 """
-function _dynamics_failure_verdict(solver_name::String, n_failed::Int,
-                                   n_points::Int, converged::Bool,
-                                   reason::Symbol)
+function _dynamics_failure_verdict(
+        solver_name::String, n_failed::Int,
+        n_points::Int, converged::Bool,
+        reason::Symbol
+    )
     n_failed == 0 && return (converged, reason)
     if n_failed >= n_points
-        error("$solver_name: the dynamics function raised at every one of " *
-              "the $n_points evaluation points, so not a single right-hand " *
-              "side evaluation succeeded and nothing was fitted — the " *
-              "coefficients returned would be bit-for-bit the initial guess " *
-              "and the reported objective would reflect only the data " *
-              "smoother. Check the dynamics function: a misspelt " *
-              "approximator name (`p.kk` where the approximator is `:k`), a " *
-              "state that is outside the model's domain everywhere, or a " *
-              "DDE passed to an ODE-only solver all produce this. Re-run " *
-              "the dynamics by hand at one smoothed state to see the " *
-              "underlying exception.")
+        error(
+            "$solver_name: the dynamics function raised at every one of " *
+                "the $n_points evaluation points, so not a single right-hand " *
+                "side evaluation succeeded and nothing was fitted — the " *
+                "coefficients returned would be bit-for-bit the initial guess " *
+                "and the reported objective would reflect only the data " *
+                "smoother. Check the dynamics function: a misspelt " *
+                "approximator name (`p.kk` where the approximator is `:k`), a " *
+                "state that is outside the model's domain everywhere, or a " *
+                "DDE passed to an ODE-only solver all produce this. Re-run " *
+                "the dynamics by hand at one smoothed state to see the " *
+                "underlying exception."
+        )
     end
     @warn "$solver_name: the dynamics function raised at $n_failed of " *
-          "$n_points evaluation points at the fitted parameters " *
-          "($(round(100 * n_failed / n_points, digits=1))%); those points " *
-          "used a large failure sentinel instead of a real right-hand side, " *
-          "so the fit is driven partly by fictitious residuals. Reporting " *
-          "converged=false, reason=:dynamics_failure. Widen the model's " *
-          "domain (clamp rather than throw), restrict the approximator " *
-          "domain, or drop the affected times."
-    (false, :dynamics_failure)
+        "$n_points evaluation points at the fitted parameters " *
+        "($(round(100 * n_failed / n_points, digits = 1))%); those points " *
+        "used a large failure sentinel instead of a real right-hand side, " *
+        "so the fit is driven partly by fictitious residuals. Reporting " *
+        "converged=false, reason=:dynamics_failure. Widen the model's " *
+        "domain (clamp rather than throw), restrict the approximator " *
+        "domain, or drop the affected times."
+    return (false, :dynamics_failure)
 end
 
 """
@@ -542,14 +574,15 @@ function _adapt_gp_approximators!(prob::PSMProblem, beta::AbstractVector)
     for a in prob.approximators
         np = nparams(a)
         if a isa GPApproximator && a.adapt
-            changed |= _adapt_gp_hyperparams!(a, Float64.(beta[off+1:off+np]))
+            changed |= _adapt_gp_hyperparams!(a, Float64.(beta[(off + 1):(off + np)]))
         elseif a isa ShapeConstrainedGPApproximator && a.adapt
             changed |= _adapt_gp_hyperparams!(
-                a, gamma_to_inducing_values(a, Float64.(beta[off+1:off+np])))
+                a, gamma_to_inducing_values(a, Float64.(beta[(off + 1):(off + np)]))
+            )
         end
         off += np
     end
-    changed
+    return changed
 end
 
 # ─── Simulation ───────────────────────────────────────────────────
@@ -561,14 +594,16 @@ Simulate the model with parameter vector β.
 Returns predicted values at data times as matrix (n_times × n_obs).
 Dispatches to ODE integration (continuous) or explicit iteration (discrete).
 """
-function simulate_psm(prob::PSMProblem, beta::AbstractVector;
-                  maxiters_override::Union{Nothing,Int}=nothing)
+function simulate_psm(
+        prob::PSMProblem, beta::AbstractVector;
+        maxiters_override::Union{Nothing, Int} = nothing
+    )
     if !isempty(prob.delays)
-        return simulate_dde(prob, beta; maxiters_override=maxiters_override)
+        return simulate_dde(prob, beta; maxiters_override = maxiters_override)
     elseif prob.discrete
         return simulate_discrete(prob, beta)
     end
-    return simulate_continuous(prob, beta; maxiters_override=maxiters_override)
+    return simulate_continuous(prob, beta; maxiters_override = maxiters_override)
 end
 
 # ─── Companion simulated loss for state-estimating solvers ──────────
@@ -593,8 +628,10 @@ ALONGSIDE, as `convergence.simulated_data_loss`, so the gap is visible.
 Returns `(NaN, true, NaN)` when the fitted dynamics cannot be integrated —
 which is itself the strongest possible statement about the reported loss.
 """
-function _simulated_companion(prob::PSMProblem, beta::AbstractVector,
-                              reported_loss::Real)
+function _simulated_companion(
+        prob::PSMProblem, beta::AbstractVector,
+        reported_loss::Real
+    )
     sim = try
         simulate_psm(prob, beta)
     catch e
@@ -604,23 +641,29 @@ function _simulated_companion(prob::PSMProblem, beta::AbstractVector,
     all(isfinite, sim) || return (NaN, true, NaN)
     sl = weighted_data_loss(prob, Float64.(sim))
     ratio = reported_loss > 0 ? sl / reported_loss : NaN
-    (sl, false, ratio)
+    return (sl, false, ratio)
 end
 
 """Extract observations by time, rejecting incomplete saved trajectories."""
-function _observation_predictions(prob::PSMProblem, sol, ::Type{T},
-                                  p_struct=nothing) where {T}
+function _observation_predictions(
+        prob::PSMProblem, sol, ::Type{T},
+        p_struct = nothing
+    ) where {T}
     n_times = length(prob.data_times)
     n_obs = size(prob.data_values, 2)
     pred = zeros(T, n_times, n_obs)
     isempty(prob.data_times) && return pred
     isempty(sol.t) &&
-        error("solve saved no trajectory (retcode $(sol.retcode)); " *
-              "cannot form predictions at data times")
+        error(
+        "solve saved no trajectory (retcode $(sol.retcode)); " *
+            "cannot form predictions at data times"
+    )
     lo, hi = minmax(first(sol.t), last(sol.t))
     all(t -> lo <= t <= hi, prob.data_times) ||
-        error("saved trajectory [$lo, $hi] does not cover all data times " *
-              "(retcode $(sol.retcode)); cannot form predictions")
+        error(
+        "saved trajectory [$lo, $hi] does not cover all data times " *
+            "(retcode $(sol.retcode)); cannot form predictions"
+    )
 
     direct = sol.t == prob.data_times
     reverse_times = first(sol.t) > last(sol.t)
@@ -628,7 +671,7 @@ function _observation_predictions(prob::PSMProblem, sol, ::Type{T},
     if prob.obs_fn === nothing
         for i in eachindex(prob.data_times)
             t = prob.data_times[i]
-            idx = direct ? i : searchsortedlast(sol.t, t; rev=reverse_times)
+            idx = direct ? i : searchsortedlast(sol.t, t; rev = reverse_times)
             u_i = idx > 0 && sol.t[idx] == t ? sol.u[idx] : sol(t)
             for j in eachindex(prob.obs_to_state)
                 pred[i, j] = u_i[prob.obs_to_state[j]]
@@ -640,7 +683,7 @@ function _observation_predictions(prob::PSMProblem, sol, ::Type{T},
         U = Matrix{T}(undef, n_times, n_vars)
         for i in eachindex(prob.data_times)
             t = prob.data_times[i]
-            idx = direct ? i : searchsortedlast(sol.t, t; rev=reverse_times)
+            idx = direct ? i : searchsortedlast(sol.t, t; rev = reverse_times)
             u_i = idx > 0 && sol.t[idx] == t ? sol.u[idx] : sol(t)
             @inbounds for k in 1:n_vars
                 U[i, k] = u_i[k]
@@ -661,7 +704,7 @@ function _observation_predictions(prob::PSMProblem, sol, ::Type{T},
         # Pointwise observation operator obs_fn(u_i, p, t)
         for i in eachindex(prob.data_times)
             t = prob.data_times[i]
-            idx = direct ? i : searchsortedlast(sol.t, t; rev=reverse_times)
+            idx = direct ? i : searchsortedlast(sol.t, t; rev = reverse_times)
             u_i = idx > 0 && sol.t[idx] == t ? sol.u[idx] : sol(t)
             y_i = prob.obs_fn(u_i, p_struct, t)
             if y_i isa Number && n_obs == 1
@@ -690,8 +733,10 @@ Simulate a continuous-time (ODE) model.
 # fit ended in the same place.
 const _DEFAULT_ODE_MAXITERS = 100_000
 
-function simulate_continuous(prob::PSMProblem, beta::AbstractVector;
-                             maxiters_override::Union{Nothing,Int}=nothing)
+function simulate_continuous(
+        prob::PSMProblem, beta::AbstractVector;
+        maxiters_override::Union{Nothing, Int} = nothing
+    )
     # The same ODEProblem that `to_ode_problem` returns (src/resilience.jl), so the problem a
     # user linearises is exactly the one fitted; it also promotes u0 for Dual β.
     ode_prob = to_ode_problem(prob, beta)
@@ -699,8 +744,8 @@ function simulate_continuous(prob::PSMProblem, beta::AbstractVector;
     default_maxiters = maxiters_override === nothing ? _DEFAULT_ODE_MAXITERS : maxiters_override
     solve_kwargs = Dict{Symbol, Any}(
         :saveat => prob.data_times,
-        :abstol => get(prob.ode_kwargs, :abstol, 1e-8),
-        :reltol => get(prob.ode_kwargs, :reltol, 1e-8),
+        :abstol => get(prob.ode_kwargs, :abstol, 1.0e-8),
+        :reltol => get(prob.ode_kwargs, :reltol, 1.0e-8),
         :maxiters => get(prob.ode_kwargs, :maxiters, default_maxiters),
         :verbose => _quiet_solve(),
     )
@@ -710,18 +755,18 @@ function simulate_continuous(prob::PSMProblem, beta::AbstractVector;
 
     # Check for solver failure (e.g. maxiters exceeded, instability)
     if sol.retcode != SciMLBase.ReturnCode.Success &&
-       sol.retcode != SciMLBase.ReturnCode.Default &&
-       sol.retcode != SciMLBase.ReturnCode.Terminated
+            sol.retcode != SciMLBase.ReturnCode.Default &&
+            sol.retcode != SciMLBase.ReturnCode.Terminated
         error("ODE solve failed: $(sol.retcode)")
     end
 
-    _observation_predictions(prob, sol, eltype(beta), ode_prob.p)
+    return _observation_predictions(prob, sol, eltype(beta), ode_prob.p)
 end
 
 function _discrete_step_index(t::Real, t0::Real)
     isfinite(t) && isfinite(t0) ||
         throw(ArgumentError("discrete observation times and time origin must be finite"))
-    round(Int, t - t0)
+    return round(Int, t - t0)
 end
 
 """Group observation rows by zero-based unit step from the model's origin."""
@@ -732,11 +777,15 @@ function _discrete_observation_steps(prob::PSMProblem)
     for (di, dt) in enumerate(prob.data_times)
         step = _discrete_step_index(dt, t_start)
         0 <= step <= n_steps ||
-            throw(ArgumentError("observation time $dt rounds to step $step " *
-                                "outside the discrete trajectory (0:$n_steps)"))
+            throw(
+            ArgumentError(
+                "observation time $dt rounds to step $step " *
+                    "outside the discrete trajectory (0:$n_steps)"
+            )
+        )
         push!(get!(rows_by_step, step, Int[]), di)
     end
-    rows_by_step
+    return rows_by_step
 end
 
 """
@@ -753,7 +802,7 @@ raise an error rather than leaving zero predictions.
 function simulate_discrete(prob::PSMProblem, beta::AbstractVector)
     p = build_param_struct(prob, beta)
     u0 = !isempty(prob.estimate_u0) ? _resolve_u0(prob, beta) :
-         (prob.u0 isa Function ? prob.u0(p) : prob.u0)
+        (prob.u0 isa Function ? prob.u0(p) : prob.u0)
     T = promote_type(eltype(beta), eltype(u0))
 
     n_vars = length(u0)
@@ -794,13 +843,14 @@ function simulate_discrete(prob::PSMProblem, beta::AbstractVector)
                 end
             end
         end
+        return
     end
 
     # Record initial condition if it's a data time
     _record_step!(0, u, t_start)
 
     # Iterate forward
-    for step in 1:(length(all_times)-1)
+    for step in 1:(length(all_times) - 1)
         t = all_times[step]
         prob.dynamics!(u_next, u, p, t)
         u = copy(u_next)
@@ -810,13 +860,17 @@ function simulate_discrete(prob::PSMProblem, beta::AbstractVector)
     if prob.obs_fn isa TrajectoryObservation
         Y = prob.obs_fn.fn(U_obs, prob.data_times, p)
         if Y isa AbstractVector && n_obs == 1
-            for i in 1:n_times; pred[i, 1] = Y[i]; end
+            for i in 1:n_times
+                pred[i, 1] = Y[i]
+            end
         else
-            for j in 1:n_obs, i in 1:n_times; pred[i, j] = Y[i, j]; end
+            for j in 1:n_obs, i in 1:n_times
+                pred[i, j] = Y[i, j]
+            end
         end
     end
 
-    pred
+    return pred
 end
 
 # `predict` is defined as `StatsAPI.predict` in src/statsapi.jl and re-exported.
@@ -834,7 +888,7 @@ fresh closure; tag checking is disabled at the call sites accordingly.
 """
 function _fd_jacobian_config(n_p::Int)
     x = zeros(n_p)
-    ForwardDiff.JacobianConfig(nothing, x, ForwardDiff.Chunk(x))
+    return ForwardDiff.JacobianConfig(nothing, x, ForwardDiff.Chunk(x))
 end
 
 """
@@ -856,9 +910,11 @@ Rows are produced for EVERY data cell, masked ones included, identical to
 the FD path — masking is applied downstream through the weights, never
 inside the Jacobian.
 """
-function _forwarddiff_jacobian!(J::AbstractMatrix, prob::PSMProblem,
-                                beta::AbstractVector,
-                                n_times::Int, n_obs::Int, cfg)
+function _forwarddiff_jacobian!(
+        J::AbstractMatrix, prob::PSMProblem,
+        beta::AbstractVector,
+        n_times::Int, n_obs::Int, cfg
+    )
     n_data = n_times * n_obs
     # Flattened prediction map in the same obs-major order the FD path uses.
     predmap = function (b)
@@ -869,7 +925,7 @@ function _forwarddiff_jacobian!(J::AbstractMatrix, prob::PSMProblem,
             f[k] = pred[ti, oi]
             k += 1
         end
-        f
+        return f
     end
     try
         if cfg === nothing
@@ -881,7 +937,7 @@ function _forwarddiff_jacobian!(J::AbstractMatrix, prob::PSMProblem,
         _is_program_error(e) && rethrow()
         return false
     end
-    all(isfinite, J)
+    return all(isfinite, J)
 end
 
 """
@@ -926,18 +982,20 @@ non-finite entries, the call falls back to the FD path for this iteration
 
 J is (n_data × n_params), f0 is the flattened prediction vector.
 """
-function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
-                           beta::AbstractVector, f0::AbstractVector,
-                           n_times::Int, n_obs::Int;
-                           dam::Vector{Float64}, jac::Symbol=:fd,
-                           fd_cfg=nothing, grow::Bool=true,
-                           maxiters_override::Union{Nothing,Int}=nothing)
+function compute_jacobian!(
+        J::AbstractMatrix, prob::PSMProblem,
+        beta::AbstractVector, f0::AbstractVector,
+        n_times::Int, n_obs::Int;
+        dam::Vector{Float64}, jac::Symbol = :fd,
+        fd_cfg = nothing, grow::Bool = true,
+        maxiters_override::Union{Nothing, Int} = nothing
+    )
     if jac === :forwarddiff || jac === :auto
         _forwarddiff_jacobian!(J, prob, beta, n_times, n_obs, fd_cfg) &&
             return
         @debug "compute_jacobian!: ForwardDiff Jacobian failed or returned " *
-               "non-finite entries; falling back to finite differences for " *
-               "this iteration"
+            "non-finite entries; falling back to finite differences for " *
+            "this iteration"
     end
     n_p = length(beta)
     n_data = n_times * n_obs
@@ -958,8 +1016,8 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
     # central-difference error is minimal exactly here (6.7e-11 at h=1e-6,
     # rising in both directions), while noisy fixtures are handled by the
     # signal-to-noise growth loop below, not by a larger floor.
-    reltol_ode = Float64(get(prob.ode_kwargs, :reltol, 1e-8))
-    abs_floor = max(100.0 * reltol_ode, 1e-7)
+    reltol_ode = Float64(get(prob.ode_kwargs, :reltol, 1.0e-8))
+    abs_floor = max(100.0 * reltol_ode, 1.0e-7)
 
     # Measure the actual re-solve output jitter once per call: nudge every
     # parameter by an FD-invisible 1e-13·max(1,|βⱼ|) and re-solve. Adaptive
@@ -971,13 +1029,13 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
     # 6.7e-14). For noise-free paths (e.g. discrete maps) the measurement
     # collapses to ‖J‖·1e-13 — a harmless overestimate that still accepts
     # the floor step immediately in the growth loop below.
-    eps_noise = 1e-15 * max(1.0, maximum(abs, f0))
+    eps_noise = 1.0e-15 * max(1.0, maximum(abs, f0))
     grow && let nudged = copy(beta)
         for j in 1:n_p
-            nudged[j] += 1e-13 * max(1.0, abs(beta[j]))
+            nudged[j] += 1.0e-13 * max(1.0, abs(beta[j]))
         end
         pred_n = try
-            simulate_psm(prob, nudged; maxiters_override=maxiters_override)
+            simulate_psm(prob, nudged; maxiters_override = maxiters_override)
         catch e
             _is_program_error(e) && rethrow()
             nothing
@@ -1022,7 +1080,7 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
             # Forward perturbation
             p_pert[j] = beta[j] + da
             pred_fwd = try
-                simulate_psm(prob, p_pert; maxiters_override=maxiters_override)
+                simulate_psm(prob, p_pert; maxiters_override = maxiters_override)
             catch e
                 _is_program_error(e) && rethrow()
                 nothing
@@ -1038,7 +1096,7 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
             # Backward perturbation
             p_pert[j] = beta[j] - da
             pred_bwd = try
-                simulate_psm(prob, p_pert; maxiters_override=maxiters_override)
+                simulate_psm(prob, p_pert; maxiters_override = maxiters_override)
             catch
                 nothing
             end
@@ -1141,7 +1199,7 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
                 # noise. (This is what silently re-pinned nk=9 column 4 after
                 # the curvature stop above was relaxed.)
                 if signal_prev >= _FD_SNR_TRIGGER * eps_col &&
-                   change > _FD_GROW_TOL * eps_col / (2.0 * da_prev)
+                        change > _FD_GROW_TOL * eps_col / (2.0 * da_prev)
                     @inbounds for k2 in 1:n_data
                         J[k2, j] = jprev[k2]
                     end
@@ -1189,10 +1247,12 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
             # once the signal has cleared the noise AND both the absolute and
             # the relative curvature tests agree.
             curv_stop = signal > _FD_SNR_TRIGGER * eps_col &&
-                        d2max > _FD_CURV_MAX * eps_col &&
-                        d2max > _FD_CURV_FRAC * signal
-            (!grow || signal >= snr_gate * eps_col || da >= da_cap ||
-             curv_stop) && break
+                d2max > _FD_CURV_MAX * eps_col &&
+                d2max > _FD_CURV_FRAC * signal
+            (
+                !grow || signal >= snr_gate * eps_col || da >= da_cap ||
+                    curv_stop
+            ) && break
             # Jump toward the step that reaches the target SNR (signal
             # scales linearly in da once above the noise), at least ×10.
             @inbounds for k2 in 1:n_data
@@ -1201,9 +1261,13 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
             da_prev = da
             signal_prev = signal
             pending_validate = true
-            da = min(da_cap,
-                     max(10.0 * da,
-                         da * _FD_SNR_TARGET * eps_col / max(signal, 1e-300)))
+            da = min(
+                da_cap,
+                max(
+                    10.0 * da,
+                    da * _FD_SNR_TARGET * eps_col / max(signal, 1.0e-300)
+                )
+            )
             grew = true
         end
         # After a revert, fp/fb hold the REJECTED step's values, so the
@@ -1242,16 +1306,17 @@ function compute_jacobian!(J::AbstractMatrix, prob::PSMProblem,
         mean_ce = 0.0
         for oi in 1:n_obs, ti in 1:n_times
             mean_te += 0.5 * (fp[k] - 2.0 * f0[k] + fb[k]) / da_used
-            mean_ce += 2.0 * max(abs(f0[k]), abs(fp[k])) * 1e-15 / da_used
+            mean_ce += 2.0 * max(abs(f0[k]), abs(fp[k])) * 1.0e-15 / da_used
             k += 1
         end
-        if dam[j] >= 1e-10 && abs(mean_te) > 10.0 * abs(mean_ce)
+        if dam[j] >= 1.0e-10 && abs(mean_te) > 10.0 * abs(mean_ce)
             dam[j] /= 10.0
         end
         if dam[j] <= 0.001 && abs(mean_ce) > 10.0 * abs(mean_te)
             dam[j] *= 10.0
         end
     end
+    return
 end
 
 # Target signal-to-noise ratio for an accepted central-difference column:
@@ -1330,7 +1395,7 @@ const _FD_GROW_TOL = 8.0
 # by O(sqrt(tol)); a flat direction lets them slide arbitrarily far at no
 # objective cost. Calibrated on the LV2 consistency fixture (see its test):
 # Julia 1.12 exits at an optimum, 1.13 on a ridge with refit move 1.78.
-const _RIDGE_PARAM_TOL = 1e-3
+const _RIDGE_PARAM_TOL = 1.0e-3
 # Consecutive iterations a live Fellner–Schall proposal may be deferred in
 # favour of continued progress at the old θ before it is taken; see the
 # accept block in `solve(::PSMProblem, ::LAML)`.
@@ -1385,22 +1450,37 @@ function build_penalty_matrices(prob::PSMProblem)
             # by (offset, length), so a strided or non-contiguous index set
             # would be silently reinterpreted as the contiguous range of
             # the same length.
-            r isa AbstractUnitRange{<:Integer} || throw(ArgumentError(
-                "penalty_blocks(:$(approx.name)): range must be a " *
-                "contiguous unit range (got $(typeof(r)): $r)"))
-            isempty(r) && throw(ArgumentError(
-                "penalty_blocks(:$(approx.name)): empty range $r"))
-            (1 <= first(r) && last(r) <= np) || throw(ArgumentError(
-                "penalty_blocks(:$(approx.name)): range $r lies outside " *
-                "the approximator's coefficient block 1:$np"))
-            size(S) == (length(r), length(r)) || throw(ArgumentError(
-                "penalty_blocks(:$(approx.name)): S is " *
-                "$(size(S, 1))×$(size(S, 2)) but range $r has length " *
-                "$(length(r))"))
+            r isa AbstractUnitRange{<:Integer} || throw(
+                ArgumentError(
+                    "penalty_blocks(:$(approx.name)): range must be a " *
+                        "contiguous unit range (got $(typeof(r)): $r)"
+                )
+            )
+            isempty(r) && throw(
+                ArgumentError(
+                    "penalty_blocks(:$(approx.name)): empty range $r"
+                )
+            )
+            (1 <= first(r) && last(r) <= np) || throw(
+                ArgumentError(
+                    "penalty_blocks(:$(approx.name)): range $r lies outside " *
+                        "the approximator's coefficient block 1:$np"
+                )
+            )
+            size(S) == (length(r), length(r)) || throw(
+                ArgumentError(
+                    "penalty_blocks(:$(approx.name)): S is " *
+                        "$(size(S, 1))×$(size(S, 2)) but range $r has length " *
+                        "$(length(r))"
+                )
+            )
             asym = maximum(abs.(S .- S'))
-            asym <= 1e-8 * max(maximum(abs.(S)), 1.0) || throw(ArgumentError(
-                "penalty_blocks(:$(approx.name)): S for range $r is not " *
-                "symmetric (max |S - S'| = $asym)"))
+            asym <= 1.0e-8 * max(maximum(abs.(S)), 1.0) || throw(
+                ArgumentError(
+                    "penalty_blocks(:$(approx.name)): S for range $r is not " *
+                        "symmetric (max |S - S'| = $asym)"
+                )
+            )
             # PSD, which the contract requires and nothing used to check.
             # Neither failure mode is caught downstream, and both are silent
             # (measured): a NEGATIVE-DEFINITE block gives _rank_penalty 0 and
@@ -1418,19 +1498,25 @@ function build_penalty_matrices(prob::PSMProblem)
             # -1e-8 leaves seven orders of margin over anything the package
             # itself produces.
             evmin, evmax = extrema(eigvals(Symmetric(Matrix(Float64.(S)))))
-            evmin >= -1e-8 * max(evmax, 1.0) || throw(ArgumentError(
-                "penalty_blocks(:$(approx.name)): S for range $r is not " *
-                "positive semi-definite (smallest eigenvalue $evmin against " *
-                "largest $evmax). A penalty must be PSD: a negative " *
-                "direction would REWARD roughness, and downstream rank and " *
-                "log-determinant routines would silently treat the block as " *
-                "unpenalized rather than report the error."))
+            evmin >= -1.0e-8 * max(evmax, 1.0) || throw(
+                ArgumentError(
+                    "penalty_blocks(:$(approx.name)): S for range $r is not " *
+                        "positive semi-definite (smallest eigenvalue $evmin against " *
+                        "largest $evmax). A penalty must be PSD: a negative " *
+                        "direction would REWARD roughness, and downstream rank and " *
+                        "log-determinant routines would silently treat the block as " *
+                        "unpenalized rather than report the error."
+                )
+            )
             for i in r
-                covered[i] && throw(ArgumentError(
-                    "penalty_blocks(:$(approx.name)): ranges overlap at " *
-                    "local index $i. Blocks must be pairwise disjoint — " *
-                    "the per-block generalized determinant log|S_λ|₊ in " *
-                    "laml.jl is exact only for non-overlapping blocks."))
+                covered[i] && throw(
+                    ArgumentError(
+                        "penalty_blocks(:$(approx.name)): ranges overlap at " *
+                            "local index $i. Blocks must be pairwise disjoint — " *
+                            "the per-block generalized determinant log|S_λ|₊ in " *
+                            "laml.jl is exact only for non-overlapping blocks."
+                    )
+                )
                 covered[i] = true
             end
             push!(S_list, S)
@@ -1439,7 +1525,7 @@ function build_penalty_matrices(prob::PSMProblem)
         end
         offset += np
     end
-    S_list, offsets, nknots_list
+    return S_list, offsets, nknots_list
 end
 
 """
@@ -1449,12 +1535,12 @@ Compute C such that C'C = S (via eigendecomposition of PSD matrix).
 """
 function penalty_sqrt_matrix(S::AbstractMatrix)
     eig = eigen(Symmetric(S))
-    tol = max(1e-10 * maximum(abs.(eig.values)), 1e-14)
+    tol = max(1.0e-10 * maximum(abs.(eig.values)), 1.0e-14)
     pos_idx = findall(eig.values .> tol)
     if isempty(pos_idx)
         return zeros(0, size(S, 1))
     end
-    Diagonal(sqrt.(eig.values[pos_idx])) * eig.vectors[:, pos_idx]'
+    return Diagonal(sqrt.(eig.values[pos_idx])) * eig.vectors[:, pos_idx]'
 end
 
 # ─── Main solve function ─────────────────────────────────────────
@@ -1463,7 +1549,7 @@ function _laml_prefer_old_step(old_value, old_candidate, new_value, new_candidat
     old_candidate < old_value || return false
     isfinite(new_candidate) && new_candidate < new_value || return true
     isfinite(old_value) && isfinite(old_candidate) || return true
-    old_value - old_candidate > tol * max(abs(old_value), 1.0)
+    return old_value - old_candidate > tol * max(abs(old_value), 1.0)
 end
 
 """
@@ -1503,12 +1589,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # unknown amounts. Refuse loudly rather than fit with a silently wrong
     # criterion.
     if alg.criterion === :laplace && prob.likelihood isa CustomLikelihood
-        error("LAML(criterion=:laplace) does not support CustomLikelihood: " *
-              "the full Laplace criterion requires a normalized log-density " *
-              "with fixed dispersion, which a user-supplied loglik_scalar " *
-              "does not declare. Use LAML(criterion=:working) (the default) " *
-              "or a built-in likelihood (Gaussian, Poisson, " *
-              "NegativeBinomial, TruncatedNormal).")
+        error(
+            "LAML(criterion=:laplace) does not support CustomLikelihood: " *
+                "the full Laplace criterion requires a normalized log-density " *
+                "with fixed dispersion, which a user-supplied loglik_scalar " *
+                "does not declare. Use LAML(criterion=:working) (the default) " *
+                "or a built-in likelihood (Gaussian, Poisson, " *
+                "NegativeBinomial, TruncatedNormal)."
+        )
     end
     maxiters = alg.maxiters
     verbose = alg.verbose
@@ -1535,9 +1623,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         if alg.fixed_lambda isa Float64
             fill!(fixed_mask, true)
         else
-            length(alg.fixed_lambda) == m || throw(ArgumentError(
-                "LAML: fixed_lambda vector length ($(length(alg.fixed_lambda))) must match " *
-                "the number of penalty blocks ($m)"))
+            length(alg.fixed_lambda) == m || throw(
+                ArgumentError(
+                    "LAML: fixed_lambda vector length ($(length(alg.fixed_lambda))) must match " *
+                        "the number of penalty blocks ($m)"
+                )
+            )
             for l in 1:m
                 fixed_mask[l] = alg.fixed_lambda[l] !== nothing
             end
@@ -1553,16 +1644,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # raw count (see `_restricted_dof_Mp`) and warns again if even that
     # exhausts the dof; warn here so the over-parameterization is visible
     # before any fitting happens.
-    n_unpenalized = n_p - sum(uf_nk; init=0)
+    n_unpenalized = n_p - sum(uf_nk; init = 0)
     if m > 0 && n_unpenalized > 0
         total_rank = sum(_rank_penalty(S_list[l]) for l in 1:m)
         if n_data - (n_p - total_rank) < 10
             @warn "LAML: $n_unpenalized unpenalized parameters (e.g. neural network " *
-                  "weights) leave at most $(n_data - (n_p - total_rank)) rank-based " *
-                  "residual degrees of freedom for the n=$n_data data points. The " *
-                  "Gaussian scale σ̂² charges them by design rank instead, but the " *
-                  "model is heavily over-parameterized: consider more data, a " *
-                  "smaller network, or penalty_weight > 0."
+                "weights) leave at most $(n_data - (n_p - total_rank)) rank-based " *
+                "residual degrees of freedom for the n=$n_data data points. The " *
+                "Gaussian scale σ̂² charges them by design rank instead, but the " *
+                "model is heavily over-parameterized: consider more data, a " *
+                "smaller network, or penalty_weight > 0."
         end
     end
 
@@ -1575,13 +1666,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     if alg.fixed_lambda isa Float64
         theta = fill(alg.fixed_lambda, m)
     elseif alg.fixed_lambda isa Vector
-        theta = Float64[alg.fixed_lambda[l] !== nothing ? alg.fixed_lambda[l] :
-                        (alg.initial_lambda !== nothing ? alg.initial_lambda :
-                         1.0 / max(tr(S_list[l]), 1e-10)) for l in 1:m]
+        theta = Float64[
+            alg.fixed_lambda[l] !== nothing ? alg.fixed_lambda[l] :
+                (
+                    alg.initial_lambda !== nothing ? alg.initial_lambda :
+                    1.0 / max(tr(S_list[l]), 1.0e-10)
+                ) for l in 1:m
+        ]
     elseif alg.initial_lambda !== nothing
         theta = fill(alg.initial_lambda, m)
     else
-        theta = Float64[1.0 / max(tr(S_list[l]), 1e-10) for l in 1:m]
+        theta = Float64[1.0 / max(tr(S_list[l]), 1.0e-10) for l in 1:m]
     end
     # Snapshot of the INITIALIZATION, kept untouched for the whole solve so
     # `convergence.smoothing_advanced` can answer "did smoothing selection
@@ -1597,10 +1692,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
             off = uf_offsets[l]
             nk = uf_nk[l]
             for i in 1:nk, j in 1:nk
-                B[off+i, off+j] += th[l] * S_list[l][i, j]
+                B[off + i, off + j] += th[l] * S_list[l][i, j]
             end
         end
-        B
+        return B
     end
 
     # Flatten data, enforcing the package's masking convention: a cell is
@@ -1624,22 +1719,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     end
 
     # Evaluate model, return flattened predictions (accepts optional exploratory maxiters cap)
-    function eval_model(p_eval; maxiters_override::Union{Nothing,Int}=nothing)
-        pred = simulate_psm(prob, p_eval; maxiters_override=maxiters_override)
+    function eval_model(p_eval; maxiters_override::Union{Nothing, Int} = nothing)
+        pred = simulate_psm(prob, p_eval; maxiters_override = maxiters_override)
         f_tmp = Vector{Float64}(undef, n_data)
         local k = 1
         @inbounds for oi in 1:n_obs, ti in 1:n_times
             f_tmp[k] = pred[ti, oi]
             k += 1
         end
-        f_tmp, pred
+        return f_tmp, pred
     end
 
     # Penalized objective computed from an ALREADY evaluated prediction vector
     # (zero ODE solves).
     function obj_from_f(f_eval, p_eval, B)
         neg_ll = -log_likelihood(prob.likelihood, y_vec, f_eval, w_vec)
-        neg_ll + 0.5 * dot(p_eval, B * p_eval)
+        return neg_ll + 0.5 * dot(p_eval, B * p_eval)
     end
 
     # Penalized objective: -ℓ(y,μ) + ½β'Bβ
@@ -1648,12 +1743,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # exploratory ODE step cap during line-search / trust-region probes.
     function penalized_objective(p_eval, B)
         f_tmp, _ = try
-            eval_model(p_eval; maxiters_override=exp_maxiters)
+            eval_model(p_eval; maxiters_override = exp_maxiters)
         catch e
             _is_program_error(e) && rethrow()
             return Inf
         end
-        obj_from_f(f_tmp, p_eval, B)
+        return obj_from_f(f_tmp, p_eval, B)
     end
 
     # PCLS step: truncated-SVD solve of the augmented system
@@ -1664,7 +1759,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     function pcls_step(J_mat, z_pseudo, th, w_irls)
         B = build_B(th)
         fac = _pcls_factorize(J_mat, z_pseudo, B, w_irls)
-        _pcls_truncated_step(fac), B, fac
+        return _pcls_truncated_step(fac), B, fac
     end
 
     # Step contraction: backtracking with explosive-step rescue, plus the
@@ -1679,11 +1774,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     pred_curr = nothing
     f_valid = false
     J_valid = false
-    dam = fill(1e-8, n_p)
+    dam = fill(1.0e-8, n_p)
 
     if verbose
         println("IRLS+LAML: $n_p params, $n_data data, $m smooth terms")
-        println("Initial θ: ", [round(t, sigdigits=4) for t in theta])
+        println("Initial θ: ", [round(t, sigdigits = 4) for t in theta])
     end
 
     # ─── Gaussian warm-start for non-Gaussian likelihoods ─────────
@@ -1693,16 +1788,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # good starting coefficients AND smoothing parameters, then switch
     # to the actual likelihood.  This mimics mgcv's initialization.
     if !(prob.likelihood isa GaussianLikelihood) &&
-       !(prob.likelihood isa StudentTLikelihood) && m > 0
+            !(prob.likelihood isa StudentTLikelihood) && m > 0
         # For BinomialLikelihood, y_vec holds counts in [0, n_trials] while
         # f_vec predicts probabilities in (0, 1); rescale targets to proportions.
         y_gw = prob.likelihood isa BinomialLikelihood ?
-               (y_vec ./ prob.likelihood.n_trials) : y_vec
+            (y_vec ./ prob.likelihood.n_trials) : y_vec
         gw_otheta = copy(theta)
         prev_gw_obj = Inf
         function gauss_penalized_objective(p_eval, B)
             f_tmp, _ = try
-                eval_model(p_eval; maxiters_override=exp_maxiters)
+                eval_model(p_eval; maxiters_override = exp_maxiters)
             catch e
                 _is_program_error(e) && rethrow()
                 return Inf
@@ -1712,7 +1807,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 w_vec[i] > 0 || continue
                 rss_g += w_vec[i] * (y_gw[i] - f_tmp[i])^2
             end
-            0.5 * (rss_g + dot(p_eval, B * p_eval))
+            return 0.5 * (rss_g + dot(p_eval, B * p_eval))
         end
         gauss_step_contract(a_old, a_new, B, fac) =
             _pcls_step_contract(gauss_penalized_objective, a_old, a_new, B, fac)
@@ -1731,9 +1826,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 f_valid = true
             end
             if !J_valid
-                compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                                  jac=alg.jac, fd_cfg=fd_cfg,
-                                  maxiters_override=exp_maxiters)
+                compute_jacobian!(
+                    J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+                    jac = alg.jac, fd_cfg = fd_cfg,
+                    maxiters_override = exp_maxiters
+                )
                 J_valid = true
             end
 
@@ -1747,23 +1844,33 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
             # After warmup iters, also estimate θ via Gaussian LAML
             if !smoothing_fixed && gw_iter > 3
                 theta_new, _ = try
-                    rho0 = log.(max.(gw_otheta, 1e-20))
-                    estimate_smoothing_params(J, w_gauss, w_vec,
+                    rho0 = log.(max.(gw_otheta, 1.0e-20))
+                    estimate_smoothing_params(
+                        J, w_gauss, w_vec,
                         y_gw, f_vec, beta, S_list, uf_offsets, uf_nk, n_p;
-                        family=GaussianLikelihood(), rho_init=rho0,
-                        fixed_mask=any(fixed_mask) ? fixed_mask : nothing,
-                        verbose=false)
-                catch; (copy(gw_otheta), NaN); end
+                        family = GaussianLikelihood(), rho_init = rho0,
+                        fixed_mask = any(fixed_mask) ? fixed_mask : nothing,
+                        verbose = false
+                    )
+                catch
+                    (copy(gw_otheta), NaN)
+                end
 
                 # Try step with new θ
                 a1_pcls, B1, fac1 = pcls_step(J, z_pseudo, theta_new, w_gauss)
                 a1, f11 = gauss_step_contract(beta, a1_pcls, B1, fac1)
 
                 # Accept new θ only if it improves the Gaussian data fit.
-                res_a0 = try; eval_model(a0); catch e
-                    _is_program_error(e) && rethrow(); nothing; end
-                res_a1 = try; eval_model(a1); catch e
-                    _is_program_error(e) && rethrow(); nothing; end
+                res_a0 = try
+                    eval_model(a0)
+                catch e
+                    _is_program_error(e) && rethrow(); nothing
+                end
+                res_a1 = try
+                    eval_model(a1)
+                catch e
+                    _is_program_error(e) && rethrow(); nothing
+                end
                 f_a0 = res_a0 === nothing ? f_vec : res_a0[1]
                 f_a1 = res_a1 === nothing ? f_vec : res_a1[1]
                 ss_a0 = sum((y_gw[i] - f_a0[i])^2 * w_vec[i] for i in 1:n_data)
@@ -1793,8 +1900,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 end
             else
                 beta .= a0
-                res_a0 = try; eval_model(a0); catch e
-                    _is_program_error(e) && rethrow(); nothing; end
+                res_a0 = try
+                    eval_model(a0)
+                catch e
+                    _is_program_error(e) && rethrow(); nothing
+                end
                 if res_a0 !== nothing
                     f_vec .= res_a0[1]
                     pred_curr = res_a0[2]
@@ -1812,12 +1922,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
             gw_obj = 0.5 * (gw_ss + dot(beta, build_B(gw_otheta) * beta))
 
             if verbose && (gw_iter <= 3 || gw_iter % 10 == 0)
-                println("Gauss-warmup $gw_iter: SS=$(round(gw_ss, sigdigits=6)), " *
-                        "θ=$(round.(gw_otheta, sigdigits=3))")
+                println(
+                    "Gauss-warmup $gw_iter: SS=$(round(gw_ss, sigdigits = 6)), " *
+                        "θ=$(round.(gw_otheta, sigdigits = 3))"
+                )
             end
 
-            if gw_iter > 5 && abs(gw_obj - prev_gw_obj) < 1e-6 * max(abs(prev_gw_obj), 1.0)
-                if verbose; println("Gauss-warmup converged at iter $gw_iter"); end
+            if gw_iter > 5 && abs(gw_obj - prev_gw_obj) < 1.0e-6 * max(abs(prev_gw_obj), 1.0)
+                if verbose
+                    println("Gauss-warmup converged at iter $gw_iter")
+                end
                 break
             end
             prev_gw_obj = gw_obj
@@ -1862,7 +1976,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     conv_iters = 0
     laml_failures = 0
 
-    for iter in 0:(maxiters-1)
+    for iter in 0:(maxiters - 1)
         conv_iters = iter + 1
         # Adapt GP kernel hyperparameters to the evolving fit (before the
         # model evaluation so f/J/W below are consistent with the new kernel)
@@ -1879,7 +1993,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 eval_model(beta)
             catch e
                 _is_program_error(e) && rethrow()
-                if verbose; println("Iter $iter: simulation failed ($e)"); end
+                if verbose
+                    println("Iter $iter: simulation failed ($e)")
+                end
                 conv_reason = :early_break
                 break
             end
@@ -1888,9 +2004,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
             f_valid = true
         end
         if !J_valid
-            compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                              jac=alg.jac, fd_cfg=fd_cfg,
-                              maxiters_override=exp_maxiters)
+            compute_jacobian!(
+                J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+                jac = alg.jac, fd_cfg = fd_cfg,
+                maxiters_override = exp_maxiters
+            )
             J_valid = true
         end
 
@@ -1920,10 +2038,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
 
             # Evaluate each candidate ONCE and cache both (f, pred) for the
             # accept branches below — eliminating redundant ODE solves.
-            res_a0 = try; eval_model(a0); catch e
-                _is_program_error(e) && rethrow(); nothing; end
-            res_a1 = try; eval_model(a1); catch e
-                _is_program_error(e) && rethrow(); nothing; end
+            res_a0 = try
+                eval_model(a0)
+            catch e
+                _is_program_error(e) && rethrow(); nothing
+            end
+            res_a1 = try
+                eval_model(a1)
+            catch e
+                _is_program_error(e) && rethrow(); nothing
+            end
             f_a0 = res_a0 === nothing ? f_vec : res_a0[1]
             f_a1 = res_a1 === nothing ? f_vec : res_a1[1]
 
@@ -1940,9 +2064,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                     f_vec .= res_a1[1]
                     pred_curr = res_a1[2]
                     f_valid = true
-                    compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                                      jac=alg.jac, fd_cfg=fd_cfg,
-                                      maxiters_override=exp_maxiters)
+                    compute_jacobian!(
+                        J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+                        jac = alg.jac, fd_cfg = fd_cfg,
+                        maxiters_override = exp_maxiters
+                    )
                     J_valid = true
                 else
                     f_valid = false
@@ -1951,7 +2077,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 otheta .= theta
                 theta_fit .= theta      # β was fitted under B(theta)
             elseif _laml_prefer_old_step(obj_prev, f01, f10, f11, alg.tol) &&
-                   n_defer < _LAML_MAX_DEFER
+                    n_defer < _LAML_MAX_DEFER
                 n_defer += (isfinite(f11) && f11 < f10) ? 1 : 0
                 last_branch = :prefer_old
                 # Keep a materially improving old-θ step, or any improving
@@ -1961,9 +2087,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                     f_vec .= res_a0[1]
                     pred_curr = res_a0[2]
                     f_valid = true
-                    compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                                      jac=alg.jac, fd_cfg=fd_cfg,
-                                      maxiters_override=exp_maxiters)
+                    compute_jacobian!(
+                        J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+                        jac = alg.jac, fd_cfg = fd_cfg,
+                        maxiters_override = exp_maxiters
+                    )
                     J_valid = true
                 else
                     f_valid = false
@@ -1978,7 +2106,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 end
             elseif f11 < f10
                 last_branch = n_defer >= _LAML_MAX_DEFER ? :accept_new_deferral_cap :
-                                                          :accept_new_old_exhausted
+                    :accept_new_old_exhausted
                 n_defer >= _LAML_MAX_DEFER && (deferral_cap_hits += 1)
                 n_defer = 0
                 beta .= a1
@@ -1986,9 +2114,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                     f_vec .= res_a1[1]
                     pred_curr = res_a1[2]
                     f_valid = true
-                    compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                                      jac=alg.jac, fd_cfg=fd_cfg,
-                                      maxiters_override=exp_maxiters)
+                    compute_jacobian!(
+                        J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+                        jac = alg.jac, fd_cfg = fd_cfg,
+                        maxiters_override = exp_maxiters
+                    )
                     J_valid = true
                 else
                     f_valid = false
@@ -2009,16 +2139,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
             # First iteration (or no penalized blocks): accept a0. Note this
             # branch does NOT update otheta — theta_fit therefore records
             # otheta, the θ a0 was actually stepped under.
-            res_a0 = try; eval_model(a0); catch e
-                _is_program_error(e) && rethrow(); nothing; end
+            res_a0 = try
+                eval_model(a0)
+            catch e
+                _is_program_error(e) && rethrow(); nothing
+            end
             beta .= a0
             if res_a0 !== nothing
                 f_vec .= res_a0[1]
                 pred_curr = res_a0[2]
                 f_valid = true
-                compute_jacobian!(J, prob, beta, f_vec, n_times, n_obs; dam=dam,
-                                  jac=alg.jac, fd_cfg=fd_cfg,
-                                  maxiters_override=exp_maxiters)
+                compute_jacobian!(
+                    J, prob, beta, f_vec, n_times, n_obs; dam = dam,
+                    jac = alg.jac, fd_cfg = fd_cfg,
+                    maxiters_override = exp_maxiters
+                )
                 J_valid = true
             else
                 f_valid = false
@@ -2030,14 +2165,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         # Track penalized objective for convergence monitoring (zero ODE solves
         # when f_valid is true).
         curr_obj = f_valid ? obj_from_f(f_vec, beta, build_B(theta)) :
-                             penalized_objective(beta, build_B(theta))
+            penalized_objective(beta, build_B(theta))
 
         if verbose && (iter <= 4 || iter % 10 == 0)
             curr_data_ss = sum((y_vec[i] - f_vec[i])^2 * w_vec[i] for i in 1:n_data)
-            println("Iter $iter: obj=$(round(curr_obj, sigdigits=6)), " *
-                    "SS=$(round(curr_data_ss, sigdigits=6)), " *
-                    "θ=$(round.(theta, sigdigits=3)), step=$(last_branch)" *
-                    (n_defer > 0 ? " (deferred $(n_defer))" : ""))
+            println(
+                "Iter $iter: obj=$(round(curr_obj, sigdigits = 6)), " *
+                    "SS=$(round(curr_data_ss, sigdigits = 6)), " *
+                    "θ=$(round.(theta, sigdigits = 3)), step=$(last_branch)" *
+                    (n_defer > 0 ? " (deferred $(n_defer))" : "")
+            )
         end
 
         # Check convergence: relative change in penalized objective AND data fit.
@@ -2053,10 +2190,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         # data-loss test uses a proportionally looser threshold.
         obj_stable = abs(curr_obj - prev_obj) < alg.tol * max(abs(prev_obj), 1.0)
         dl_stable = prev_data_loss < Inf &&
-                    abs(curr_data_loss - prev_data_loss) <
-                        100 * alg.tol * max(prev_data_loss, 1.0)
+            abs(curr_data_loss - prev_data_loss) <
+            100 * alg.tol * max(prev_data_loss, 1.0)
         if iter >= min_conv_iter && obj_stable && dl_stable
-            if verbose; println("Converged at iter $iter (objective stable)"); end
+            if verbose
+                println("Converged at iter $iter (objective stable)")
+            end
             conv_converged = true
             conv_reason = :converged_tol
             break
@@ -2065,7 +2204,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         prev_data_loss = curr_data_loss
 
         if stop && iter >= min_conv_iter
-            if verbose; println("Converged at iter $iter (no improvement)"); end
+            if verbose
+                println("Converged at iter $iter (no improvement)")
+            end
             conv_converged = true
             conv_reason = :plateau
             break
@@ -2152,18 +2293,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
                 alg.sigma2_init * 10.0^clamp(iter - alg.warmup, 0, 300)
             end
             theta_new, _ = try
-                rho_init = log.(max.(otheta, 1e-20))
-                estimate_smoothing_params(J, w_irls_for_laml, w_vec,
-                                         y_vec, f_vec, beta,
-                                         S_list, uf_offsets, uf_nk, n_p;
-                                         family=prob.likelihood,
-                                         rho_init=rho_init,
-                                         sigma2_max=s2cap,
-                                         criterion=alg.criterion,
-                                         fixed_mask=any(fixed_mask) ? fixed_mask : nothing,
-                                         verbose=verbose)
+                rho_init = log.(max.(otheta, 1.0e-20))
+                estimate_smoothing_params(
+                    J, w_irls_for_laml, w_vec,
+                    y_vec, f_vec, beta,
+                    S_list, uf_offsets, uf_nk, n_p;
+                    family = prob.likelihood,
+                    rho_init = rho_init,
+                    sigma2_max = s2cap,
+                    criterion = alg.criterion,
+                    fixed_mask = any(fixed_mask) ? fixed_mask : nothing,
+                    verbose = verbose
+                )
             catch e
-                if verbose; println("LAML failed: $e, keeping theta"); end
+                if verbose
+                    println("LAML failed: $e, keeping theta")
+                end
                 laml_failures += 1
                 (copy(theta), NaN)
             end
@@ -2219,10 +2364,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     data_loss = 0.0
     n_used = 0          # cells that actually contributed to data_loss
     for j in 1:n_obs, i in 1:n_times
-        wv = prob.data_weights[i,j]
-        y = prob.data_values[i,j]
+        wv = prob.data_weights[i, j]
+        y = prob.data_values[i, j]
         _usable(y, wv) || continue
-        data_loss += wv * (y - pred[i,j])^2
+        data_loss += wv * (y - pred[i, j])^2
         n_used += 1
     end
 
@@ -2235,22 +2380,24 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         end
     end
     if !J_valid
-        compute_jacobian!(J, prob, p_opt, f_vec, n_times, n_obs; dam=dam,
-                          jac=alg.jac, fd_cfg=fd_cfg)
+        compute_jacobian!(
+            J, prob, p_opt, f_vec, n_times, n_obs; dam = dam,
+            jac = alg.jac, fd_cfg = fd_cfg
+        )
     end
 
     B_final = build_B(theta)
     W_irls = irls_weights(prob.likelihood, y_vec, f_vec, w_vec)
     JWJ = J' * Diagonal(W_irls) * J
     H_final = JWJ + B_final
-    covariance_ridge = [1e-12 * max(abs(H_final[i, i]), 1e-30) + 1e-15 for i in 1:n_p]
+    covariance_ridge = [1.0e-12 * max(abs(H_final[i, i]), 1.0e-30) + 1.0e-15 for i in 1:n_p]
     for i in 1:n_p
         H_final[i, i] += covariance_ridge[i]
     end
     V_beta = try
         # Equilibrated Cholesky inverse preserves O(1) blocks when another
         # smooth has O(1e14) penalty diagonal.
-        Hs_f, d_f = _equilibrate_pd(H_final; rel_ridge=0.0)
+        Hs_f, d_f = _equilibrate_pd(H_final; rel_ridge = 0.0)
         C_f = cholesky(Symmetric(Hs_f))
         Hs_inv_f = inv(C_f)
         V_tmp = Matrix{Float64}(undef, n_p, n_p)
@@ -2259,12 +2406,20 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         end
         V_tmp
     catch
-        try; inv(Symmetric(H_final)); catch; nothing; end
+        try
+            inv(Symmetric(H_final))
+        catch
+            nothing
+        end
     end
     edf = if V_beta !== nothing
         tr(V_beta * JWJ)
     else
-        try; tr(H_final \ JWJ); catch; NaN; end
+        try
+            tr(H_final \ JWJ)
+        catch
+            NaN
+        end
     end
 
     pen_ss = dot(p_opt, B_final * p_opt)
@@ -2282,16 +2437,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = p_opt[offset+1:offset+np]
+        params_k = p_opt[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
 
     if verbose
-        println("\nFinal: data_loss = $(round(data_loss, sigdigits=6)), " *
-                "penalty = $(round(pen_ss, sigdigits=6)), " *
-                "EDF = $(round(edf, digits=2))")
-        println("Final θ: ", [round(t, sigdigits=4) for t in theta])
+        println(
+            "\nFinal: data_loss = $(round(data_loss, sigdigits = 6)), " *
+                "penalty = $(round(pen_ss, sigdigits = 6)), " *
+                "EDF = $(round(edf, digits = 2))"
+        )
+        println("Final θ: ", [round(t, sigdigits = 4) for t in theta])
     end
 
     # Unscaled inverse penalized information, conditional on selected smoothing.
@@ -2322,10 +2479,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # different assembly of H or σ̂².
     laml_value, laml_H, laml_sigma2 = if m > 0
         try
-            V, Hl, _, s2l = laml_objective(prob.likelihood, p_opt, J, W_irls,
-                                           w_vec, y_vec, f_vec, S_list,
-                                           uf_offsets, uf_nk,
-                                           log.(max.(theta, 1e-300)), n_p)
+            V, Hl, _, s2l = laml_objective(
+                prob.likelihood, p_opt, J, W_irls,
+                w_vec, y_vec, f_vec, S_list,
+                uf_offsets, uf_nk,
+                log.(max.(theta, 1.0e-300)), n_p
+            )
             (V, Hl, s2l)
         catch
             (NaN, nothing, NaN)
@@ -2386,11 +2545,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
         NaN
     else
         try
-            g = laml_gradient(prob.likelihood, p_opt, S_list, uf_offsets,
-                              uf_nk, log.(max.(theta, 1e-300)), n_p,
-                              laml_H, laml_sigma2)
-            maximum(abs(g[l]) / max(0.5 * _rank_penalty(S_list[l]), 1e-8)
-                    for l in 1:m)
+            g = laml_gradient(
+                prob.likelihood, p_opt, S_list, uf_offsets,
+                uf_nk, log.(max.(theta, 1.0e-300)), n_p,
+                laml_H, laml_sigma2
+            )
+            maximum(
+                abs(g[l]) / max(0.5 * _rank_penalty(S_list[l]), 1.0e-8)
+                    for l in 1:m
+            )
         catch
             NaN
         end
@@ -2401,7 +2564,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # maxiters ≤ warmup). See the LAML docstring.
     smoothing_advanced = m > 0 && any(
         abs(theta[l] - theta_init[l]) >
-            1e-10 * max(abs(theta_init[l]), 1e-300) for l in 1:m)
+            1.0e-10 * max(abs(theta_init[l]), 1.0e-300) for l in 1:m
+    )
 
     # SAY SO OUT LOUD. A solve that finishes with smooth terms present but
     # λ̂ still sitting on its 1/tr(S) initialization has not done smoothing
@@ -2426,14 +2590,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # actually hit this, not a blanket default.
     if m > 0 && !smoothing_advanced && !smoothing_fixed
         @warn "LAML: smoothing selection never moved λ̂ off its " *
-              "initialization, so the reported λ̂, EDF and posterior " *
-              "covariance describe the INITIAL smoothing, not a selected " *
-              "one. Every Fellner–Schall proposal was rejected (or the " *
-              "iteration budget was spent before any ran). A noisy " *
-              "working-model Jacobian or a stalled nonlinear search can " *
-              "prevent acceptance; try `jac=:forwarddiff`, more " *
-              "`maxiters`, or a different knot count. See " *
-              "`convergence.smoothing_advanced`." maxlog=1 _id=:laml_smoothing_never_moved
+            "initialization, so the reported λ̂, EDF and posterior " *
+            "covariance describe the INITIAL smoothing, not a selected " *
+            "one. Every Fellner–Schall proposal was rejected (or the " *
+            "iteration budget was spent before any ran). A noisy " *
+            "working-model Jacobian or a stalled nonlinear search can " *
+            "prevent acceptance; try `jac=:forwarddiff`, more " *
+            "`maxiters`, or a different knot count. See " *
+            "`convergence.smoothing_advanced`." maxlog = 1 _id = :laml_smoothing_never_moved
     end
 
     # RIDGE: the objective converged but the parameters did not. `converged`
@@ -2446,38 +2610,44 @@ function SciMLBase.solve(prob::PSMProblem, alg::LAML)
     # consistency fixture exits with a refit move of 7.4e-6 on Julia 1.12 (an
     # optimum) and 1.78 on Julia 1.13 (a ridge), identical data.
     ridge = m > 0 && conv_converged && isfinite(final_parameter_step) &&
-            final_parameter_step > _RIDGE_PARAM_TOL
+        final_parameter_step > _RIDGE_PARAM_TOL
     if ridge
         @warn "LAML: the objective converged but the parameters did not — " *
-              "one more PCLS step from the reported fit moves β by " *
-              "$(round(final_parameter_step, sigdigits=3)) (relative), above " *
-              "$(_RIDGE_PARAM_TOL). The fit stopped on a flat ridge of the " *
-              "penalized objective: the fitted FUNCTIONS are usable, but " *
-              "individual coefficients and their covariance are not pinned. " *
-              "See `convergence.ridge` and `convergence.final_parameter_step`." maxlog=1 _id=:laml_ridge
+            "one more PCLS step from the reported fit moves β by " *
+            "$(round(final_parameter_step, sigdigits = 3)) (relative), above " *
+            "$(_RIDGE_PARAM_TOL). The fit stopped on a flat ridge of the " *
+            "penalized objective: the fitted FUNCTIONS are usable, but " *
+            "individual coefficients and their covariance are not pinned. " *
+            "See `convergence.ridge` and `convergence.final_parameter_step`." maxlog = 1 _id = :laml_ridge
     end
 
     # Retain the final working model, not a new Jacobian evaluation with
     # different FD step history, for opt-in smoothing covariance correction.
     smoothing_state = if prob.likelihood isa GaussianLikelihood && m > 0 &&
-                         V_beta !== nothing && all(isfinite, J)
-        _laml_smoothing_state(prob, p_opt, theta, S_list, uf_offsets, uf_nk,
-            J, W_irls, y_vec, f_vec, JWJ, data_loss, covariance_ridge; jac=alg.jac)
+            V_beta !== nothing && all(isfinite, J)
+        _laml_smoothing_state(
+            prob, p_opt, theta, S_list, uf_offsets, uf_nk,
+            J, W_irls, y_vec, f_vec, JWJ, data_loss, covariance_ridge; jac = alg.jac
+        )
     else
         nothing
     end
-    convergence_info = (V_beta=V_beta, sigma2=sigma2_hat,
-                        converged=conv_converged, iterations=conv_iters,
-                        reason=conv_reason, laml_failures=laml_failures,
-                        criterion=alg.criterion, laml=laml_value,
-                        stationarity=stationarity,
-                        smoothing_advanced=smoothing_advanced,
-                        smoothing_fixed=smoothing_fixed,
-                        solver=:LAML, smoothing_state=smoothing_state,
-                        ridge=ridge, final_parameter_step=final_parameter_step,
-                 deferral_cap_hits=deferral_cap_hits)
+    convergence_info = (
+        V_beta = V_beta, sigma2 = sigma2_hat,
+        converged = conv_converged, iterations = conv_iters,
+        reason = conv_reason, laml_failures = laml_failures,
+        criterion = alg.criterion, laml = laml_value,
+        stationarity = stationarity,
+        smoothing_advanced = smoothing_advanced,
+        smoothing_fixed = smoothing_fixed,
+        solver = :LAML, smoothing_state = smoothing_state,
+        ridge = ridge, final_parameter_step = final_parameter_step,
+        deferral_cap_hits = deferral_cap_hits,
+    )
 
-    PSMSolution(params, obj_val, data_loss, edf, copy(theta),
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals, convergence_info)
+    return PSMSolution(
+        params, obj_val, data_loss, edf, copy(theta),
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals, convergence_info
+    )
 end

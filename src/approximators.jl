@@ -17,7 +17,7 @@ function evaluate_bspline(knots_x::AbstractVector, knots_y::AbstractVector, x::R
     # Linear extrapolation: continuing the boundary CUBIC outside the domain
     # grows without bound and can destabilize the ODE solve whenever a state
     # wanders past the fitted range mid-integration.
-    itp = CubicSpline(knots_y, knots_x; extrapolation=ExtrapolationType.Linear)
+    itp = CubicSpline(knots_y, knots_x; extrapolation = ExtrapolationType.Linear)
     return itp(x)
 end
 
@@ -29,7 +29,7 @@ Build a callable cubic spline evaluator (caches the interpolation object).
 function build_bspline_evaluator(knots_x::AbstractVector, knots_y::AbstractVector)
     # Linear (slope-preserving) extrapolation outside the fitted domain —
     # see evaluate_bspline.
-    CubicSpline(knots_y, knots_x; extrapolation=ExtrapolationType.Linear)
+    return CubicSpline(knots_y, knots_x; extrapolation = ExtrapolationType.Linear)
 end
 
 """
@@ -57,19 +57,19 @@ function spline_penalty_matrix(knots_x::AbstractVector)
     # H: m × n matrix of second divided differences
     H = zeros(m, n)
     for i in 1:m
-        H[i, i]   =  1.0 / h[i]
-        H[i, i+1] = -(1.0 / h[i] + 1.0 / h[i+1])
-        H[i, i+2] =  1.0 / h[i+1]
+        H[i, i] = 1.0 / h[i]
+        H[i, i + 1] = -(1.0 / h[i] + 1.0 / h[i + 1])
+        H[i, i + 2] = 1.0 / h[i + 1]
     end
 
     # B: m × m tridiagonal mass matrix
     B = zeros(m, m)
     for i in 1:m
-        B[i, i] = (h[i] + h[i+1]) / 3.0
+        B[i, i] = (h[i] + h[i + 1]) / 3.0
     end
-    for i in 1:m-1
-        B[i, i+1] = h[i+1] / 6.0
-        B[i+1, i] = h[i+1] / 6.0
+    for i in 1:(m - 1)
+        B[i, i + 1] = h[i + 1] / 6.0
+        B[i + 1, i] = h[i + 1] / 6.0
     end
 
     # S = H'B⁻¹H
@@ -83,8 +83,8 @@ Return the smoothing penalty matrix for a B-spline approximator.
 Computed on the unit interval for scale-invariant smoothing parameters.
 """
 function penalty_matrix(a::BSplineApproximator)
-    knots_unit = collect(range(0.0, 1.0, length=a.nknots))
-    spline_penalty_matrix(knots_unit)
+    knots_unit = collect(range(0.0, 1.0, length = a.nknots))
+    return spline_penalty_matrix(knots_unit)
 end
 
 # Precompute the (n × n) linear map from knot values `v` to natural cubic
@@ -97,17 +97,19 @@ function _natural_cubic_z_matrix(n::Int, h::Float64)
     R_mat = zeros(Float64, m, n)
     inv_h2 = 1.0 / (h * h)
     @inbounds for i in 1:m
-        R_mat[i, i]     =  inv_h2
+        R_mat[i, i] = inv_h2
         R_mat[i, i + 1] = -2.0 * inv_h2
-        R_mat[i, i + 2] =  inv_h2
+        R_mat[i, i + 2] = inv_h2
     end
     M[2:(n - 1), :] .= T_mat \ R_mat
-    M
+    return M
 end
 
-@inline function _eval_1d_natural_col(V::Matrix{T}, Z::Matrix{T}, j::Int,
-                                      x, x0::Float64, x1::Float64,
-                                      hx::Float64, inv_hx::Float64, nx::Int) where {T}
+@inline function _eval_1d_natural_col(
+        V::Matrix{T}, Z::Matrix{T}, j::Int,
+        x, x0::Float64, x1::Float64,
+        hx::Float64, inv_hx::Float64, nx::Int
+    ) where {T}
     @inbounds if x < x0
         slope = (V[2, j] - V[1, j]) * inv_hx - (hx / 6.0) * Z[2, j]
         return V[1, j] + slope * (x - x0)
@@ -121,7 +123,7 @@ end
         a = one(b) - b
         c = (hx * hx) / 6.0
         return a * V[i, j] + b * V[i + 1, j] +
-               c * ((a * a * a - a) * Z[i, j] + (b * b * b - b) * Z[i + 1, j])
+            c * ((a * a * a - a) * Z[i, j] + (b * b * b - b) * Z[i + 1, j])
     end
 end
 
@@ -154,7 +156,7 @@ function (e::_TensorNaturalSplineEval)(x, y)
         return v1 + slope_y * (y - y0)
     elseif y > y1
         vn1 = _eval_1d_natural_col(C, Zx, ny - 1, x, x0, x1, hx, inv_hx, nx)
-        vn  = _eval_1d_natural_col(C, Zx, ny, x, x0, x1, hx, inv_hx, nx)
+        vn = _eval_1d_natural_col(C, Zx, ny, x, x0, x1, hx, inv_hx, nx)
         zn1 = _eval_1d_natural_col(Zy, Zxy, ny - 1, x, x0, x1, hx, inv_hx, nx)
         slope_y = (vn - vn1) * inv_hy + (hy / 6.0) * zn1
         return vn + slope_y * (y - y1)
@@ -164,12 +166,12 @@ function (e::_TensorNaturalSplineEval)(x, y)
         by = (y - (y0 + (j - 1) * hy)) * inv_hy
         ay = one(by) - by
         cy = (hy * hy) / 6.0
-        vj  = _eval_1d_natural_col(C, Zx, j, x, x0, x1, hx, inv_hx, nx)
+        vj = _eval_1d_natural_col(C, Zx, j, x, x0, x1, hx, inv_hx, nx)
         vj1 = _eval_1d_natural_col(C, Zx, j + 1, x, x0, x1, hx, inv_hx, nx)
-        zj  = _eval_1d_natural_col(Zy, Zxy, j, x, x0, x1, hx, inv_hx, nx)
+        zj = _eval_1d_natural_col(Zy, Zxy, j, x, x0, x1, hx, inv_hx, nx)
         zj1 = _eval_1d_natural_col(Zy, Zxy, j + 1, x, x0, x1, hx, inv_hx, nx)
         return ay * vj + by * vj1 +
-               cy * ((ay * ay * ay - ay) * zj + (by * by * by - by) * zj1)
+            cy * ((ay * ay * ay - ay) * zj + (by * by * by - by) * zj1)
     end
 end
 
@@ -199,13 +201,13 @@ function _cyclic_cubic_z_matrix(n::Int, h::Float64)
         im1 = i == 1 ? n : i - 1
         ip1 = i == n ? 1 : i + 1
         B[i, im1] = 1.0 / 6.0
-        B[i, i]   = 2.0 / 3.0
+        B[i, i] = 2.0 / 3.0
         B[i, ip1] = 1.0 / 6.0
-        H[i, im1] =  inv_h2
-        H[i, i]   = -2.0 * inv_h2
-        H[i, ip1] =  inv_h2
+        H[i, im1] = inv_h2
+        H[i, i] = -2.0 * inv_h2
+        H[i, ip1] = inv_h2
     end
-    B \ H
+    return B \ H
 end
 
 """
@@ -227,14 +229,14 @@ function cyclic_spline_penalty_matrix(n::Int)
         im1 = i == 1 ? n : i - 1
         ip1 = i == n ? 1 : i + 1
         B[i, im1] = h / 6.0
-        B[i, i]   = 2.0 * h / 3.0
+        B[i, i] = 2.0 * h / 3.0
         B[i, ip1] = h / 6.0
-        H[i, im1] =  inv_h
-        H[i, i]   = -2.0 * inv_h
-        H[i, ip1] =  inv_h
+        H[i, im1] = inv_h
+        H[i, i] = -2.0 * inv_h
+        H[i, ip1] = inv_h
     end
     S = H' * (B \ H)
-    0.5 .* (S .+ S')
+    return 0.5 .* (S .+ S')
 end
 
 penalty_matrix(a::CyclicBSplineApproximator) = cyclic_spline_penalty_matrix(a.nknots)
@@ -260,12 +262,14 @@ function (e::_CyclicCubicSplineEval)(x)
     b = (xw - (k - 1) * e.h) * e.inv_h
     a = one(b) - b
     c = (e.h * e.h) / 6.0
-    @inbounds a * e.v[k] + b * e.v[kn] +
-              c * ((a * a * a - a) * e.z[k] + (b * b * b - b) * e.z[kn])
+    return @inbounds a * e.v[k] + b * e.v[kn] +
+        c * ((a * a * a - a) * e.z[k] + (b * b * b - b) * e.z[kn])
 end
 
-function build_cyclic_bspline_evaluator(a::CyclicBSplineApproximator,
-                                        params_k::AbstractVector)
+function build_cyclic_bspline_evaluator(
+        a::CyclicBSplineApproximator,
+        params_k::AbstractVector
+    )
     n = a.nknots
     lo, hi = Float64(a.domain[1]), Float64(a.domain[2])
     period = hi - lo
@@ -273,7 +277,7 @@ function build_cyclic_bspline_evaluator(a::CyclicBSplineApproximator,
     M = _cyclic_cubic_z_matrix(n, h)
     v = Vector(params_k)
     z = M * v
-    _CyclicCubicSplineEval(v, z, lo, period, h, 1.0 / h, n)
+    return _CyclicCubicSplineEval(v, z, lo, period, h, 1.0 / h, n)
 end
 
 # ─── Wood (2006) t2 orthogonal tensor-product decomposition ─────────
@@ -289,17 +293,17 @@ end
 # Each penalized block is pairwise disjoint so LAML/GCV/CollocationLAML
 # estimates all three smoothing parameters jointly with exact log|S_λ|₊!
 function _tensor_t2_decomp(nx::Int, ny::Int)
-    Sx = spline_penalty_matrix(collect(range(0.0, 1.0, length=nx)))
-    Sy = spline_penalty_matrix(collect(range(0.0, 1.0, length=ny)))
+    Sx = spline_penalty_matrix(collect(range(0.0, 1.0, length = nx)))
+    Sy = spline_penalty_matrix(collect(range(0.0, 1.0, length = ny)))
     ex = eigen(Symmetric(Sx))
     ey = eigen(Symmetric(Sy))
     # Ascending eigenvalues: first 2 are null space, 3:n are strictly positive range space
     Ux0 = ex.vectors[:, 1:2]
     Uxp = ex.vectors[:, 3:nx]
-    dxp = max.(ex.values[3:nx], 1e-12)
+    dxp = max.(ex.values[3:nx], 1.0e-12)
     Uy0 = ey.vectors[:, 1:2]
     Uyp = ey.vectors[:, 3:ny]
-    dyp = max.(ey.values[3:ny], 1e-12)
+    dyp = max.(ey.values[3:ny], 1.0e-12)
 
     Q00 = kron(Uy0, Ux0)   # (nx*ny) × 4
     Q0x = kron(Uy0, Uxp)   # (nx*ny) × 2*(nx-2)
@@ -313,7 +317,7 @@ function _tensor_t2_decomp(nx::Int, ny::Int)
     n3 = (nx - 2) * (ny - 2)
 
     S1 = Matrix{Float64}(Diagonal(repeat(dxp, 2)))
-    S2 = Matrix{Float64}(Diagonal(repeat(dyp; inner=2)))
+    S2 = Matrix{Float64}(Diagonal(repeat(dyp; inner = 2)))
     # Interaction penalty: additive Kronecker sum of normalized positive eigenvalues
     dx_n = dxp ./ maximum(dxp)
     dy_n = dyp ./ maximum(dyp)
@@ -324,11 +328,13 @@ function _tensor_t2_decomp(nx::Int, ny::Int)
     r2 = (n0 + n1 + 1):(n0 + n1 + n2)
     r3 = (n0 + n1 + n2 + 1):(n0 + n1 + n2 + n3)
     blocks = Tuple{Matrix{Float64}, UnitRange{Int}}[(S1, r1), (S2, r2), (S3, r3)]
-    Q, blocks
+    return Q, blocks
 end
 
-function build_tensor_bspline_evaluator(a::TensorBSplineApproximator,
-                                        params_k::AbstractVector)
+function build_tensor_bspline_evaluator(
+        a::TensorBSplineApproximator,
+        params_k::AbstractVector
+    )
     nx, ny = a.nknots_x, a.nknots_y
     x0, x1 = Float64(a.domain_x[1]), Float64(a.domain_x[2])
     y0, y1 = Float64(a.domain_y[1]), Float64(a.domain_y[2])
@@ -346,9 +352,11 @@ function build_tensor_bspline_evaluator(a::TensorBSplineApproximator,
     Z_x = Mx * C
     Z_y = C * My'
     Z_xy = Z_x * My'
-    _TensorNaturalSplineEval(C, Z_x, Z_y, Z_xy,
-                             x0, x1, hx, 1.0 / hx, nx,
-                             y0, y1, hy, 1.0 / hy, ny)
+    return _TensorNaturalSplineEval(
+        C, Z_x, Z_y, Z_xy,
+        x0, x1, hx, 1.0 / hx, nx,
+        y0, y1, hy, 1.0 / hy, ny
+    )
 end
 
 function penalty_blocks(a::TensorBSplineApproximator)
@@ -357,7 +365,7 @@ function penalty_blocks(a::TensorBSplineApproximator)
         return blocks
     end
     S = penalty_matrix(a)
-    S === nothing ? Tuple{Matrix{Float64}, UnitRange{Int}}[] : [(S, 1:nparams(a))]
+    return S === nothing ? Tuple{Matrix{Float64}, UnitRange{Int}}[] : [(S, 1:nparams(a))]
 end
 
 function penalty_matrix(a::TensorBSplineApproximator)
@@ -370,11 +378,11 @@ function penalty_matrix(a::TensorBSplineApproximator)
         end
         return 0.5 .* (S .+ S')
     end
-    Sx = spline_penalty_matrix(collect(range(0.0, 1.0, length=nx)))
-    Sy = spline_penalty_matrix(collect(range(0.0, 1.0, length=ny)))
+    Sx = spline_penalty_matrix(collect(range(0.0, 1.0, length = nx)))
+    Sy = spline_penalty_matrix(collect(range(0.0, 1.0, length = ny)))
     S = kron(Matrix{Float64}(I, ny, ny), Sx) .+
         a.anisotropy .* kron(Sy, Matrix{Float64}(I, nx, nx))
-    (S + S') ./ 2
+    return (S + S') ./ 2
 end
 
 """
@@ -399,18 +407,18 @@ _kernel_sqexp(r, ℓ, σ²) = σ² * exp(-r^2 / (2 * ℓ^2))
 """Matérn 3/2 kernel: k(r) = σ²(1 + √3|r|/ℓ) exp(-√3|r|/ℓ)"""
 function _kernel_matern32(r, ℓ, σ²)
     s = sqrt(3) * abs(r) / ℓ
-    σ² * (1 + s) * exp(-s)
+    return σ² * (1 + s) * exp(-s)
 end
 
 """Matérn 5/2 kernel: k(r) = σ²(1 + √5|r|/ℓ + 5r²/(3ℓ²)) exp(-√5|r|/ℓ)"""
 function _kernel_matern52(r, ℓ, σ²)
     s = sqrt(5) * abs(r) / ℓ
-    σ² * (1 + s + s^2 / 3) * exp(-s)
+    return σ² * (1 + s + s^2 / 3) * exp(-s)
 end
 
 """Return a kernel function closure for the given type."""
 function _kernel_func(kernel::Symbol, ℓ::Float64, σ²::Float64)
-    if kernel == :sqexp
+    return if kernel == :sqexp
         (x1, x2) -> _kernel_sqexp(x1 - x2, ℓ, σ²)
     elseif kernel == :matern32
         (x1, x2) -> _kernel_matern32(x1 - x2, ℓ, σ²)
@@ -428,7 +436,7 @@ function _build_kernel_matrix(kfunc, points::Vector{Float64})
     for j in 1:n, i in 1:n
         K[i, j] = kfunc(points[i], points[j])
     end
-    K
+    return K
 end
 
 """
@@ -444,8 +452,8 @@ gives LAML a well-conditioned penalty with wide eigenvalue range, while the
 GP kernel is still used for evaluation (interpolation between inducing points).
 """
 function penalty_matrix(a::GPApproximator)
-    knots_unit = collect(range(0.0, 1.0, length=a.n_inducing))
-    spline_penalty_matrix(knots_unit)
+    knots_unit = collect(range(0.0, 1.0, length = a.n_inducing))
+    return spline_penalty_matrix(knots_unit)
 end
 
 @inline _gp_kernel_val(::Val{:sqexp}, r, ℓ::Float64, σ²::Float64) = _kernel_sqexp(r, ℓ, σ²)
@@ -466,14 +474,16 @@ struct _GPMeanEval{K, W}
     offset::W
 end
 
-@inline function _gp_raw_eval(::Val{K}, x_ind::Vector{Float64}, weights::Vector{W},
-                              ℓ::Float64, σ²::Float64, xv) where {K, W}
+@inline function _gp_raw_eval(
+        ::Val{K}, x_ind::Vector{Float64}, weights::Vector{W},
+        ℓ::Float64, σ²::Float64, xv
+    ) where {K, W}
     T = promote_type(typeof(xv), W)
     s = zero(T)
     @inbounds for j in eachindex(x_ind)
         s += _gp_kernel_val(Val(K), xv - x_ind[j], ℓ, σ²) * weights[j]
     end
-    s
+    return s
 end
 
 function (e::_GPMeanEval{K})(x) where {K}
@@ -496,7 +506,7 @@ Shared by `GPApproximator` and `ShapeConstrainedGPApproximator`. Concrete
 callable struct with Val-dispatched kernel evaluation — zero allocations per
 call and eltype-generic for ForwardDiff Duals.
 """
-function _gp_mean_interpolant(a, values::AbstractVector; zero_at::Symbol=:none)
+function _gp_mean_interpolant(a, values::AbstractVector; zero_at::Symbol = :none)
     a.kernel in (:sqexp, :matern32, :matern52) ||
         error("Unknown kernel: $(a.kernel). Use :sqexp, :matern32, or :matern52")
     weights = Vector(a.K_inv * values)
@@ -504,7 +514,7 @@ function _gp_mean_interpolant(a, values::AbstractVector; zero_at::Symbol=:none)
     ℓ = Float64(a.lengthscale)
     σ² = Float64(a.variance)
     lo, hi = extrema(x_ind)
-    h = (hi - lo) * 1e-6
+    h = (hi - lo) * 1.0e-6
     kv = Val(a.kernel)
     f_lo = _gp_raw_eval(kv, x_ind, weights, ℓ, σ², lo)
     s_lo = (_gp_raw_eval(kv, x_ind, weights, ℓ, σ², lo + h) - f_lo) / h
@@ -517,8 +527,9 @@ function _gp_mean_interpolant(a, values::AbstractVector; zero_at::Symbol=:none)
     else
         zero(f_lo)
     end
-    _GPMeanEval{a.kernel, eltype(weights)}(
-        x_ind, weights, ℓ, σ², lo, hi, f_lo, s_lo, f_hi, s_hi, off)
+    return _GPMeanEval{a.kernel, eltype(weights)}(
+        x_ind, weights, ℓ, σ², lo, hi, f_lo, s_lo, f_hi, s_hi, off
+    )
 end
 
 """
@@ -545,16 +556,20 @@ values `β = Σ·d(γ)` (see `gamma_to_inducing_values`), not the unconstrained
 γ — the marginal likelihood is over function values, and a kernel change
 does not move the values the interpolant passes through.
 """
-function _adapt_gp_hyperparams!(a::Union{GPApproximator,
-                                         ShapeConstrainedGPApproximator},
-                                beta_k::AbstractVector)
+function _adapt_gp_hyperparams!(
+        a::Union{
+            GPApproximator,
+            ShapeConstrainedGPApproximator,
+        },
+        beta_k::AbstractVector
+    )
     a.adapt || return false
     n = a.n_inducing
     v = var(beta_k)
-    v > 1e-12 || return false          # flat function: nothing to adapt to
+    v > 1.0e-12 || return false          # flat function: nothing to adapt to
     x = a.inducing_points
     span = a.domain[2] - a.domain[1]
-    nug = 1e-6 * v
+    nug = 1.0e-6 * v
 
     best_ll = -Inf
     best_ℓ = a.lengthscale
@@ -571,7 +586,7 @@ function _adapt_gp_hyperparams!(a::Union{GPApproximator,
         (ℓ_try > 0 && σ²_try > 0) || continue
         kf = _kernel_func(a.kernel, ℓ_try, σ²_try)
         K = _build_kernel_matrix(kf, x)
-        F = cholesky(Symmetric(K + nug * I), check=false)
+        F = cholesky(Symmetric(K + nug * I), check = false)
         issuccess(F) || continue
         α = F \ beta_k
         ll = -0.5 * dot(beta_k, α) - sum(log, diag(F.U))
@@ -581,13 +596,13 @@ function _adapt_gp_hyperparams!(a::Union{GPApproximator,
     end
     isfinite(best_ll) || return false
     changed = abs(log(best_ℓ / a.lengthscale)) > 0.05 ||
-              abs(log(best_σ² / max(a.variance, 1e-12))) > 0.05
+        abs(log(best_σ² / max(a.variance, 1.0e-12))) > 0.05
     changed || return false
 
     a.lengthscale = best_ℓ
     a.variance = best_σ²
     a.K, a.K_inv = _gp_kernel_matrices(a.kernel, best_ℓ, best_σ², x)
-    true
+    return true
 end
 
 # ─── Shape-constrained GP: evaluator and penalty ──────────────────
@@ -600,8 +615,10 @@ where `d` passes the free (linear) components through unchanged and applies
 `softplus` to the rest — the same `_apply_constraint_transform` used by the
 B-spline and SPDE paths.
 """
-gamma_to_inducing_values(a::ShapeConstrainedGPApproximator,
-                         gamma::AbstractVector) =
+gamma_to_inducing_values(
+    a::ShapeConstrainedGPApproximator,
+    gamma::AbstractVector
+) =
     a.Sigma * _apply_constraint_transform(a.constraint, gamma)
 
 """
@@ -624,8 +641,10 @@ its value at the pinned endpoint — a constant shift that preserves
 monotonicity exactly and pins f(endpoint) = 0 despite the jittered K⁻¹
 (mirroring `build_constrained_bspline_evaluator`).
 """
-function build_constrained_gp_evaluator(a::ShapeConstrainedGPApproximator,
-                                        gamma::AbstractVector)
+function build_constrained_gp_evaluator(
+        a::ShapeConstrainedGPApproximator,
+        gamma::AbstractVector
+    )
     beta = gamma_to_inducing_values(a, gamma)
     za = if a.constraint in (:inc_zero_left, :dec_zero_left)
         :left
@@ -634,7 +653,7 @@ function build_constrained_gp_evaluator(a::ShapeConstrainedGPApproximator,
     else
         :none
     end
-    _gp_mean_interpolant(a, beta; zero_at=za)
+    return _gp_mean_interpolant(a, beta; zero_at = za)
 end
 
 """
@@ -673,22 +692,22 @@ function spde_fem_matrices(mesh::AbstractVector)
     # Lumped mass matrix (diagonal)
     C = zeros(n, n)
     C[1, 1] = h[1] / 2.0
-    for i in 2:n-1
-        C[i, i] = (h[i-1] + h[i]) / 2.0
+    for i in 2:(n - 1)
+        C[i, i] = (h[i - 1] + h[i]) / 2.0
     end
-    C[n, n] = h[n-1] / 2.0
+    C[n, n] = h[n - 1] / 2.0
 
     # Stiffness matrix (tridiagonal)
     G = zeros(n, n)
     G[1, 1] = 1.0 / h[1]
     G[1, 2] = -1.0 / h[1]
-    for i in 2:n-1
-        G[i, i-1] = -1.0 / h[i-1]
-        G[i, i]   = 1.0 / h[i-1] + 1.0 / h[i]
-        G[i, i+1] = -1.0 / h[i]
+    for i in 2:(n - 1)
+        G[i, i - 1] = -1.0 / h[i - 1]
+        G[i, i] = 1.0 / h[i - 1] + 1.0 / h[i]
+        G[i, i + 1] = -1.0 / h[i]
     end
-    G[n, n-1] = -1.0 / h[n-1]
-    G[n, n]   = 1.0 / h[n-1]
+    G[n, n - 1] = -1.0 / h[n - 1]
+    G[n, n] = 1.0 / h[n - 1]
 
     return C, G
 end
@@ -734,7 +753,7 @@ end
 Return the Matérn SPDE penalty matrix.
 """
 function penalty_matrix(a::SPDEApproximator)
-    spde_penalty_matrix(a)
+    return spde_penalty_matrix(a)
 end
 
 """
@@ -744,7 +763,7 @@ Build a callable cubic spline evaluator for the SPDE mesh node values.
 Uses cubic spline interpolation for smooth ODE-compatible evaluation.
 """
 function build_spde_evaluator(mesh_x::AbstractVector, params::AbstractVector)
-    CubicSpline(params, mesh_x; extrapolation=ExtrapolationType.Linear)
+    return CubicSpline(params, mesh_x; extrapolation = ExtrapolationType.Linear)
 end
 
 # ─── Shape-constrained SPDE: evaluator and penalty ────────────────
@@ -762,13 +781,15 @@ between them can violate the constraint (measured dip −0.121 on an
 all-positive-node `:positive` fixture — see the
 `ShapeConstrainedSPDEApproximator` docstring and `check_constraints`).
 """
-function build_constrained_spde_evaluator(a::ShapeConstrainedSPDEApproximator,
-                                          gamma::AbstractVector)
+function build_constrained_spde_evaluator(
+        a::ShapeConstrainedSPDEApproximator,
+        gamma::AbstractVector
+    )
     mesh_values = gamma_to_mesh_values(a, gamma)
     # Linear extrapolation also preserves the boundary monotonicity of the
     # constrained fit, which the boundary cubic could invert just outside
     # the domain.
-    CubicSpline(mesh_values, a.mesh_points; extrapolation=ExtrapolationType.Linear)
+    return CubicSpline(mesh_values, a.mesh_points; extrapolation = ExtrapolationType.Linear)
 end
 
 """
@@ -781,9 +802,11 @@ B-spline path. (The old softplus-everything version silently destroyed the
 free intercept/slope of `:convex`/`:concave`, degenerating them to
 increasing-convex-positive.)
 """
-function gamma_to_mesh_values(a::ShapeConstrainedSPDEApproximator,
-                              gamma::AbstractVector)
-    a.Sigma * _apply_constraint_transform(a.constraint, gamma)
+function gamma_to_mesh_values(
+        a::ShapeConstrainedSPDEApproximator,
+        gamma::AbstractVector
+    )
+    return a.Sigma * _apply_constraint_transform(a.constraint, gamma)
 end
 
 """
@@ -849,7 +872,7 @@ function penalty_matrix(a::ShapeConstrainedSPDEApproximator)
     Sig = a.Sigma
     P_gamma = Matrix(Sig' * P_beta * Sig)
     # Symmetrize to eliminate floating-point asymmetry
-    (P_gamma + P_gamma') / 2
+    return (P_gamma + P_gamma') / 2
 end
 
 # ─── Shape-constrained B-spline: Sigma matrices and evaluation ────
@@ -979,19 +1002,19 @@ function _build_sigma_matrix(constraint::Symbol, q::Int)
             Sig[i, j] = 1.0
         end
 
-    # ── Zero-at-endpoint constraints (Σ is q × (q-1)) ──────────
+        # ── Zero-at-endpoint constraints (Σ is q × (q-1)) ──────────
     elseif constraint == :inc_zero_left
         # Increasing, f(x_min) = 0: β₁ = 0, β_j = Σ_{k=1}^{j-1} νₖ
         np = q - 1
         Sig = zeros(q, np)
-        for i in 2:q, j in 1:(i-1)
+        for i in 2:q, j in 1:(i - 1)
             Sig[i, j] = 1.0
         end
     elseif constraint == :dec_zero_right
         # Decreasing, f(x_max) = 0: β_j = Σ_{k=j}^{q-1} νₖ, β_q = 0
         np = q - 1
         Sig = zeros(q, np)
-        for i in 1:(q-1), j in i:np
+        for i in 1:(q - 1), j in i:np
             Sig[i, j] = 1.0
         end
     elseif constraint == :inc_zero_right
@@ -999,7 +1022,7 @@ function _build_sigma_matrix(constraint::Symbol, q::Int)
         # β_q = 0, β_j = -Σ_{k=j}^{q-1} νₖ
         np = q - 1
         Sig = zeros(q, np)
-        for i in 1:(q-1), j in i:np
+        for i in 1:(q - 1), j in i:np
             Sig[i, j] = -1.0
         end
     elseif constraint == :dec_zero_left
@@ -1007,7 +1030,7 @@ function _build_sigma_matrix(constraint::Symbol, q::Int)
         # β_j = -Σ_{k=1}^{j-1} νₖ
         np = q - 1
         Sig = zeros(q, np)
-        for i in 2:q, j in 1:(i-1)
+        for i in 2:q, j in 1:(i - 1)
             Sig[i, j] = -1.0
         end
     else
@@ -1026,10 +1049,12 @@ and `:concave` the first two components are the free intercept and slope,
 so only the remaining components (the second differences) are nonnegative.
 """
 _linear_param_indices(constraint::Symbol) =
-    constraint in (:convex, :concave)               ? (1, 2) :
-    constraint in (:increasing, :decreasing,
-                   :inc_convex, :inc_concave,
-                   :dec_convex, :dec_concave)       ? (1,)   : ()
+    constraint in (:convex, :concave) ? (1, 2) :
+    constraint in (
+        :increasing, :decreasing,
+        :inc_convex, :inc_concave,
+        :dec_convex, :dec_concave,
+    ) ? (1,) : ()
 
 """
     _apply_constraint_transform(constraint, gamma) -> Vector
@@ -1039,7 +1064,7 @@ Map γ to the nonnegative/linear coefficient vector `d` that `Σ` multiplies:
 """
 function _apply_constraint_transform(constraint::Symbol, gamma::AbstractVector)
     lin = _linear_param_indices(constraint)
-    [i in lin ? gamma[i] : _softplus(gamma[i]) for i in eachindex(gamma)]
+    return [i in lin ? gamma[i] : _softplus(gamma[i]) for i in eachindex(gamma)]
 end
 
 """
@@ -1050,9 +1075,11 @@ where `d` applies `softplus` to the nonnegative components and the identity
 to the free (linear) components — see [`_apply_constraint_transform`](@ref).
 These are de Boor control point values, not interpolation knot values.
 """
-function gamma_to_knot_values(a::ShapeConstrainedBSplineApproximator,
-                              gamma::AbstractVector)
-    a.Sigma * _apply_constraint_transform(a.constraint, gamma)
+function gamma_to_knot_values(
+        a::ShapeConstrainedBSplineApproximator,
+        gamma::AbstractVector
+    )
+    return a.Sigma * _apply_constraint_transform(a.constraint, gamma)
 end
 
 """
@@ -1103,11 +1130,11 @@ Build a B-spline knot vector for `q` basis functions with penalty order `m`
 (default 2 = cubic spline, order m+2=4). Includes boundary padding following
 the scam convention.
 """
-function _scam_knot_vector(domain::Tuple{Float64, Float64}, q::Int; m::Int=2)
+function _scam_knot_vector(domain::Tuple{Float64, Float64}, q::Int; m::Int = 2)
     nk = q + m + 2   # total knots
     lo, hi = domain
     n_interior = q - m
-    interior = collect(range(lo, hi; length=n_interior))
+    interior = collect(range(lo, hi; length = n_interior))
     dx = interior[2] - interior[1]
 
     xk = zeros(nk)
@@ -1135,9 +1162,11 @@ struct _SCBSplineEval{T}
     offset::T
 end
 
-@inline function _eval_uniform_cubic_bspline(x, ll::Float64, dx::Float64,
-                                             inv_dx::Float64, q::Int,
-                                             beta::Vector{T}) where {T}
+@inline function _eval_uniform_cubic_bspline(
+        x, ll::Float64, dx::Float64,
+        inv_dx::Float64, q::Int,
+        beta::Vector{T}
+    ) where {T}
     xv = ForwardDiff.value(x)
     k = clamp(floor(Int, (xv - ll) * inv_dx) + 1, 1, q - 3)
     u = (x - (ll + (k - 1) * dx)) * inv_dx
@@ -1148,7 +1177,7 @@ end
     b1 = (3 * u3 - 6 * u2 + 4) / 6
     b2 = (-3 * u3 + 3 * u2 + 3 * u + 1) / 6
     b3 = u3 / 6
-    @inbounds b0 * beta[k] + b1 * beta[k + 1] + b2 * beta[k + 2] + b3 * beta[k + 3]
+    return @inbounds b0 * beta[k] + b1 * beta[k + 1] + b2 * beta[k + 2] + b3 * beta[k + 3]
 end
 
 function (e::_SCBSplineEval)(x::Real)
@@ -1175,8 +1204,10 @@ positivity) hold everywhere on the domain, not just at knot points. For
 zero-at-endpoint constraints the spline is centered by subtracting its
 boundary value, pinning f(endpoint) = 0 exactly.
 """
-function build_constrained_bspline_evaluator(a::ShapeConstrainedBSplineApproximator,
-                                             gamma::AbstractVector)
+function build_constrained_bspline_evaluator(
+        a::ShapeConstrainedBSplineApproximator,
+        gamma::AbstractVector
+    )
     beta = Vector(gamma_to_knot_values(a, gamma))
     q = a.nknots
     ll = Float64(a.domain[1])
@@ -1198,7 +1229,7 @@ function build_constrained_bspline_evaluator(a::ShapeConstrainedBSplineApproxima
         zero(f_ll)
     end
 
-    _SCBSplineEval(beta, ll, ul, dx, inv_dx, q, f_ll, f_ul, slope_lo, slope_hi, offset)
+    return _SCBSplineEval(beta, ll, ul, dx, inv_dx, q, f_ll, f_ul, slope_lo, slope_hi, offset)
 end
 
 """
@@ -1214,10 +1245,10 @@ slope tied to curvature. For the reversed parameterizations
 the slope-like parameter is the LAST component, not the second.
 """
 _penalty_skip_indices(constraint::Symbol, np::Int) =
-    constraint in (:convex, :concave, :inc_convex, :dec_concave) ? (1, 2)  :
-    constraint in (:inc_concave, :dec_convex)                    ? (1, np) :
-    constraint in (:increasing, :decreasing)                     ? (1,)    :
-    constraint === :dec_positive                                 ? (np,)   : ()
+    constraint in (:convex, :concave, :inc_convex, :dec_concave) ? (1, 2) :
+    constraint in (:inc_concave, :dec_convex) ? (1, np) :
+    constraint in (:increasing, :decreasing) ? (1,) :
+    constraint === :dec_positive ? (np,) : ()
 
 """
     _scop_difference_penalty(constraint, np) -> Matrix{Float64}
@@ -1237,10 +1268,10 @@ function _scop_difference_penalty(constraint::Symbol, np::Int)
     n_c = length(idxs)
     D = zeros(max(n_c - 1, 0), np)
     for r in 1:(n_c - 1)
-        D[r, idxs[r]]   = -1.0
-        D[r, idxs[r+1]] =  1.0
+        D[r, idxs[r]] = -1.0
+        D[r, idxs[r + 1]] = 1.0
     end
-    D' * D
+    return D' * D
 end
 
 penalty_matrix(a::ShapeConstrainedBSplineApproximator) =
@@ -1282,22 +1313,22 @@ penalty_matrix(a::ShapeConstrainedBSplineApproximator) =
 Unpack a flat parameter vector into (weights, biases) pairs per layer for
 one network (input 1 → hidden_sizes… → 1).
 """
-function _comonet_unpack_single(hidden_sizes, theta::AbstractVector{T}) where T
+function _comonet_unpack_single(hidden_sizes, theta::AbstractVector{T}) where {T}
     layers = Tuple{Matrix{T}, Vector{T}}[]
     idx = 1
     prev = 1  # input dimension
     for h in hidden_sizes
         n_w = prev * h
-        W = reshape(theta[idx:idx+n_w-1], h, prev)
+        W = reshape(theta[idx:(idx + n_w - 1)], h, prev)
         idx += n_w
-        b = theta[idx:idx+h-1]
+        b = theta[idx:(idx + h - 1)]
         idx += h
         push!(layers, (W, b))
         prev = h
     end
     # Output layer: prev → 1
     n_w = prev
-    W = reshape(theta[idx:idx+n_w-1], 1, prev)
+    W = reshape(theta[idx:(idx + n_w - 1)], 1, prev)
     idx += n_w
     b = theta[idx:idx]
     push!(layers, (W, b))
@@ -1313,10 +1344,12 @@ branch networks (θ split in half) for the two-branch `:convex`/`:concave`.
 function _comonet_unpack(a::COMONetApproximator, theta::AbstractVector)
     if a.constraint in (:convex, :concave)
         nh = length(theta) ÷ 2
-        return (_comonet_unpack_single(a.hidden_sizes, theta[1:nh]),
-                _comonet_unpack_single(a.hidden_sizes, theta[nh+1:end]))
+        return (
+            _comonet_unpack_single(a.hidden_sizes, theta[1:nh]),
+            _comonet_unpack_single(a.hidden_sizes, theta[(nh + 1):end]),
+        )
     end
-    _comonet_unpack_single(a.hidden_sizes, theta)
+    return _comonet_unpack_single(a.hidden_sizes, theta)
 end
 
 # Precomputed COMONet branch with positive weights materialized once at build
@@ -1334,8 +1367,10 @@ mutable struct _COMONetScratch
 end
 _COMONetScratch(w::Int) = _COMONetScratch(zeros(w), zeros(w), false)
 
-function _build_comonet_branch(layers::Vector{Tuple{Matrix{T}, Vector{T}}},
-                               positive_weights::Bool) where {T}
+function _build_comonet_branch(
+        layers::Vector{Tuple{Matrix{T}, Vector{T}}},
+        positive_weights::Bool
+    ) where {T}
     n_layers = length(layers)
     Ws = Vector{Matrix{T}}(undef, n_layers)
     bs = Vector{Vector{T}}(undef, n_layers)
@@ -1346,7 +1381,7 @@ function _build_comonet_branch(layers::Vector{Tuple{Matrix{T}, Vector{T}}},
         bs[i] = b_raw
         wmax = max(wmax, size(W_raw, 1), size(W_raw, 2))
     end
-    _COMONetBranch{T}(Ws, bs, wmax)
+    return _COMONetBranch{T}(Ws, bs, wmax)
 end
 
 @inline _como_relu(z) = max(zero(z), z)
@@ -1355,8 +1390,10 @@ end
 @inline _como_concave_softplus(z) = -_softplus(-z)
 @inline _como_tanh(z) = tanh(z)
 
-function _comonet_branch_forward!(a::AbstractVector, b::AbstractVector,
-                                  br::_COMONetBranch, x, act::F) where {F}
+function _comonet_branch_forward!(
+        a::AbstractVector, b::AbstractVector,
+        br::_COMONetBranch, x, act::F
+    ) where {F}
     n_layers = length(br.Ws)
     @inbounds a[1] = x
     for i in 1:n_layers
@@ -1374,13 +1411,15 @@ function _comonet_branch_forward!(a::AbstractVector, b::AbstractVector,
         end
         a, b = b, a
     end
-    @inbounds a[1]
+    return @inbounds a[1]
 end
 
-@inline function _comonet_eval_branch(br::_COMONetBranch{T}, x, act::F,
-                                      sc::_COMONetScratch) where {T, F}
+@inline function _comonet_eval_branch(
+        br::_COMONetBranch{T}, x, act::F,
+        sc::_COMONetScratch
+    ) where {T, F}
     if T === Float64 && x isa Float64 &&
-       (@atomicreplace sc.busy false => true).success
+            (@atomicreplace sc.busy false => true).success
         try
             return _comonet_branch_forward!(sc.a, sc.b, br, x, act)
         finally
@@ -1389,7 +1428,7 @@ end
     end
     R = promote_type(T, typeof(x))
     w = br.width
-    _comonet_branch_forward!(Vector{R}(undef, w), Vector{R}(undef, w), br, R(x), act)
+    return _comonet_branch_forward!(Vector{R}(undef, w), Vector{R}(undef, w), br, R(x), act)
 end
 
 struct _COMONetSingleEval{T, F}
@@ -1406,7 +1445,7 @@ function (e::_COMONetSingleEval)(x)
     x_norm = (x - e.lo) * e.inv_span
     xin = e.negate_in ? -x_norm : x_norm
     y = _comonet_eval_branch(e.br, xin, e.act, e.sc)
-    e.exp_out ? exp(y) : y
+    return e.exp_out ? exp(y) : y
 end
 
 struct _COMONetTwoBranchEval{T, F}
@@ -1423,7 +1462,7 @@ function (e::_COMONetTwoBranchEval)(x)
     x_norm = (x - e.lo) * e.inv_span
     s = _comonet_eval_branch(e.br1, x_norm, e.act, e.sc) +
         _comonet_eval_branch(e.br2, -x_norm, e.act, e.sc)
-    e.negate_out ? -s : s
+    return e.negate_out ? -s : s
 end
 
 """
@@ -1440,7 +1479,9 @@ function build_comonet_evaluator(a::COMONetApproximator, theta::AbstractVector)
     c = a.constraint
 
     if c in (:convex, :concave)
-        l1, l2 = _comonet_unpack(a, theta)
+        nh = length(theta) ÷ 2
+        l1 = _comonet_unpack_single(a.hidden_sizes, theta[1:nh])
+        l2 = _comonet_unpack_single(a.hidden_sizes, theta[(nh + 1):end])
         br1 = _build_comonet_branch(l1, true)
         br2 = _build_comonet_branch(l2, true)
         sc = _COMONetScratch(max(br1.width, br2.width))
@@ -1448,11 +1489,13 @@ function build_comonet_evaluator(a::COMONetApproximator, theta::AbstractVector)
         return _COMONetTwoBranchEval(br1, br2, sc, act, lo, inv_span, c == :concave)
     end
 
-    layers = _comonet_unpack(a, theta)
+    layers = _comonet_unpack_single(a.hidden_sizes, theta)
     if c == :positive
         br = _build_comonet_branch(layers, false)
-        return _COMONetSingleEval(br, _COMONetScratch(br.width), _como_tanh,
-                                  lo, inv_span, false, true)
+        return _COMONetSingleEval(
+            br, _COMONetScratch(br.width), _como_tanh,
+            lo, inv_span, false, true
+        )
     end
 
     br = _build_comonet_branch(layers, true)
@@ -1464,8 +1507,10 @@ function build_comonet_evaluator(a::COMONetApproximator, theta::AbstractVector)
     else
         a.activation == :softplus ? _como_softplus : _como_relu
     end
-    _COMONetSingleEval(br, _COMONetScratch(br.width), act,
-                       lo, inv_span, negate_in, false)
+    return _COMONetSingleEval(
+        br, _COMONetScratch(br.width), act,
+        lo, inv_span, negate_in, false
+    )
 end
 
 """
@@ -1506,7 +1551,7 @@ function _si_loadings(a::SingleIndexApproximator, params_k::AbstractVector)
     a.anchor === nothing && return inner
     k = a.anchor
     T = eltype(inner)
-    [i == k ? one(T) : inner[i < k ? i : i - 1] for i in 1:a.p]
+    return [i == k ? one(T) : inner[i < k ? i : i - 1] for i in 1:a.p]
 end
 
 """
@@ -1526,19 +1571,22 @@ function index_loadings(a::SingleIndexApproximator, params::AbstractVector)
     # `params` is this approximator's block, not the whole coefficient
     # vector: without the check, a multi-approximator fit silently reports
     # loadings read from whichever approximator happens to come first.
-    length(params) == nparams(a) || throw(ArgumentError(
-        "index_loadings(:$(a.name)): expected this approximator's own " *
-        "coefficient block of length $(nparams(a)), got $(length(params)). " *
-        "For a multi-approximator problem, slice the fitted vector to " *
-        "this approximator's range first."))
+    length(params) == nparams(a) || throw(
+        ArgumentError(
+            "index_loadings(:$(a.name)): expected this approximator's own " *
+                "coefficient block of length $(nparams(a)), got $(length(params)). " *
+                "For a multi-approximator problem, slice the fitted vector to " *
+                "this approximator's range first."
+        )
+    )
     load = Float64.(_si_loadings(a, params))
     a.anchor === nothing || return load
     nrm = norm(load)
     nrm > 0 || return load
     load = load ./ nrm
-    k = findfirst(v -> abs(v) > 1e-8, load)
+    k = findfirst(v -> abs(v) > 1.0e-8, load)
     (k !== nothing && load[k] < 0) && (load = -load)
-    load
+    return load
 end
 
 """
@@ -1559,7 +1607,7 @@ standardization, and the outer evaluator are all eltype-generic, which
 autodiff solvers and stiff ODE integrators with autodiff Jacobians
 require (states arrive as `Dual`s).
 """
-struct _SingleIndexEval{VL<:AbstractVector, F, T}
+struct _SingleIndexEval{VL <: AbstractVector, F, T}
     load::VL
     centre::T
     inv_denom::T
@@ -1569,10 +1617,13 @@ struct _SingleIndexEval{VL<:AbstractVector, F, T}
 end
 
 function (e::_SingleIndexEval)(u::Vararg{Any, N}) where {N}
-    N == e.p || throw(ArgumentError(
-        "SingleIndexApproximator(:$(e.name)) is a function of $(e.p) arguments " *
-        "but was called with $N; the dynamics must pass " *
-        "exactly $(e.p) states, e.g. p.$(e.name)(u[1], …, u[$(e.p)])"))
+    N == e.p || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$(e.name)) is a function of $(e.p) arguments " *
+                "but was called with $N; the dynamics must pass " *
+                "exactly $(e.p) states, e.g. p.$(e.name)(u[1], …, u[$(e.p)])"
+        )
+    )
     @inbounds begin
         s = e.load[1] * u[1]
         for i in 2:N
@@ -1580,16 +1631,19 @@ function (e::_SingleIndexEval)(u::Vararg{Any, N}) where {N}
         end
     end
     z = (s - e.centre) * e.inv_denom
-    e.outer_eval(z)
+    return e.outer_eval(z)
 end
 
-function build_single_index_evaluator(a::SingleIndexApproximator,
-                                      params_k::AbstractVector)
+function build_single_index_evaluator(
+        a::SingleIndexApproximator,
+        params_k::AbstractVector
+    )
     (a.mu === nothing || a.Sigma === nothing) && error(
         "SingleIndexApproximator(:$(a.name)): the reference statistics " *
-        "(μ̂, Σ̂) are unresolved. They are filled in by PSMProblem " *
-        "construction from the data; to build an evaluator from a bare " *
-        "approximator, construct it with index_stats=(mu, Sigma).")
+            "(μ̂, Σ̂) are unresolved. They are filled in by PSMProblem " *
+            "construction from the data; to build an evaluator from a bare " *
+            "approximator, construct it with index_stats=(mu, Sigma)."
+    )
 
     ni = _si_n_inner(a)
     load = _si_loadings(a, params_k)
@@ -1597,12 +1651,12 @@ function build_single_index_evaluator(a::SingleIndexApproximator,
 
     μ̂, Σ̂, p = a.mu, a.Sigma, a.p
     q = dot(load, Σ̂ * load)
-    floor_rel = 1e-8 * tr(Σ̂) / p
+    floor_rel = 1.0e-8 * tr(Σ̂) / p
     denom = sqrt(max(q, floor_rel * dot(load, load)))
     centre = dot(load, μ̂)
     T = promote_type(typeof(centre), typeof(denom))
 
-    _SingleIndexEval(load, T(centre), T(one(T) / denom), outer_eval, p, a.name)
+    return _SingleIndexEval(load, T(centre), T(one(T) / denom), outer_eval, p, a.name)
 end
 
 """
@@ -1630,7 +1684,7 @@ function penalty_matrix(a::SingleIndexApproximator)
     end
     So = penalty_matrix(a.outer)
     So === nothing || (S[(ni + 1):end, (ni + 1):end] .= So)
-    (S .+ S') ./ 2
+    return (S .+ S') ./ 2
 end
 
 """
@@ -1656,10 +1710,11 @@ function penalty_blocks(a::SingleIndexApproximator)
     ni = _si_n_inner(a)
     no = nparams(a.outer)
     blocks = Tuple{Matrix{Float64}, UnitRange{Int}}[
-        (Matrix{Float64}(I, ni, ni), 1:ni)]
+        (Matrix{Float64}(I, ni, ni), 1:ni),
+    ]
     So = penalty_matrix(a.outer)
     So === nothing || push!(blocks, (Matrix{Float64}(So), (ni + 1):(ni + no)))
-    blocks
+    return blocks
 end
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -1689,14 +1744,19 @@ approximator's own coefficient block, on the anchor's scale
 (`a[anchor] = 1`), which is what makes profiles comparable across fits.
 Entry `ℓ + 1` is the weight on `x(t − ℓΔ)`.
 """
-function lag_weights(a::TransformedCovariateApproximator,
-                     params::AbstractVector)
-    a.trans === :lagindex || throw(ArgumentError(
-        "lag_weights(:$(a.name)): defined only for trans=:lagindex, but " *
-        "this approximator uses trans=:$(a.trans). For :expsm see " *
-        "`smoothing_inertia`."))
+function lag_weights(
+        a::TransformedCovariateApproximator,
+        params::AbstractVector
+    )
+    a.trans === :lagindex || throw(
+        ArgumentError(
+            "lag_weights(:$(a.name)): defined only for trans=:lagindex, but " *
+                "this approximator uses trans=:$(a.trans). For :expsm see " *
+                "`smoothing_inertia`."
+        )
+    )
     _tc_check_block(a, params, "lag_weights")
-    Float64.(_tc_weights(a, params[1:_tc_n_inner(a)]))
+    return Float64.(_tc_weights(a, params[1:_tc_n_inner(a)]))
 end
 
 """
@@ -1707,16 +1767,23 @@ covariate time, from an `:expsm` approximator's own coefficient block.
 With the default single covariate column the inertia is constant and every
 entry is the same number; auxiliary columns make it vary.
 """
-function smoothing_inertia(a::TransformedCovariateApproximator,
-                           params::AbstractVector)
-    a.trans === :expsm || throw(ArgumentError(
-        "smoothing_inertia(:$(a.name)): defined only for trans=:expsm, but " *
-        "this approximator uses trans=:$(a.trans). For :lagindex see " *
-        "`lag_weights`."))
+function smoothing_inertia(
+        a::TransformedCovariateApproximator,
+        params::AbstractVector
+    )
+    a.trans === :expsm || throw(
+        ArgumentError(
+            "smoothing_inertia(:$(a.name)): defined only for trans=:expsm, but " *
+                "this approximator uses trans=:$(a.trans). For :lagindex see " *
+                "`lag_weights`."
+        )
+    )
     _tc_check_block(a, params, "smoothing_inertia")
     inner = params[1:_tc_n_inner(a)]
-    Float64[_tc_logistic(dot(view(a.inner_design, i, :), inner))
-            for i in 1:size(a.inner_design, 1)]
+    return Float64[
+        _tc_logistic(dot(view(a.inner_design, i, :), inner))
+            for i in 1:size(a.inner_design, 1)
+    ]
 end
 
 """
@@ -1726,24 +1793,31 @@ The standardized transformed covariate `z` at each of `a.times` — the
 inner statistic the outer smooth actually sees. Mean ≈ 0 and variance ≈ 1
 by construction (up to the additive variance floor).
 """
-function transformed_covariate(a::TransformedCovariateApproximator,
-                               params::AbstractVector)
+function transformed_covariate(
+        a::TransformedCovariateApproximator,
+        params::AbstractVector
+    )
     _tc_check_block(a, params, "transformed_covariate")
-    Float64.(_tc_standardize(a, _tc_inner_series(a, params[1:_tc_n_inner(a)])))
+    return Float64.(_tc_standardize(a, _tc_inner_series(a, params[1:_tc_n_inner(a)])))
 end
 
 # `params` must be THIS approximator's block. Without the check, a
 # multi-approximator fit silently reports a transform decoded from whichever
 # approximator happens to come first — the failure N1 hit with
 # `index_loadings`.
-function _tc_check_block(a::TransformedCovariateApproximator,
-                         params::AbstractVector, fname::AbstractString)
-    length(params) == nparams(a) || throw(ArgumentError(
-        "$fname(:$(a.name)): expected this approximator's own coefficient " *
-        "block of length $(nparams(a)), got $(length(params)). For a " *
-        "multi-approximator problem, slice the fitted vector to this " *
-        "approximator's range first."))
-    nothing
+function _tc_check_block(
+        a::TransformedCovariateApproximator,
+        params::AbstractVector, fname::AbstractString
+    )
+    length(params) == nparams(a) || throw(
+        ArgumentError(
+            "$fname(:$(a.name)): expected this approximator's own coefficient " *
+                "block of length $(nparams(a)), got $(length(params)). For a " *
+                "multi-approximator problem, slice the fitted vector to this " *
+                "approximator's range first."
+        )
+    )
+    return nothing
 end
 
 """
@@ -1753,11 +1827,13 @@ The full length-`lags` weight vector implied by the free `:lagindex`
 parameters: `a[anchor]` is a hard 1 and the stored parameters fill the
 rest, in order. Eltype-generic, so `ForwardDiff.Dual` parameters propagate.
 """
-function _tc_weights(a::TransformedCovariateApproximator,
-                     inner::AbstractVector)
+function _tc_weights(
+        a::TransformedCovariateApproximator,
+        inner::AbstractVector
+    )
     L, k = a.lags, a.anchor
     T = eltype(inner)
-    [i == k ? one(T) : inner[i < k ? i : i - 1] for i in 1:L]
+    return [i == k ? one(T) : inner[i < k ? i : i - 1] for i in 1:L]
 end
 
 """
@@ -1774,8 +1850,10 @@ here beyond one matrix–vector product.
 every right-hand-side call O(n). It is branch-free in the parameters
 (`_tc_logistic` is `tanh`-based), so it is Dual-safe.
 """
-function _tc_inner_series(a::TransformedCovariateApproximator,
-                          inner::AbstractVector)
+function _tc_inner_series(
+        a::TransformedCovariateApproximator,
+        inner::AbstractVector
+    )
     W = a.inner_design
     if a.trans === :lagindex
         return W * _tc_weights(a, inner)
@@ -1792,7 +1870,7 @@ function _tc_inner_series(a::TransformedCovariateApproximator,
         ω = _tc_logistic(η)
         s[i] = ω * s[i - 1] + (one(T) - ω) * a.X[i, 1]
     end
-    s
+    return s
 end
 
 """
@@ -1803,13 +1881,15 @@ paper's recipe, applicable verbatim because the covariate is fixed data.
 The scale is `√(v + κ)` with the constructor's additive floor `κ`, which
 keeps `z` smooth (no `max` kink) even where `s̃` degenerates to a constant.
 """
-function _tc_standardize(a::TransformedCovariateApproximator,
-                         stil::AbstractVector)
+function _tc_standardize(
+        a::TransformedCovariateApproximator,
+        stil::AbstractVector
+    )
     n = length(stil)
     m = sum(stil) / n
     c = stil .- m
     v = sum(abs2, c) / (n - 1)
-    c ./ sqrt(v + a.var_floor)
+    return c ./ sqrt(v + a.var_floor)
 end
 
 """
@@ -1828,8 +1908,10 @@ the type's docstring.
 Dual-safe in the parameters (the scan, the standardization and the outer
 evaluator are all eltype-generic) and in `t`.
 """
-function build_transformed_covariate_evaluator(a::TransformedCovariateApproximator,
-                                               params_k::AbstractVector)
+function build_transformed_covariate_evaluator(
+        a::TransformedCovariateApproximator,
+        params_k::AbstractVector
+    )
     ni = _tc_n_inner(a)
     z = _tc_standardize(a, _tc_inner_series(a, params_k[1:ni]))
     outer_eval = build_evaluator(a.outer, params_k[(ni + 1):end])
@@ -1837,13 +1919,16 @@ function build_transformed_covariate_evaluator(a::TransformedCovariateApproximat
     nm = a.name
 
     function transformed_covariate_eval(u...)
-        length(u) == 1 || throw(ArgumentError(
-            "TransformedCovariateApproximator(:$nm) is a function of TIME " *
-            "alone but was called with $(length(u)) arguments; the dynamics " *
-            "must pass the time, e.g. p.$nm(t)"))
-        outer_eval(_tc_linterp(ts, z, u[1]))
+        length(u) == 1 || throw(
+            ArgumentError(
+                "TransformedCovariateApproximator(:$nm) is a function of TIME " *
+                    "alone but was called with $(length(u)) arguments; the dynamics " *
+                    "must pass the time, e.g. p.$nm(t)"
+            )
+        )
+        return outer_eval(_tc_linterp(ts, z, u[1]))
     end
-    transformed_covariate_eval
+    return transformed_covariate_eval
 end
 
 """
@@ -1877,7 +1962,7 @@ function _tc_inner_penalty(a::TransformedCovariateApproximator)
         D[i, i + 1] = 1.0
     end
     S = D' * D
-    (S .+ S') ./ 2
+    return (S .+ S') ./ 2
 end
 
 """
@@ -1903,7 +1988,7 @@ function penalty_matrix(a::TransformedCovariateApproximator)
     Si === nothing || (S[1:ni, 1:ni] .= a.inner_ridge .* Si)
     So = penalty_matrix(a.outer)
     So === nothing || (S[(ni + 1):end, (ni + 1):end] .= So)
-    (S .+ S') ./ 2
+    return (S .+ S') ./ 2
 end
 
 """
@@ -1928,5 +2013,5 @@ function penalty_blocks(a::TransformedCovariateApproximator)
     Si === nothing || push!(blocks, (Si, 1:ni))
     So = penalty_matrix(a.outer)
     So === nothing || push!(blocks, (Matrix{Float64}(So), (ni + 1):(ni + no)))
-    blocks
+    return blocks
 end

@@ -45,14 +45,19 @@ convergence keys `(converged, iterations, reason)` — see the `ODINSolver`
 docstring.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
-    _validate_problem(prob, "ODINSolver"; require_continuous=true,
-                      reject_delays=true)
+    _validate_problem(
+        prob, "ODINSolver"; require_continuous = true,
+        reject_delays = true
+    )
     _require_gaussian_likelihood(prob, "ODINSolver")
     if (alg.gp_lengthscale === nothing) != (alg.gp_variance === nothing)
-        throw(ArgumentError(
-            "ODINSolver: supply BOTH gp_lengthscale and gp_variance to fix " *
-            "the GP hyperparameters, or neither to estimate them per state " *
-            "by marginal likelihood."))
+        throw(
+            ArgumentError(
+                "ODINSolver: supply BOTH gp_lengthscale and gp_variance to fix " *
+                    "the GP hyperparameters, or neither to estimate them per state " *
+                    "by marginal likelihood."
+            )
+        )
     end
     verbose = alg.verbose
 
@@ -66,7 +71,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         push!(get!(obs_of_state, prob.obs_to_state[j], Int[]), j)
     end
 
-    if verbose; println("ODINSolver: $n_obs observed states, $n_times time points"); end
+    if verbose
+        println("ODINSolver: $n_obs observed states, $n_times time points")
+    end
 
     # ── Stage 1: GP hyperparameters and fixed matrices per state ────
     # For each state k we need: center m_k, scale s_k (when standardize=true),
@@ -86,7 +93,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         K, dK, d2K = _gp_kernel_with_derivs(times, σ², ℓ, alg.kernel)
         # Noiseless GP Grams can be ill-conditioned; regularize with a small
         # jitter before factorizing.
-        jitter = 1e-6 * σ²
+        jitter = 1.0e-6 * σ²
         C = cholesky(Symmetric(K + jitter * I))
         Pk = Matrix(inv(C))
         Dk = dK * Pk
@@ -95,10 +102,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         # observation noise over one lengthscale — without it the mismatch
         # precision dwarfs the data precision and the states abandon the
         # data to satisfy f = Dx̃ exactly.
-        γ = σn² / ℓ^2 + 1e-6 * (tr(d2K) / n_times) + 1e-10
+        γ = σn² / ℓ^2 + 1.0e-6 * (tr(d2K) / n_times) + 1.0e-10
         A = d2K - dK * (C \ dK') + γ * I
         Ak_inv = Matrix(inv(cholesky(Symmetric(0.5 * (A + A')))))
-        Pk, Dk, Ak_inv
+        return Pk, Dk, Ak_inv
     end
 
     obs_states = sort(collect(keys(obs_of_state)))
@@ -110,12 +117,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         # values below are then unchanged.
         jc = obs_of_state[sk][1]
         keep_k = usable_rows(prob, jc)
-        isempty(keep_k) && error("ODINSolver: observation column $jc is " *
-            "entirely masked; state $sk has no usable data.")
+        isempty(keep_k) && error(
+            "ODINSolver: observation column $jc is " *
+                "entirely masked; state $sk has no usable data."
+        )
         y_k = Float64.(prob.data_values[keep_k, jc])
         m_center[sk] = mean(y_k)
         sd_k = length(y_k) > 1 ? std(y_k) : 1.0
-        s_scale[sk] = (alg.standardize && isfinite(sd_k) && sd_k > 1e-8) ? sd_k : 1.0
+        s_scale[sk] = (alg.standardize && isfinite(sd_k) && sd_k > 1.0e-8) ? sd_k : 1.0
         yc = (y_k .- m_center[sk]) ./ s_scale[sk]
         times_k = times[keep_k]
         # Fixed-hyperparameter path assumes 1% observation noise; with
@@ -125,11 +134,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
             σ²_s = alg.gp_variance / s_scale[sk]^2
             (σ²_s, alg.gp_lengthscale, 0.01 * σ²_s)
         else
-            optimize_gp_hyperparams(times_k, yc, alg.kernel; verbose=verbose)
+            optimize_gp_hyperparams(times_k, yc, alg.kernel; verbose = verbose)
         end
-        hyper_std[sk] = (σ²=σ², ℓ=ℓ, σn²=σn²)
-        hyper[sk] = (σ²=σ² * s_scale[sk]^2, ℓ=ℓ, σn²=σn² * s_scale[sk]^2,
-                     observed=true)
+        hyper_std[sk] = (σ² = σ², ℓ = ℓ, σn² = σn²)
+        hyper[sk] = (
+            σ² = σ² * s_scale[sk]^2, ℓ = ℓ, σn² = σn² * s_scale[sk]^2,
+            observed = true,
+        )
         data_w[sk] = 1.0 / σn²
         P[sk], D[sk], Ainv[sk] = state_matrices(σ², ℓ, σn²)
         # Initialise at the GP posterior mean (in standardized centered coords),
@@ -154,9 +165,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         haskey(obs_of_state, k) && continue
         m_center[k] = u0_vec[k]
         s_scale[k] = s_bar
-        hyper_std[k] = (σ²=σ²_bar, ℓ=ℓ_bar, σn²=σn²_bar)
-        hyper[k] = (σ²=σ²_bar * s_scale[k]^2, ℓ=ℓ_bar,
-                    σn²=σn²_bar * s_scale[k]^2, observed=false)
+        hyper_std[k] = (σ² = σ²_bar, ℓ = ℓ_bar, σn² = σn²_bar)
+        hyper[k] = (
+            σ² = σ²_bar * s_scale[k]^2, ℓ = ℓ_bar,
+            σn² = σn²_bar * s_scale[k]^2, observed = false,
+        )
         P[k], D[k], Ainv[k] = state_matrices(σ²_bar, ℓ_bar, σn²_bar)
         x_init[:, k] .= 0.0
     end
@@ -175,21 +188,27 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
     n_beta = length(beta)
     # Usable row indices per observation column, precomputed once for the
     # risk closure (see the data term inside `odin_risk`).
-    data_rows = Dict{Int,Vector{Int}}(j => usable_rows(prob, j)
-                                      for j in 1:size(prob.data_values, 2))
-    any(!isempty, values(data_rows)) || error("ODINSolver: every " *
-        "observation is masked; there is nothing to fit.")
+    data_rows = Dict{Int, Vector{Int}}(
+        j => usable_rows(prob, j)
+            for j in 1:size(prob.data_values, 2)
+    )
+    any(!isempty, values(data_rows)) || error(
+        "ODINSolver: every " *
+            "observation is masked; there is nothing to fit."
+    )
 
     n_state = n_times * n_vars
 
     if verbose
-        println("  joint optimisation over $n_state state values + " *
-                "$n_beta unknown-function parameters")
+        println(
+            "  joint optimisation over $n_state state values + " *
+                "$n_beta unknown-function parameters"
+        )
     end
 
     # Precompute penalty matrices once before optimization (eliminates
     # per-ForwardDiff-pass penalty rebuild inside odin_risk).
-    odin_penalties = Tuple{Int,Int,Matrix{Float64}}[]
+    odin_penalties = Tuple{Int, Int, Matrix{Float64}}[]
     let off = 0
         for approx in prob.approximators
             np = nparams(approx)
@@ -213,7 +232,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
     function odin_risk(z)
         T_el = eltype(z)
         X_std = reshape(@view(z[1:n_state]), n_times, n_vars)
-        β_eval = @view z[n_state+1:end]
+        β_eval = @view z[(n_state + 1):end]
         p = build_autodiff_param_struct(prob, β_eval)
         du = zeros(T_el, n_vars)
         u = Vector{T_el}(undef, n_vars)
@@ -226,7 +245,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
                 prob.dynamics!(du, u, p, times[i])
             catch e
                 _is_program_error(e) && rethrow()
-                du .= T_el(1e6)
+                du .= T_el(1.0e6)
             end
             @inbounds for k in 1:n_vars
                 F[i, k] = du[k] / s_scale[k]
@@ -256,17 +275,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         end
         # Smoothing penalty on the unknown-function parameters (precomputed)
         for (off, np, S) in odin_penalties
-            pk = @view β_eval[off+1:off+np]
+            pk = @view β_eval[(off + 1):(off + np)]
             loss += dot(pk, S * pk)
         end
-        loss
+        return loss
     end
 
     z = vcat(vec(x_init), beta)
     n_z = length(z)
     best_z = copy(z)
     best_loss = Inf
-    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1e-8
+    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1.0e-8
     m_adam = zeros(n_z); v_adam = zeros(n_z)
     n_total = alg.maxiters * 20
     result = DiffResults.MutableDiffResult(0.0, (zeros(n_z),))
@@ -295,17 +314,19 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
         v_hat = v_adam ./ (1 - β2_adam^step)
         z .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ eps_adam)
         if verbose && (step <= 3 || step % 100 == 0 || step == n_total)
-            println("  step $step: risk=$(round(loss_val, sigdigits=5))")
+            println("  step $step: risk=$(round(loss_val, sigdigits = 5))")
         end
         # Plateau convergence, guarded against the cosine lr schedule
         # manufacturing a plateau as lr_t → 0 near n_total.
         # `best_loss < 1e9` is AdamSolver's failure-sentinel guard: the
         # dynamics fall back to `du .= 1e6` when the RHS throws, so a run
         # pinned at that sentinel is a stuck solver, not a converged one.
-        if step > 60 && best_loss < 1e9 && lr_t > 0.05 * lr
+        if step > 60 && best_loss < 1.0e9 && lr_t > 0.05 * lr
             rmin, rmax = extrema(loss_window)
-            if (rmax - rmin) / max(abs(rmin), 1.0) < 1e-6
-                if verbose; println("  Converged at step $step (loss plateau)"); end
+            if (rmax - rmin) / max(abs(rmin), 1.0) < 1.0e-6
+                if verbose
+                    println("  Converged at step $step (loss plateau)")
+                end
                 conv_converged = true
                 conv_reason = :plateau
                 break
@@ -314,7 +335,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
     end
     X_std_fit = reshape(best_z[1:n_state], n_times, n_vars)
     X_fit = [m_center[k] + s_scale[k] * X_std_fit[i, k] for i in 1:n_times, k in 1:n_vars]
-    beta = best_z[n_state+1:end]
+    beta = best_z[(n_state + 1):end]
 
     # ── Build solution ───────────────────────────────────────────
     pred = zeros(n_times, n_obs)
@@ -331,13 +352,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
     # `_dynamics_failure_verdict` (solver.jl).
     n_dyn_fail = _count_dynamics_failures(prob, times, X_fit, beta)
     conv_converged, conv_reason = _dynamics_failure_verdict(
-        "ODINSolver", n_dyn_fail, n_times, conv_converged, conv_reason)
+        "ODINSolver", n_dyn_fail, n_times, conv_converged, conv_reason
+    )
 
     uf_evals = Dict{Symbol, Any}()
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta[offset+1:offset+np]
+        params_k = beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -346,7 +368,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
@@ -360,25 +382,29 @@ function SciMLBase.solve(prob::PSMProblem, alg::ODINSolver)
     sim_loss, sim_failed, sim_ratio = _simulated_companion(prob, beta, data_loss)
     if sim_failed
         @warn "ODINSolver: `fitted_values` are the estimated state, and " *
-              "integrating the FITTED dynamics from u0 failed outright, so " *
-              "`data_loss` ($(round(data_loss, sigdigits=5))) says nothing " *
-              "about how the model itself fits. See " *
-              "`convergence.simulated_data_loss`."
+            "integrating the FITTED dynamics from u0 failed outright, so " *
+            "`data_loss` ($(round(data_loss, sigdigits = 5))) says nothing " *
+            "about how the model itself fits. See " *
+            "`convergence.simulated_data_loss`."
     elseif isfinite(sim_ratio) && sim_ratio > 10
         @warn "ODINSolver: simulating the fitted dynamics gives a data loss " *
-              "$(round(sim_ratio, sigdigits=4))× the reported " *
-              "`data_loss`. `fitted_values` are the estimated STATE, which " *
-              "need not lie near any trajectory the dynamics admit, so the " *
-              "reported loss understates the model's error by that factor. " *
-              "See `convergence.simulated_data_loss`."
+            "$(round(sim_ratio, sigdigits = 4))× the reported " *
+            "`data_loss`. `fitted_values` are the estimated STATE, which " *
+            "need not lie near any trajectory the dynamics admit, so the " *
+            "reported loss understates the model's error by that factor. " *
+            "See `convergence.simulated_data_loss`."
     end
-    PSMSolution(params, best_loss, data_loss, edf, Float64[ode_weight],
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (simulated_data_loss=sim_loss,
-                 simulation_failed=sim_failed,
-                 converged=conv_converged, iterations=conv_iters,
-                 reason=conv_reason, method=:odin,
-                 n_dynamics_failures=n_dyn_fail,
-                 gp_hyperparams=[hyper[k] for k in 1:n_vars]))
+    return PSMSolution(
+        params, best_loss, data_loss, edf, Float64[ode_weight],
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            simulated_data_loss = sim_loss,
+            simulation_failed = sim_failed,
+            converged = conv_converged, iterations = conv_iters,
+            reason = conv_reason, method = :odin,
+            n_dynamics_failures = n_dyn_fail,
+            gp_hyperparams = [hyper[k] for k in 1:n_vars],
+        )
+    )
 end

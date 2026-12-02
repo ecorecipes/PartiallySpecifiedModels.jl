@@ -1,11 +1,11 @@
 function _kan_diagnostic_parameters(a::KANApproximator, params::AbstractVector{<:Real})
     beta = Vector{Float64}(params)
     build_evaluator(a, beta)
-    beta
+    return beta
 end
 
 _kan_grid_knots(layer, input) =
-    collect(@view layer.knots[input, layer.degree+1:end-layer.degree])
+    collect(@view layer.knots[input, (layer.degree + 1):(end - layer.degree)])
 
 """
     kan_edge_curves(approx::KANApproximator, params; npoints=101, extent=:grid)
@@ -33,8 +33,10 @@ Inputs, weights and model grids are not modified. Hidden coordinates are
 activations, not physical covariates. Edge decompositions are not uniquely
 identified scientific components, and these curves are not confidence bands.
 """
-function kan_edge_curves(a::KANApproximator, params::AbstractVector{<:Real};
-                         npoints::Int=101, extent::Symbol=:grid)
+function kan_edge_curves(
+        a::KANApproximator, params::AbstractVector{<:Real};
+        npoints::Int = 101, extent::Symbol = :grid
+    )
     npoints >= 2 || throw(ArgumentError("kan_edge_curves: npoints must be at least 2"))
     extent in (:grid, :support) ||
         throw(ArgumentError("kan_edge_curves: extent must be :grid or :support"))
@@ -46,11 +48,11 @@ function kan_edge_curves(a::KANApproximator, params::AbstractVector{<:Real};
         support_domain = (layer.knots[input, 1], layer.knots[input, end])
         domain = extent === :grid ? grid_domain : support_domain
         for output in 1:layer.output_dim
-            x = collect(range(domain[1], domain[2]; length=npoints))
+            x = collect(range(domain[1], domain[2]; length = npoints))
             physical_x = if index == 1 && a.input_domains !== nothing
                 d = a.input_domains[input]
                 lo, hi = a.logical_domain
-                [(v-lo) * ((d[2]-d[1])/(hi-lo)) + d[1] for v in x]
+                [(v - lo) * ((d[2] - d[1]) / (hi - lo)) + d[1] for v in x]
             else
                 nothing
             end
@@ -68,16 +70,20 @@ function kan_edge_curves(a::KANApproximator, params::AbstractVector{<:Real};
             end
             all(isfinite, base) && all(isfinite, spline) && all(isfinite, total) ||
                 throw(DomainError(total, "kan_edge_curves: non-finite edge in layer $index input $input output $output"))
-            push!(curves, (; layer=index, input, output, x, physical_x,
-                           base, spline, total, grid_domain, support_domain))
+            push!(
+                curves, (;
+                    layer = index, input, output, x, physical_x,
+                    base, spline, total, grid_domain, support_domain,
+                )
+            )
         end
     end
-    curves
+    return curves
 end
 
 function _kan_input_coverage(layer, input, values)
     grid = _kan_grid_knots(layer, input)
-    counts = zeros(Int, length(grid)-1)
+    counts = zeros(Int, length(grid) - 1)
     below = above = no_spline = 0
     for x in values
         if x < first(grid)
@@ -94,12 +100,14 @@ function _kan_input_coverage(layer, input, values)
         all(iszero, basis) && (no_spline += 1)
     end
     n = length(values)
-    (; input, grid_knots=grid, grid_domain=(first(grid), last(grid)),
-       support_domain=(layer.knots[input, 1], layer.knots[input, end]),
-       observed_range=extrema(values), below_grid=below, above_grid=above,
-       outside_grid_fraction=(below+above)/n,
-       no_spline_basis=no_spline, no_spline_basis_fraction=no_spline/n,
-       interval_counts=counts, interval_coverage=count(!iszero, counts)/length(counts))
+    return (;
+        input, grid_knots = grid, grid_domain = (first(grid), last(grid)),
+        support_domain = (layer.knots[input, 1], layer.knots[input, end]),
+        observed_range = extrema(values), below_grid = below, above_grid = above,
+        outside_grid_fraction = (below + above) / n,
+        no_spline_basis = no_spline, no_spline_basis_fraction = no_spline / n,
+        interval_counts = counts, interval_coverage = count(!iszero, counts) / length(counts),
+    )
 end
 
 """
@@ -136,8 +144,10 @@ Unoccupied intervals do not imply unused coefficients because spline
 bases overlap intervals. This diagnostic does not adapt grids or provide
 uncertainty intervals.
 """
-function kan_activation_diagnostics(a::KANApproximator, params::AbstractVector{<:Real},
-                                    samples::AbstractMatrix{<:Real})
+function kan_activation_diagnostics(
+        a::KANApproximator, params::AbstractVector{<:Real},
+        samples::AbstractMatrix{<:Real}
+    )
     size(samples, 2) == a.input_dim ||
         throw(DimensionMismatch("kan_activation_diagnostics: expected $(a.input_dim) input columns, got $(size(samples, 2))"))
     size(samples, 1) > 0 ||
@@ -161,18 +171,26 @@ function kan_activation_diagnostics(a::KANApproximator, params::AbstractVector{<
         end
         all(isfinite, outputs) ||
             throw(DomainError(outputs, "kan_activation_diagnostics: non-finite outputs in layer $index"))
-        coverage = [_kan_input_coverage(layer, input, @view(inputs[:, input]))
-                    for input in 1:layer.input_dim]
-        push!(traces, (; layer=index, logical_domain=layer.logical_domain,
-                       inputs, outputs, coverage))
+        coverage = [
+            _kan_input_coverage(layer, input, @view(inputs[:, input]))
+                for input in 1:layer.input_dim
+        ]
+        push!(
+            traces, (;
+                layer = index, logical_domain = layer.logical_domain,
+                inputs, outputs, coverage,
+            )
+        )
         current = outputs
     end
-    (; nsamples=size(samples, 1), layers=traces, predictions=vec(copy(current)))
+    return (; nsamples = size(samples, 1), layers = traces, predictions = vec(copy(current)))
 end
 
-function kan_activation_diagnostics(a::KANApproximator, params::AbstractVector{<:Real},
-                                    samples::AbstractVector{<:Real})
+function kan_activation_diagnostics(
+        a::KANApproximator, params::AbstractVector{<:Real},
+        samples::AbstractVector{<:Real}
+    )
     a.input_dim == 1 ||
         throw(DimensionMismatch("kan_activation_diagnostics: multivariate samples require a matrix with one sample per row"))
-    kan_activation_diagnostics(a, params, reshape(samples, :, 1))
+    return kan_activation_diagnostics(a, params, reshape(samples, :, 1))
 end

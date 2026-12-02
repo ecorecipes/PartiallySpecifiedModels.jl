@@ -62,9 +62,11 @@ masking-capable solvers (`LAML`, `GCVSolver`, `CollocationLAML`,
 `ProfileLikelihoodSolver`).
 """
 function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
-    _validate_problem(prob, "EnsembleKalmanSolver"; reject_delays=true,
-                      delay_reason=
-                      "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t).")
+    _validate_problem(
+        prob, "EnsembleKalmanSolver"; reject_delays = true,
+        delay_reason =
+            "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t)."
+    )
     _require_gaussian_likelihood(prob, "EnsembleKalmanSolver")
     _reject_masked_data(prob, "EnsembleKalmanSolver")
     verbose = alg.verbose
@@ -101,9 +103,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
                 ode_u0 = prob.u0 isa Function ? prob.u0(p) : prob.u0
                 ode_prob = ODEProblem(prob.dynamics!, ode_u0, prob.tspan, p)
                 solver = prob.ode_solver === nothing ? Tsit5() : prob.ode_solver
-                ode_sol = OrdinaryDiffEq.solve(ode_prob, solver;
-                            saveat=prob.data_times, verbose=_quiet_solve(),
-                            _normalise_ode_kwargs(prob.ode_kwargs)...)
+                ode_sol = OrdinaryDiffEq.solve(
+                    ode_prob, solver;
+                    saveat = prob.data_times, verbose = _quiet_solve(),
+                    _normalise_ode_kwargs(prob.ode_kwargs)...
+                )
                 if ode_sol.retcode != :Success && ode_sol.retcode != SciMLBase.ReturnCode.Success
                     return nothing
                 end
@@ -117,13 +121,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
         # Diverged particles (e.g. an exploding discrete map) yield Inf/NaN
         # without throwing; treat them as failures like any other.
         all(isfinite, pred) || return nothing
-        vec(pred)
+        return vec(pred)
     end
 
     # ── Initialise ensemble ──────────────────────────────────────
     # rng_seed defaults to 42 (historical hard-coded stream); nothing = fresh.
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
     ensemble = Matrix{Float64}(undef, n_beta, J)
     for j in 1:J
         ensemble[:, j] = beta0 .+ 0.5 .* randn(rng, n_beta) .* max.(abs.(beta0), 0.1)
@@ -152,16 +156,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
         end
         valid = findall(!isnothing, Gcols)
         length(valid) >= 3 ||
-            error("EnsembleKalmanSolver: only $(length(valid)) of $J " *
-                  "particles produced a successful forward solve at " *
-                  "iteration $iter; the problem or the initial ensemble " *
-                  "spread is likely ill-posed")
+            error(
+            "EnsembleKalmanSolver: only $(length(valid)) of $J " *
+                "particles produced a successful forward solve at " *
+                "iteration $iter; the problem or the initial ensemble " *
+                "spread is likely ill-posed"
+        )
         G = reduce(hcat, (Gcols[j] for j in valid))
         θv = ensemble[:, valid]
 
         # Ensemble statistics over the valid particles only
-        θ_mean = vec(mean(θv, dims=2))
-        G_mean = vec(mean(G, dims=2))
+        θ_mean = vec(mean(θv, dims = 2))
+        G_mean = vec(mean(G, dims = 2))
         Δθ = θv .- θ_mean
         ΔG = G .- G_mean
         Jv = length(valid)
@@ -171,7 +177,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
         # Kalman gain: K = Cθg * (Cgg + Γ)⁻¹
         # Cgg + Γ is SPD for σ_obs > 0; use Cholesky with pinv fallback.
         S_obs = Symmetric(Cgg + Γ)
-        F_obs = cholesky(S_obs; check=false)
+        F_obs = cholesky(S_obs; check = false)
         K = issuccess(F_obs) ? (Cθg / F_obs) : (Cθg * pinv(Cgg + Γ))
 
         # Update valid particles with the perturbed-observation EKI step
@@ -182,7 +188,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
         end
         # Resample failed particles from the updated valid ensemble with a
         # small jitter, pulling them back into the feasible region.
-        θ_std = vec(std(ensemble[:, valid], dims=2)) .+ 1e-8
+        θ_std = vec(std(ensemble[:, valid], dims = 2)) .+ 1.0e-8
         for j in 1:J
             j in valid && continue
             src = valid[rand(rng, 1:Jv)]
@@ -190,13 +196,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
         end
 
         # Track ensemble spread
-        spread = mean(std(ensemble, dims=2))
+        spread = mean(std(ensemble, dims = 2))
         push!(spread_history, spread)
 
         if verbose && (iter <= 3 || iter % 5 == 0 || iter == n_iter)
             misfit = mean(abs2, G_mean .- y_obs)
-            println("  iter $iter: misfit=$(round(misfit, sigdigits=4)) " *
-                    "spread=$(round(spread, sigdigits=4))")
+            println(
+                "  iter $iter: misfit=$(round(misfit, sigdigits = 4)) " *
+                    "spread=$(round(spread, sigdigits = 4))"
+            )
         end
 
         # Stopping test: ensemble collapse. EKI contracts the ensemble
@@ -205,20 +213,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
         # shrink an already degenerate ensemble. Without this test the
         # solver had NO stopping criterion at all, yet reported
         # converged=true unconditionally.
-        if spread <= 1e-3 * spread_history[1]
+        if spread <= 1.0e-3 * spread_history[1]
             conv_converged = true
             conv_reason = :ensemble_collapse
             if verbose
-                println("  Ensemble collapsed at iter $iter " *
-                        "(spread=$(round(spread, sigdigits=3)))")
+                println(
+                    "  Ensemble collapsed at iter $iter " *
+                        "(spread=$(round(spread, sigdigits = 3)))"
+                )
             end
             break
         end
     end
 
     # ── Build solution from ensemble mean ────────────────────────
-    beta_final = vec(mean(ensemble, dims=2))
-    ensemble_std = vec(std(ensemble, dims=2))
+    beta_final = vec(mean(ensemble, dims = 2))
+    ensemble_std = vec(std(ensemble, dims = 2))
 
     # Simulate at ensemble mean for fitted values (the mean of a converged
     # ensemble should solve; if not, report NaN fitted values rather than
@@ -227,7 +237,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
     n_times = length(prob.data_times)
     n_obs = size(prob.data_values, 2)
     pred = pred_vec === nothing ? fill(NaN, n_times, n_obs) :
-                                  reshape(pred_vec, n_times, n_obs)
+        reshape(pred_vec, n_times, n_obs)
 
     # NaN fitted values and an infinite loss are a failed fit, not a
     # converged one — override whatever the iteration reported.
@@ -246,7 +256,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_final[offset+1:offset+np]
+        params_k = beta_final[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -256,18 +266,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::EnsembleKalmanSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta_final[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta_final[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
     edf = Float64(n_beta)
 
-    PSMSolution(params, data_loss, data_loss, edf, Float64[alg.noise_scale],
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (converged=conv_converged, iterations=iters_used,
-                 reason=conv_reason, method=:ensemble_kalman,
-                 ensemble_spread=spread_history,
-                 ensemble_std=ensemble_std))
+    return PSMSolution(
+        params, data_loss, data_loss, edf, Float64[alg.noise_scale],
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            converged = conv_converged, iterations = iters_used,
+            reason = conv_reason, method = :ensemble_kalman,
+            ensemble_spread = spread_history,
+            ensemble_std = ensemble_std,
+        )
+    )
 end

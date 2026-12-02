@@ -17,18 +17,27 @@ function _normalize_fixed_lambda(fl)
                 out[i] = nothing
             elseif x isa Real
                 v = Float64(x)
-                (isfinite(v) && v > 0) || throw(ArgumentError(
-                    "LAML: fixed_lambda[$i] must be positive and finite (or nothing), got $x"))
+                (isfinite(v) && v > 0) || throw(
+                    ArgumentError(
+                        "LAML: fixed_lambda[$i] must be positive and finite (or nothing), got $x"
+                    )
+                )
                 out[i] = v
             else
-                throw(ArgumentError(
-                    "LAML: fixed_lambda[$i] must be Real or nothing, got $(typeof(x))"))
+                throw(
+                    ArgumentError(
+                        "LAML: fixed_lambda[$i] must be Real or nothing, got $(typeof(x))"
+                    )
+                )
             end
         end
         return out
     else
-        throw(ArgumentError(
-            "LAML: fixed_lambda must be nothing, a positive Real, or a vector of (Real | nothing)"))
+        throw(
+            ArgumentError(
+                "LAML: fixed_lambda must be nothing, a positive Real, or a vector of (Real | nothing)"
+            )
+        )
     end
 end
 
@@ -236,29 +245,39 @@ struct LAML
     maxiters::Int
     tol::Float64
     verbose::Bool
-    initial_lambda::Union{Nothing,Float64}
+    initial_lambda::Union{Nothing, Float64}
     warmup::Int
-    sigma2_init::Union{Nothing,Float64}
+    sigma2_init::Union{Nothing, Float64}
     criterion::Symbol
     jac::Symbol
     fixed_lambda::_FixedLambdaSpec
-    exploratory_maxiters::Union{Nothing,Int}
+    exploratory_maxiters::Union{Nothing, Int}
 end
 
-function LAML(; maxiters::Int=100, tol::Float64=1e-6, verbose::Bool=false,
-                initial_lambda::Union{Nothing,Float64}=nothing,
-                warmup::Int=3,
-                sigma2_init::Union{Nothing,Float64}=nothing,
-                criterion::Symbol=:working,
-                jac::Symbol=:auto,
-                fixed_lambda=nothing,
-                exploratory_maxiters::Union{Nothing,Int}=5_000)
+function LAML(;
+        maxiters::Int = 100, tol::Float64 = 1.0e-6, verbose::Bool = false,
+        initial_lambda::Union{Nothing, Float64} = nothing,
+        warmup::Int = 3,
+        sigma2_init::Union{Nothing, Float64} = nothing,
+        criterion::Symbol = :working,
+        jac::Symbol = :auto,
+        fixed_lambda = nothing,
+        exploratory_maxiters::Union{Nothing, Int} = 5_000
+    )
     criterion in (:working, :laplace) ||
-        throw(ArgumentError("LAML: criterion must be :working or :laplace " *
-                            "(got $(repr(criterion)))"))
+        throw(
+        ArgumentError(
+            "LAML: criterion must be :working or :laplace " *
+                "(got $(repr(criterion)))"
+        )
+    )
     jac in (:auto, :fd, :forwarddiff) ||
-        throw(ArgumentError("LAML: jac must be :auto, :fd, or :forwarddiff " *
-                            "(got $(repr(jac)))"))
+        throw(
+        ArgumentError(
+            "LAML: jac must be :auto, :fd, or :forwarddiff " *
+                "(got $(repr(jac)))"
+        )
+    )
     fl = _normalize_fixed_lambda(fixed_lambda)
     if fl isa Float64 && initial_lambda !== nothing
         throw(ArgumentError("LAML: use fixed_lambda or initial_lambda, not both"))
@@ -267,29 +286,43 @@ function LAML(; maxiters::Int=100, tol::Float64=1e-6, verbose::Bool=false,
     end
     exploratory_maxiters === nothing || exploratory_maxiters >= 1 ||
         throw(ArgumentError("LAML: exploratory_maxiters must be >= 1 or nothing"))
-    LAML(maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
-         criterion, jac, fl, exploratory_maxiters)
+    return LAML(
+        maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
+        criterion, jac, fl, exploratory_maxiters
+    )
 end
 
 # Backward-compatible positional constructors.
-LAML(maxiters::Int, tol::Float64, verbose::Bool,
-     initial_lambda::Union{Nothing,Float64}, warmup::Int,
-     sigma2_init::Union{Nothing,Float64}, criterion::Symbol, jac::Symbol,
-     fixed_lambda::_FixedLambdaSpec) =
-    LAML(maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
-         criterion, jac, fixed_lambda, 5_000)
+LAML(
+    maxiters::Int, tol::Float64, verbose::Bool,
+    initial_lambda::Union{Nothing, Float64}, warmup::Int,
+    sigma2_init::Union{Nothing, Float64}, criterion::Symbol, jac::Symbol,
+    fixed_lambda::_FixedLambdaSpec
+) =
+    LAML(
+    maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
+    criterion, jac, fixed_lambda, 5_000
+)
 
-LAML(maxiters::Int, tol::Float64, verbose::Bool,
-     initial_lambda::Union{Nothing,Float64}, warmup::Int,
-     sigma2_init::Union{Nothing,Float64}, criterion::Symbol, jac::Symbol) =
-    LAML(maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
-         criterion, jac, nothing, 5_000)
+LAML(
+    maxiters::Int, tol::Float64, verbose::Bool,
+    initial_lambda::Union{Nothing, Float64}, warmup::Int,
+    sigma2_init::Union{Nothing, Float64}, criterion::Symbol, jac::Symbol
+) =
+    LAML(
+    maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
+    criterion, jac, nothing, 5_000
+)
 
-LAML(maxiters::Int, tol::Float64, verbose::Bool,
-     initial_lambda::Union{Nothing,Float64}, warmup::Int,
-     sigma2_init::Union{Nothing,Float64}, criterion::Symbol) =
-    LAML(maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
-         criterion, :auto, nothing, 5_000)
+LAML(
+    maxiters::Int, tol::Float64, verbose::Bool,
+    initial_lambda::Union{Nothing, Float64}, warmup::Int,
+    sigma2_init::Union{Nothing, Float64}, criterion::Symbol
+) =
+    LAML(
+    maxiters, tol, verbose, initial_lambda, warmup, sigma2_init,
+    criterion, :auto, nothing, 5_000
+)
 
 """
     CollocationLAML(; kwargs...)
@@ -385,31 +418,43 @@ struct CollocationLAML
     lambda_ode_start::Float64
     lambda_ode_end::Float64
     n_continuation::Int
-    sigma2_init::Union{Nothing,Float64}
+    sigma2_init::Union{Nothing, Float64}
     jac::Symbol
 end
 
-function CollocationLAML(; maxiters::Int=50, tol::Float64=1e-6,
-                           verbose::Bool=false,
-                           lambda_ode_start::Float64=0.01,
-                           lambda_ode_end::Float64=1e4,
-                           n_continuation::Int=8,
-                           sigma2_init::Union{Nothing,Float64}=nothing,
-                           jac::Symbol=:fd)
+function CollocationLAML(;
+        maxiters::Int = 50, tol::Float64 = 1.0e-6,
+        verbose::Bool = false,
+        lambda_ode_start::Float64 = 0.01,
+        lambda_ode_end::Float64 = 1.0e4,
+        n_continuation::Int = 8,
+        sigma2_init::Union{Nothing, Float64} = nothing,
+        jac::Symbol = :fd
+    )
     jac in (:fd, :forwarddiff) ||
-        throw(ArgumentError("CollocationLAML: jac must be :fd or " *
-                            ":forwarddiff (got $(repr(jac)))"))
-    CollocationLAML(maxiters, tol, verbose, lambda_ode_start, lambda_ode_end,
-                    n_continuation, sigma2_init, jac)
+        throw(
+        ArgumentError(
+            "CollocationLAML: jac must be :fd or " *
+                ":forwarddiff (got $(repr(jac)))"
+        )
+    )
+    return CollocationLAML(
+        maxiters, tol, verbose, lambda_ode_start, lambda_ode_end,
+        n_continuation, sigma2_init, jac
+    )
 end
 
 # Backward-compatible positional constructor (pre-jac arity).
-CollocationLAML(maxiters::Int, tol::Float64, verbose::Bool,
-                lambda_ode_start::Float64, lambda_ode_end::Float64,
-                n_continuation::Int,
-                sigma2_init::Union{Nothing,Float64}) =
-    CollocationLAML(maxiters, tol, verbose, lambda_ode_start, lambda_ode_end,
-                    n_continuation, sigma2_init, :fd)
+CollocationLAML(
+    maxiters::Int, tol::Float64, verbose::Bool,
+    lambda_ode_start::Float64, lambda_ode_end::Float64,
+    n_continuation::Int,
+    sigma2_init::Union{Nothing, Float64}
+) =
+    CollocationLAML(
+    maxiters, tol, verbose, lambda_ode_start, lambda_ode_end,
+    n_continuation, sigma2_init, :fd
+)
 
 """
     GradientMatching(; maxiters=500, tol=1e-6, verbose=false, sigma2_init=nothing)
@@ -455,14 +500,16 @@ struct GradientMatching
     maxiters::Int
     tol::Float64
     verbose::Bool
-    sigma2_init::Union{Nothing,Float64}
+    sigma2_init::Union{Nothing, Float64}
     lr::Float64
     refine_iters::Int
 end
 
-GradientMatching(; maxiters::Int=500, tol::Float64=1e-6, verbose::Bool=false,
-                   sigma2_init::Union{Nothing,Float64}=nothing,
-                   lr::Float64=0.01, refine_iters::Int=0) =
+GradientMatching(;
+    maxiters::Int = 500, tol::Float64 = 1.0e-6, verbose::Bool = false,
+    sigma2_init::Union{Nothing, Float64} = nothing,
+    lr::Float64 = 0.01, refine_iters::Int = 0
+) =
     GradientMatching(maxiters, tol, verbose, sigma2_init, lr, refine_iters)
 
 """
@@ -548,27 +595,37 @@ struct AdamSolver
     early_stopping::Bool
 end
 
-function AdamSolver(; maxiters::Int=300, lr::Float64=0.01, verbose::Bool=false,
-             loss::Symbol=:auto, penalty_weight::Float64=0.0,
-             autodiff::Bool=true, sensealg=nothing, plateau_tol::Float64=1e-4,
-             plateau_window::Int=30, early_stopping::Bool=true)
+function AdamSolver(;
+        maxiters::Int = 300, lr::Float64 = 0.01, verbose::Bool = false,
+        loss::Symbol = :auto, penalty_weight::Float64 = 0.0,
+        autodiff::Bool = true, sensealg = nothing, plateau_tol::Float64 = 1.0e-4,
+        plateau_window::Int = 30, early_stopping::Bool = true
+    )
     isfinite(plateau_tol) && plateau_tol >= 0 ||
         throw(ArgumentError("AdamSolver: plateau_tol must be finite and nonnegative"))
     plateau_window >= 2 ||
         throw(ArgumentError("AdamSolver: plateau_window must be at least two"))
-    AdamSolver(maxiters, lr, verbose, loss, penalty_weight, autodiff, sensealg,
-               plateau_tol, plateau_window, early_stopping)
+    return AdamSolver(
+        maxiters, lr, verbose, loss, penalty_weight, autodiff, sensealg,
+        plateau_tol, plateau_window, early_stopping
+    )
 end
 
 # Backward-compatible positional constructor (before plateau controls).
-AdamSolver(maxiters::Int, lr::Float64, verbose::Bool, loss::Symbol,
-           penalty_weight::Float64, autodiff::Bool, sensealg) =
-    AdamSolver(maxiters, lr, verbose, loss, penalty_weight, autodiff, sensealg,
-               1e-4, 30, true)
+AdamSolver(
+    maxiters::Int, lr::Float64, verbose::Bool, loss::Symbol,
+    penalty_weight::Float64, autodiff::Bool, sensealg
+) =
+    AdamSolver(
+    maxiters, lr, verbose, loss, penalty_weight, autodiff, sensealg,
+    1.0e-4, 30, true
+)
 
 # Backward-compatible positional constructor (pre-sensealg arity).
-AdamSolver(maxiters::Int, lr::Float64, verbose::Bool, loss::Symbol,
-           penalty_weight::Float64, autodiff::Bool) =
+AdamSolver(
+    maxiters::Int, lr::Float64, verbose::Bool, loss::Symbol,
+    penalty_weight::Float64, autodiff::Bool
+) =
     AdamSolver(maxiters, lr, verbose, loss, penalty_weight, autodiff, nothing)
 
 """
@@ -618,13 +675,17 @@ struct MultipleShootingSolver
     verbose::Bool
 end
 
-MultipleShootingSolver(; n_intervals::Int=10, maxiters_inner::Int=100,
-                         maxiters_outer::Int=20,
-                         rho_init::Float64=10.0, rho_max::Float64=1e6,
-                         loss::Symbol=:auto, penalty_weight::Float64=0.0,
-                         verbose::Bool=false) =
-    MultipleShootingSolver(n_intervals, maxiters_inner, maxiters_outer,
-                           rho_init, rho_max, loss, penalty_weight, verbose)
+MultipleShootingSolver(;
+    n_intervals::Int = 10, maxiters_inner::Int = 100,
+    maxiters_outer::Int = 20,
+    rho_init::Float64 = 10.0, rho_max::Float64 = 1.0e6,
+    loss::Symbol = :auto, penalty_weight::Float64 = 0.0,
+    verbose::Bool = false
+) =
+    MultipleShootingSolver(
+    n_intervals, maxiters_inner, maxiters_outer,
+    rho_init, rho_max, loss, penalty_weight, verbose
+)
 
 """
     AdaptiveGradientMatching(; maxiters=200, verbose=false, gamma_init=1.0,
@@ -704,13 +765,17 @@ struct AdaptiveGradientMatching
     rng_seed::Union{Nothing, Int}
 end
 
-AdaptiveGradientMatching(; maxiters::Int=200, verbose::Bool=false,
-                           gamma_init::Float64=1.0, fit_gamma::Bool=true,
-                           kernel::Symbol=:rbf, n_samples::Int=0,
-                           n_chains::Int=10,
-                           rng_seed::Union{Nothing, Int}=nothing) =
-    AdaptiveGradientMatching(maxiters, verbose, gamma_init, fit_gamma, kernel,
-                             n_samples, n_chains, rng_seed)
+AdaptiveGradientMatching(;
+    maxiters::Int = 200, verbose::Bool = false,
+    gamma_init::Float64 = 1.0, fit_gamma::Bool = true,
+    kernel::Symbol = :rbf, n_samples::Int = 0,
+    n_chains::Int = 10,
+    rng_seed::Union{Nothing, Int} = nothing
+) =
+    AdaptiveGradientMatching(
+    maxiters, verbose, gamma_init, fit_gamma, kernel,
+    n_samples, n_chains, rng_seed
+)
 
 """
     RodeoSolver
@@ -758,25 +823,37 @@ struct RodeoSolver
     sqrt_filter::Bool
 end
 
-function RodeoSolver(; n_steps::Int=200, n_deriv::Int=3,
-                       sigma::Union{Nothing, Vector{Float64}}=nothing,
-                       obs_var::Union{Nothing, Float64}=nothing,
-                       method::Symbol=:basic,
-                       interrogate::Symbol=:kramer,
-                       maxiters::Int=200, verbose::Bool=false,
-                       sqrt_filter::Bool=false)
+function RodeoSolver(;
+        n_steps::Int = 200, n_deriv::Int = 3,
+        sigma::Union{Nothing, Vector{Float64}} = nothing,
+        obs_var::Union{Nothing, Float64} = nothing,
+        method::Symbol = :basic,
+        interrogate::Symbol = :kramer,
+        maxiters::Int = 200, verbose::Bool = false,
+        sqrt_filter::Bool = false
+    )
     method in (:basic, :fenrir) ||
-        throw(ArgumentError("RodeoSolver: method must be :basic or :fenrir " *
-                            "(got :$method)"))
+        throw(
+        ArgumentError(
+            "RodeoSolver: method must be :basic or :fenrir " *
+                "(got :$method)"
+        )
+    )
     interrogate in (:kramer, :schober) ||
-        throw(ArgumentError("RodeoSolver: interrogate must be :kramer or " *
-                            ":schober (got :$interrogate)"))
+        throw(
+        ArgumentError(
+            "RodeoSolver: interrogate must be :kramer or " *
+                ":schober (got :$interrogate)"
+        )
+    )
     # The IBM prior needs at least value + first derivative per state;
     # n_deriv=1 BoundsErrors inside the Kalman filter selectors.
     n_deriv >= 2 ||
         throw(ArgumentError("RodeoSolver: n_deriv must be ≥ 2 (got $n_deriv)"))
-    RodeoSolver(n_steps, n_deriv, sigma, obs_var, method, interrogate, maxiters,
-                verbose, sqrt_filter)
+    return RodeoSolver(
+        n_steps, n_deriv, sigma, obs_var, method, interrogate, maxiters,
+        verbose, sqrt_filter
+    )
 end
 
 """
@@ -828,14 +905,18 @@ struct MCMCSolver
     verbose::Bool
 end
 
-MCMCSolver(; n_samples::Int=1000, n_warmup::Int=500, n_chains::Int=1,
-             target_accept::Float64=0.8, prior_scale::Float64=1.0,
-             obs_sigma::Union{Nothing, Float64}=nothing,
-             sample_smoothing::Bool=false,
-             rng_seed::Union{Nothing, Int}=nothing,
-             verbose::Bool=false) =
-    MCMCSolver(n_samples, n_warmup, n_chains, target_accept, prior_scale,
-               obs_sigma, sample_smoothing, rng_seed, verbose)
+MCMCSolver(;
+    n_samples::Int = 1000, n_warmup::Int = 500, n_chains::Int = 1,
+    target_accept::Float64 = 0.8, prior_scale::Float64 = 1.0,
+    obs_sigma::Union{Nothing, Float64} = nothing,
+    sample_smoothing::Bool = false,
+    rng_seed::Union{Nothing, Int} = nothing,
+    verbose::Bool = false
+) =
+    MCMCSolver(
+    n_samples, n_warmup, n_chains, target_accept, prior_scale,
+    obs_sigma, sample_smoothing, rng_seed, verbose
+)
 
 """
     MagiSolver(; n_samples=1000, n_warmup=500, n_gridpoints=200,
@@ -911,21 +992,25 @@ struct MagiSolver
     verbose::Bool
 end
 
-function MagiSolver(; n_samples::Int=1000, n_warmup::Int=500,
-                    n_gridpoints::Int=200,
-                    sigma::Union{Nothing, Vector{Float64}}=nothing,
-                    obs_var::Union{Nothing, Float64}=nothing,
-                    target_accept::Float64=0.8, prior_scale::Float64=1.0,
-                    preoptimize::Bool=true,
-                    rng_seed::Union{Nothing, Int}=nothing,
-                    verbose::Bool=false)
+function MagiSolver(;
+        n_samples::Int = 1000, n_warmup::Int = 500,
+        n_gridpoints::Int = 200,
+        sigma::Union{Nothing, Vector{Float64}} = nothing,
+        obs_var::Union{Nothing, Float64} = nothing,
+        target_accept::Float64 = 0.8, prior_scale::Float64 = 1.0,
+        preoptimize::Bool = true,
+        rng_seed::Union{Nothing, Int} = nothing,
+        verbose::Bool = false
+    )
     n_samples > 0 || throw(ArgumentError("MagiSolver: n_samples must be > 0"))
     n_warmup >= 0 || throw(ArgumentError("MagiSolver: n_warmup must be ≥ 0"))
     n_gridpoints >= 4 || throw(ArgumentError("MagiSolver: n_gridpoints must be ≥ 4"))
     (0.0 < target_accept < 1.0) || throw(ArgumentError("MagiSolver: target_accept must be in (0, 1)"))
     prior_scale > 0 || throw(ArgumentError("MagiSolver: prior_scale must be > 0"))
-    MagiSolver(n_samples, n_warmup, n_gridpoints, sigma, obs_var,
-               target_accept, prior_scale, preoptimize, rng_seed, verbose)
+    return MagiSolver(
+        n_samples, n_warmup, n_gridpoints, sigma, obs_var,
+        target_accept, prior_scale, preoptimize, rng_seed, verbose
+    )
 end
 
 # ─── BNG solver (Bonnaffé et al. 2023) ────────────────────────────
@@ -998,17 +1083,25 @@ struct BNGSolver
     parallel::Bool
 end
 
-BNGSolver(; k_obs::Int=10, k_proc::Int=3, prior_sd::Float64=10.0,
-            maxiters::Int=2000, lr::Float64=0.01,
-            lambda_smooth::Float64=1.0,
-            rng_seed::Union{Nothing, Int}=nothing, verbose::Bool=false,
-            parallel::Bool=false) =
-    BNGSolver(k_obs, k_proc, prior_sd, maxiters, lr, lambda_smooth,
-              rng_seed, verbose, parallel)
-BNGSolver(k_obs::Int, k_proc::Int, prior_sd::Float64, maxiters::Int,
-          lr::Float64, lambda_smooth::Float64, rng_seed, verbose::Bool) =
-    BNGSolver(k_obs, k_proc, prior_sd, maxiters, lr, lambda_smooth,
-              rng_seed, verbose, false)
+BNGSolver(;
+    k_obs::Int = 10, k_proc::Int = 3, prior_sd::Float64 = 10.0,
+    maxiters::Int = 2000, lr::Float64 = 0.01,
+    lambda_smooth::Float64 = 1.0,
+    rng_seed::Union{Nothing, Int} = nothing, verbose::Bool = false,
+    parallel::Bool = false
+) =
+    BNGSolver(
+    k_obs, k_proc, prior_sd, maxiters, lr, lambda_smooth,
+    rng_seed, verbose, parallel
+)
+BNGSolver(
+    k_obs::Int, k_proc::Int, prior_sd::Float64, maxiters::Int,
+    lr::Float64, lambda_smooth::Float64, rng_seed, verbose::Bool
+) =
+    BNGSolver(
+    k_obs, k_proc, prior_sd, maxiters, lr, lambda_smooth,
+    rng_seed, verbose, false
+)
 
 # ─── Dalton solver (Wu & Lysy 2024) ───────────────────────────────
 
@@ -1062,20 +1155,28 @@ struct DaltonSolver
     sqrt_filter::Bool
 end
 
-function DaltonSolver(; n_steps::Int=200, n_deriv::Int=3,
-                        sigma::Union{Nothing, Vector{Float64}}=nothing,
-                        obs_var::Union{Nothing, Float64}=nothing,
-                        interrogate::Symbol=:kramer,
-                        maxiters::Int=200, verbose::Bool=false,
-                        sqrt_filter::Bool=false)
+function DaltonSolver(;
+        n_steps::Int = 200, n_deriv::Int = 3,
+        sigma::Union{Nothing, Vector{Float64}} = nothing,
+        obs_var::Union{Nothing, Float64} = nothing,
+        interrogate::Symbol = :kramer,
+        maxiters::Int = 200, verbose::Bool = false,
+        sqrt_filter::Bool = false
+    )
     interrogate in (:kramer, :schober) ||
-        throw(ArgumentError("DaltonSolver: interrogate must be :kramer or " *
-                            ":schober (got :$interrogate)"))
+        throw(
+        ArgumentError(
+            "DaltonSolver: interrogate must be :kramer or " *
+                ":schober (got :$interrogate)"
+        )
+    )
     # See RodeoSolver: n_deriv=1 BoundsErrors in the Kalman selectors.
     n_deriv >= 2 ||
         throw(ArgumentError("DaltonSolver: n_deriv must be ≥ 2 (got $n_deriv)"))
-    DaltonSolver(n_steps, n_deriv, sigma, obs_var, interrogate, maxiters,
-                 verbose, sqrt_filter)
+    return DaltonSolver(
+        n_steps, n_deriv, sigma, obs_var, interrogate, maxiters,
+        verbose, sqrt_filter
+    )
 end
 
 # ─── Pseudo-marginal solver (Chkrebtii et al. 2016) ───────────────
@@ -1148,27 +1249,35 @@ struct PseudoMarginalSolver
     sqrt_filter::Bool
 end
 
-function PseudoMarginalSolver(; n_samples::Int=1000, n_warmup::Int=500,
-                                n_steps::Int=200, n_deriv::Int=3,
-                                sigma::Union{Nothing, Vector{Float64}}=nothing,
-                                obs_var::Union{Nothing, Float64}=nothing,
-                                target_accept::Float64=0.234, prior_scale::Float64=1.0,
-                                inner_method::Symbol=:ffbs,
-                                initial_params::Union{Nothing, Vector{Float64}}=nothing,
-                                rng_seed::Union{Nothing, Int}=nothing,
-                                verbose::Bool=false,
-                                sqrt_filter::Bool=false)
+function PseudoMarginalSolver(;
+        n_samples::Int = 1000, n_warmup::Int = 500,
+        n_steps::Int = 200, n_deriv::Int = 3,
+        sigma::Union{Nothing, Vector{Float64}} = nothing,
+        obs_var::Union{Nothing, Float64} = nothing,
+        target_accept::Float64 = 0.234, prior_scale::Float64 = 1.0,
+        inner_method::Symbol = :ffbs,
+        initial_params::Union{Nothing, Vector{Float64}} = nothing,
+        rng_seed::Union{Nothing, Int} = nothing,
+        verbose::Bool = false,
+        sqrt_filter::Bool = false
+    )
     # See RodeoSolver: n_deriv=1 BoundsErrors in the Kalman selectors.
     n_deriv >= 2 ||
-        throw(ArgumentError("PseudoMarginalSolver: n_deriv must be ≥ 2 " *
-                            "(got $n_deriv)"))
+        throw(
+        ArgumentError(
+            "PseudoMarginalSolver: n_deriv must be ≥ 2 " *
+                "(got $n_deriv)"
+        )
+    )
     n_samples > 0 || throw(ArgumentError("PseudoMarginalSolver: n_samples must be > 0"))
     n_warmup >= 0 || throw(ArgumentError("PseudoMarginalSolver: n_warmup must be ≥ 0"))
     (0.0 < target_accept < 1.0) || throw(ArgumentError("PseudoMarginalSolver: target_accept must be in (0, 1)"))
     prior_scale > 0 || throw(ArgumentError("PseudoMarginalSolver: prior_scale must be > 0"))
-    PseudoMarginalSolver(n_samples, n_warmup, n_steps, n_deriv, sigma, obs_var,
-                          target_accept, prior_scale, inner_method,
-                          initial_params, rng_seed, verbose, sqrt_filter)
+    return PseudoMarginalSolver(
+        n_samples, n_warmup, n_steps, n_deriv, sigma, obs_var,
+        target_accept, prior_scale, inner_method,
+        initial_params, rng_seed, verbose, sqrt_filter
+    )
 end
 
 # ─── GCV solver (Wood 2001 / ddefit504) ────────────────────────────
@@ -1270,38 +1379,66 @@ struct GCVSolver
     jac::Symbol
 end
 
-function GCVSolver(; n_grid::Int=50, maxiters::Int=50, tol::Float64=1e-6,
-                     gamma::Float64=1.4, criterion::Symbol=:gcv,
-                     ncv_width::Int=2, search::Symbol=:direct,
-                     verbose::Bool=false, jac::Symbol=:fd)
+function GCVSolver(;
+        n_grid::Int = 50, maxiters::Int = 50, tol::Float64 = 1.0e-6,
+        gamma::Float64 = 1.4, criterion::Symbol = :gcv,
+        ncv_width::Int = 2, search::Symbol = :direct,
+        verbose::Bool = false, jac::Symbol = :fd
+    )
     criterion in (:gcv, :ncv) ||
-        throw(ArgumentError("GCVSolver: criterion must be :gcv or :ncv " *
-                            "(got $(repr(criterion)))"))
+        throw(
+        ArgumentError(
+            "GCVSolver: criterion must be :gcv or :ncv " *
+                "(got $(repr(criterion)))"
+        )
+    )
     ncv_width >= 0 ||
-        throw(ArgumentError("GCVSolver: ncv_width must be ≥ 0 " *
-                            "(got $ncv_width; 0 = leave-one-out CV)"))
+        throw(
+        ArgumentError(
+            "GCVSolver: ncv_width must be ≥ 0 " *
+                "(got $ncv_width; 0 = leave-one-out CV)"
+        )
+    )
     search in (:direct, :reuse) ||
-        throw(ArgumentError("GCVSolver: search must be :direct or :reuse " *
-                            "(got $(repr(search)))"))
+        throw(
+        ArgumentError(
+            "GCVSolver: search must be :direct or :reuse " *
+                "(got $(repr(search)))"
+        )
+    )
     !(search === :reuse && criterion === :ncv) ||
-        throw(ArgumentError("GCVSolver: search=:reuse supports only " *
-                            "criterion=:gcv — the NCV neighbourhood downdates " *
-                            "need A(λ)⁻¹ at every λ, which is incompatible " *
-                            "with the one-decomposition reuse trick; use " *
-                            "search=:direct with criterion=:ncv"))
+        throw(
+        ArgumentError(
+            "GCVSolver: search=:reuse supports only " *
+                "criterion=:gcv — the NCV neighbourhood downdates " *
+                "need A(λ)⁻¹ at every λ, which is incompatible " *
+                "with the one-decomposition reuse trick; use " *
+                "search=:direct with criterion=:ncv"
+        )
+    )
     jac in (:fd, :forwarddiff) ||
-        throw(ArgumentError("GCVSolver: jac must be :fd or :forwarddiff " *
-                            "(got $(repr(jac)))"))
-    GCVSolver(n_grid, maxiters, tol, gamma, criterion, ncv_width, search,
-              verbose, jac)
+        throw(
+        ArgumentError(
+            "GCVSolver: jac must be :fd or :forwarddiff " *
+                "(got $(repr(jac)))"
+        )
+    )
+    return GCVSolver(
+        n_grid, maxiters, tol, gamma, criterion, ncv_width, search,
+        verbose, jac
+    )
 end
 
 # Backward-compatible positional constructor (pre-jac arity).
-GCVSolver(n_grid::Int, maxiters::Int, tol::Float64, gamma::Float64,
-          criterion::Symbol, ncv_width::Int, search::Symbol,
-          verbose::Bool) =
-    GCVSolver(n_grid, maxiters, tol, gamma, criterion, ncv_width, search,
-              verbose, :fd)
+GCVSolver(
+    n_grid::Int, maxiters::Int, tol::Float64, gamma::Float64,
+    criterion::Symbol, ncv_width::Int, search::Symbol,
+    verbose::Bool
+) =
+    GCVSolver(
+    n_grid, maxiters, tol, gamma, criterion, ncv_width, search,
+    verbose, :fd
+)
 
 # ─── Two-stage solver (Wood 2001 / deGradInfer) ───────────────────
 
@@ -1356,12 +1493,18 @@ struct TwoStageSolver
     verbose::Bool
 end
 
-function TwoStageSolver(; n_basis_smooth::Int=15, lambda_smooth::Float64=1.0,
-                          maxiters::Int=1000, lr::Float64=0.01, verbose::Bool=false)
+function TwoStageSolver(;
+        n_basis_smooth::Int = 15, lambda_smooth::Float64 = 1.0,
+        maxiters::Int = 1000, lr::Float64 = 0.01, verbose::Bool = false
+    )
     n_basis_smooth >= 4 ||
-        throw(ArgumentError("TwoStageSolver: n_basis_smooth must be ≥ 4 " *
-                            "(cubic B-spline basis; got $n_basis_smooth)"))
-    TwoStageSolver(n_basis_smooth, lambda_smooth, maxiters, lr, verbose)
+        throw(
+        ArgumentError(
+            "TwoStageSolver: n_basis_smooth must be ≥ 4 " *
+                "(cubic B-spline basis; got $n_basis_smooth)"
+        )
+    )
+    return TwoStageSolver(n_basis_smooth, lambda_smooth, maxiters, lr, verbose)
 end
 
 # ─── Derivative-free solver (stochastic + NelderMead) ──────────────
@@ -1400,12 +1543,16 @@ struct DerivativeFreeSolver
     verbose::Bool
 end
 
-DerivativeFreeSolver(; method::Symbol=:nelder_mead, maxiters::Int=10000,
-                       n_particles::Int=20, loss::Symbol=:auto,
-                       penalty_weight::Float64=1.0,
-                       verbose::Bool=false) =
-    DerivativeFreeSolver(method, maxiters, n_particles, loss, penalty_weight,
-                         verbose)
+DerivativeFreeSolver(;
+    method::Symbol = :nelder_mead, maxiters::Int = 10000,
+    n_particles::Int = 20, loss::Symbol = :auto,
+    penalty_weight::Float64 = 1.0,
+    verbose::Bool = false
+) =
+    DerivativeFreeSolver(
+    method, maxiters, n_particles, loss, penalty_weight,
+    verbose
+)
 
 # ─── Variational inference solver ──────────────────────────────────
 
@@ -1454,13 +1601,17 @@ end
 # rng_seed defaults to 42, NOT nothing: the solver historically hard-coded
 # Xoshiro(42) for its ELBO Monte-Carlo draws, and the default must keep
 # reproducing that. `nothing` opts into a fresh non-reproducible stream.
-VariationalSolver(; maxiters::Int=2000, lr::Float64=0.01,
-                    n_elbo_samples::Int=10, prior_scale::Float64=1.0,
-                    obs_noise_var::Union{Nothing, Float64}=nothing,
-                    rng_seed::Union{Nothing, Int}=42,
-                    verbose::Bool=false) =
-    VariationalSolver(maxiters, lr, n_elbo_samples, prior_scale, obs_noise_var,
-                      rng_seed, verbose)
+VariationalSolver(;
+    maxiters::Int = 2000, lr::Float64 = 0.01,
+    n_elbo_samples::Int = 10, prior_scale::Float64 = 1.0,
+    obs_noise_var::Union{Nothing, Float64} = nothing,
+    rng_seed::Union{Nothing, Int} = 42,
+    verbose::Bool = false
+) =
+    VariationalSolver(
+    maxiters, lr, n_elbo_samples, prior_scale, obs_noise_var,
+    rng_seed, verbose
+)
 
 # ─── ABC solver (Approximate Bayesian Computation) ─────────────────
 
@@ -1505,19 +1656,27 @@ struct ABCSolver
     parallel::Bool
 end
 
-ABCSolver(; n_particles::Int=500, n_generations::Int=10,
-            summary_fn::Union{Symbol, Function}=:auto,
-            prior::Symbol=:smoothness,
-            prior_scale::Float64=2.0, quantile_eps::Float64=0.5,
-            rng_seed::Union{Nothing, Int}=nothing,
-            verbose::Bool=false,
-            parallel::Bool=false) =
-    ABCSolver(n_particles, n_generations, summary_fn, prior, prior_scale,
-              quantile_eps, rng_seed, verbose, parallel)
-ABCSolver(n_particles::Int, n_generations::Int, summary_fn, prior::Symbol,
-          prior_scale::Float64, quantile_eps::Float64, rng_seed, verbose::Bool) =
-    ABCSolver(n_particles, n_generations, summary_fn, prior, prior_scale,
-              quantile_eps, rng_seed, verbose, false)
+ABCSolver(;
+    n_particles::Int = 500, n_generations::Int = 10,
+    summary_fn::Union{Symbol, Function} = :auto,
+    prior::Symbol = :smoothness,
+    prior_scale::Float64 = 2.0, quantile_eps::Float64 = 0.5,
+    rng_seed::Union{Nothing, Int} = nothing,
+    verbose::Bool = false,
+    parallel::Bool = false
+) =
+    ABCSolver(
+    n_particles, n_generations, summary_fn, prior, prior_scale,
+    quantile_eps, rng_seed, verbose, parallel
+)
+ABCSolver(
+    n_particles::Int, n_generations::Int, summary_fn, prior::Symbol,
+    prior_scale::Float64, quantile_eps::Float64, rng_seed, verbose::Bool
+) =
+    ABCSolver(
+    n_particles, n_generations, summary_fn, prior, prior_scale,
+    quantile_eps, rng_seed, verbose, false
+)
 
 # ─── Integral matching solver (Dattner & Klaassen 2015) ────────────
 
@@ -1563,8 +1722,10 @@ struct IntegralMatchingSolver
     verbose::Bool
 end
 
-IntegralMatchingSolver(; lambda_smooth::Float64=1.0, maxiters::Int=1000,
-                         lr::Float64=0.01, verbose::Bool=false) =
+IntegralMatchingSolver(;
+    lambda_smooth::Float64 = 1.0, maxiters::Int = 1000,
+    lr::Float64 = 0.01, verbose::Bool = false
+) =
     IntegralMatchingSolver(lambda_smooth, maxiters, lr, verbose)
 
 # ─── Profile likelihood solver ─────────────────────────────────────
@@ -1609,17 +1770,25 @@ struct ProfileLikelihoodSolver
     parallel::Bool
 end
 
-ProfileLikelihoodSolver(; n_profile_points::Int=20, ci_level::Float64=0.95,
-                           param_indices::Union{Nothing, Vector{Int}}=nothing,
-                           verbose::Bool=false,
-                           base_alg::LAML=LAML(verbose=false),
-                           parallel::Bool=false) =
-    ProfileLikelihoodSolver(n_profile_points, ci_level, param_indices, verbose,
-                            base_alg, parallel)
-ProfileLikelihoodSolver(n_profile_points::Int, ci_level::Float64,
-                        param_indices, verbose::Bool, base_alg::LAML) =
-    ProfileLikelihoodSolver(n_profile_points, ci_level, param_indices, verbose,
-                            base_alg, false)
+ProfileLikelihoodSolver(;
+    n_profile_points::Int = 20, ci_level::Float64 = 0.95,
+    param_indices::Union{Nothing, Vector{Int}} = nothing,
+    verbose::Bool = false,
+    base_alg::LAML = LAML(verbose = false),
+    parallel::Bool = false
+) =
+    ProfileLikelihoodSolver(
+    n_profile_points, ci_level, param_indices, verbose,
+    base_alg, parallel
+)
+ProfileLikelihoodSolver(
+    n_profile_points::Int, ci_level::Float64,
+    param_indices, verbose::Bool, base_alg::LAML
+) =
+    ProfileLikelihoodSolver(
+    n_profile_points, ci_level, param_indices, verbose,
+    base_alg, false
+)
 
 # ─── Ensemble Kalman inversion solver ──────────────────────────────
 
@@ -1677,10 +1846,12 @@ end
 # rng_seed defaults to 42, NOT nothing: the solver historically hard-coded
 # Xoshiro(42) for ensemble initialization and perturbations, and the default
 # must keep reproducing that. `nothing` opts into a fresh stream.
-EnsembleKalmanSolver(; n_ensemble::Int=50, n_iterations::Int=30,
-                       noise_scale::Float64=0.1,
-                       rng_seed::Union{Nothing, Int}=42,
-                       verbose::Bool=false) =
+EnsembleKalmanSolver(;
+    n_ensemble::Int = 50, n_iterations::Int = 30,
+    noise_scale::Float64 = 0.1,
+    rng_seed::Union{Nothing, Int} = 42,
+    verbose::Bool = false
+) =
     EnsembleKalmanSolver(n_ensemble, n_iterations, noise_scale, rng_seed, verbose)
 
 # ─── ODIN solver (ODE-Informed regression) ─────────────────────────
@@ -1754,19 +1925,23 @@ struct ODINSolver
     standardize::Bool
 end
 
-function ODINSolver(; maxiters::Int=50,
-                    gp_lengthscale::Union{Nothing, Real}=nothing,
-                    gp_variance::Union{Nothing, Real}=nothing,
-                    ode_weight::Float64=1.0,
-                    lr::Float64=0.01, verbose::Bool=false,
-                    kernel::Symbol=:rbf,
-                    standardize::Bool=true)
+function ODINSolver(;
+        maxiters::Int = 50,
+        gp_lengthscale::Union{Nothing, Real} = nothing,
+        gp_variance::Union{Nothing, Real} = nothing,
+        ode_weight::Float64 = 1.0,
+        lr::Float64 = 0.01, verbose::Bool = false,
+        kernel::Symbol = :rbf,
+        standardize::Bool = true
+    )
     kernel in (:rbf, :matern32, :matern52) ||
         throw(ArgumentError("ODINSolver: kernel must be :rbf, :matern32, or :matern52 (got :$kernel)"))
-    ODINSolver(maxiters,
-               gp_lengthscale === nothing ? nothing : Float64(gp_lengthscale),
-               gp_variance === nothing ? nothing : Float64(gp_variance),
-               ode_weight, lr, verbose, kernel, standardize)
+    return ODINSolver(
+        maxiters,
+        gp_lengthscale === nothing ? nothing : Float64(gp_lengthscale),
+        gp_variance === nothing ? nothing : Float64(gp_variance),
+        ode_weight, lr, verbose, kernel, standardize
+    )
 end
 ODINSolver(maxiters::Int, gp_l, gp_v, ode_weight::Float64, lr::Float64, verbose::Bool) =
     ODINSolver(maxiters, gp_l, gp_v, ode_weight, lr, verbose, :rbf, true)
@@ -1875,51 +2050,78 @@ struct FGPGMSolver
     kernel::Symbol
 end
 
-function FGPGMSolver(; n_samples::Int=1000, n_warmup::Int=500,
-                       gamma::Real=0.1,
-                       gp_lengthscale::Union{Nothing, Real}=nothing,
-                       gp_variance::Union{Nothing, Real}=nothing,
-                       obs_sigma::Union{Nothing, Real}=nothing,
-                       prior_scale::Real=1.0,
-                       target_accept::Real=0.234,
-                       rng_seed::Union{Nothing, Int}=nothing,
-                       verbose::Bool=false,
-                       kernel::Symbol=:rbf)
+function FGPGMSolver(;
+        n_samples::Int = 1000, n_warmup::Int = 500,
+        gamma::Real = 0.1,
+        gp_lengthscale::Union{Nothing, Real} = nothing,
+        gp_variance::Union{Nothing, Real} = nothing,
+        obs_sigma::Union{Nothing, Real} = nothing,
+        prior_scale::Real = 1.0,
+        target_accept::Real = 0.234,
+        rng_seed::Union{Nothing, Int} = nothing,
+        verbose::Bool = false,
+        kernel::Symbol = :rbf
+    )
     n_samples >= 1 ||
         throw(ArgumentError("FGPGMSolver: n_samples must be ≥ 1 (got $n_samples)"))
     n_warmup >= 0 ||
         throw(ArgumentError("FGPGMSolver: n_warmup must be ≥ 0 (got $n_warmup)"))
     gamma > 0 ||
-        throw(ArgumentError("FGPGMSolver: gamma must be positive (got $gamma) " *
-                            "— it is the variance of the ODE-mismatch slack " *
-                            "in N(f_k | D_k x̃_k, A_k + γI)"))
+        throw(
+        ArgumentError(
+            "FGPGMSolver: gamma must be positive (got $gamma) " *
+                "— it is the variance of the ODE-mismatch slack " *
+                "in N(f_k | D_k x̃_k, A_k + γI)"
+        )
+    )
     0 < target_accept < 1 ||
-        throw(ArgumentError("FGPGMSolver: target_accept must lie in (0, 1) " *
-                            "(got $target_accept)"))
+        throw(
+        ArgumentError(
+            "FGPGMSolver: target_accept must lie in (0, 1) " *
+                "(got $target_accept)"
+        )
+    )
     prior_scale > 0 ||
-        throw(ArgumentError("FGPGMSolver: prior_scale must be positive " *
-                            "(got $prior_scale)"))
+        throw(
+        ArgumentError(
+            "FGPGMSolver: prior_scale must be positive " *
+                "(got $prior_scale)"
+        )
+    )
     obs_sigma === nothing || obs_sigma > 0 ||
-        throw(ArgumentError("FGPGMSolver: obs_sigma must be positive " *
-                            "(got $obs_sigma)"))
+        throw(
+        ArgumentError(
+            "FGPGMSolver: obs_sigma must be positive " *
+                "(got $obs_sigma)"
+        )
+    )
     (gp_lengthscale === nothing) == (gp_variance === nothing) ||
-        throw(ArgumentError(
+        throw(
+        ArgumentError(
             "FGPGMSolver: supply BOTH gp_lengthscale and gp_variance to fix " *
-            "the GP hyperparameters, or neither to estimate them per state " *
-            "by marginal likelihood."))
+                "the GP hyperparameters, or neither to estimate them per state " *
+                "by marginal likelihood."
+        )
+    )
     kernel in (:rbf, :matern32, :matern52) ||
         throw(ArgumentError("FGPGMSolver: kernel must be :rbf, :matern32, or :matern52 (got :$kernel)"))
-    FGPGMSolver(n_samples, n_warmup, Float64(gamma),
-                gp_lengthscale === nothing ? nothing : Float64(gp_lengthscale),
-                gp_variance === nothing ? nothing : Float64(gp_variance),
-                obs_sigma === nothing ? nothing : Float64(obs_sigma),
-                Float64(prior_scale), Float64(target_accept),
-                rng_seed, verbose, kernel)
+    return FGPGMSolver(
+        n_samples, n_warmup, Float64(gamma),
+        gp_lengthscale === nothing ? nothing : Float64(gp_lengthscale),
+        gp_variance === nothing ? nothing : Float64(gp_variance),
+        obs_sigma === nothing ? nothing : Float64(obs_sigma),
+        Float64(prior_scale), Float64(target_accept),
+        rng_seed, verbose, kernel
+    )
 end
-FGPGMSolver(n_samples::Int, n_warmup::Int, gamma::Float64, gp_l, gp_v, obs_s,
-            prior_scale::Float64, target_accept::Float64, rng_seed, verbose::Bool) =
-    FGPGMSolver(n_samples, n_warmup, gamma, gp_l, gp_v, obs_s,
-                prior_scale, target_accept, rng_seed, verbose, :rbf)
+FGPGMSolver(
+    n_samples::Int, n_warmup::Int, gamma::Float64, gp_l, gp_v, obs_s,
+    prior_scale::Float64, target_accept::Float64, rng_seed, verbose::Bool
+) =
+    FGPGMSolver(
+    n_samples, n_warmup, gamma, gp_l, gp_v, obs_s,
+    prior_scale, target_accept, rng_seed, verbose, :rbf
+)
 
 # ─── RKHS solver ───────────────────────────────────────────────────
 
@@ -1980,10 +2182,13 @@ struct RKHSSolver
     verbose::Bool
 end
 
-RKHSSolver(; kernel::Symbol=:rbf, lengthscale::Float64=-1.0,
-             lambda_rkhs::Float64=0.01, lambda_ode::Float64=1.0,
-             n_repr_points::Int=30,
-             maxiters::Int=200, lr::Float64=0.01, verbose::Bool=false) =
-    RKHSSolver(kernel, lengthscale, lambda_rkhs, lambda_ode, n_repr_points,
-               maxiters, lr, verbose)
-
+RKHSSolver(;
+    kernel::Symbol = :rbf, lengthscale::Float64 = -1.0,
+    lambda_rkhs::Float64 = 0.01, lambda_ode::Float64 = 1.0,
+    n_repr_points::Int = 30,
+    maxiters::Int = 200, lr::Float64 = 0.01, verbose::Bool = false
+) =
+    RKHSSolver(
+    kernel, lengthscale, lambda_rkhs, lambda_ode, n_repr_points,
+    maxiters, lr, verbose
+)

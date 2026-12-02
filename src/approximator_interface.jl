@@ -26,7 +26,8 @@ const _BUILTIN_APPROX_TYPES = Union{
     GPApproximator, ShapeConstrainedGPApproximator,
     NeuralApproximator, COMONetApproximator,
     TensorBSplineApproximator, SingleIndexApproximator,
-    TransformedCovariateApproximator}
+    TransformedCovariateApproximator,
+}
 
 """
     build_evaluator(approx, params_k) -> callable
@@ -81,24 +82,30 @@ For any other type the fallback method throws an error describing the
 required interface.
 """
 function build_evaluator(approx, params_k)
-    error("build_evaluator: no method for approximator type " *
-          "$(typeof(approx)). To use a custom approximator with " *
-          "PartiallySpecifiedModels, implement the four interface functions " *
-          "`nparams`, `initial_params`, `penalty_matrix`, and " *
-          "`build_evaluator` for it — see the \"Custom approximators\" " *
-          "page of the documentation (docs/src/extending.md).")
+    error(
+        "build_evaluator: no method for approximator type " *
+            "$(typeof(approx)). To use a custom approximator with " *
+            "PartiallySpecifiedModels, implement the four interface functions " *
+            "`nparams`, `initial_params`, `penalty_matrix`, and " *
+            "`build_evaluator` for it — see the \"Custom approximators\" " *
+            "page of the documentation (docs/src/extending.md)."
+    )
 end
 
 function build_evaluator(approx::BSplineApproximator, params_k)
-    knots_x = collect(range(approx.domain[1], approx.domain[2],
-                            length=approx.nknots))
-    build_bspline_evaluator(knots_x, params_k)
+    knots_x = collect(
+        range(
+            approx.domain[1], approx.domain[2],
+            length = approx.nknots
+        )
+    )
+    return build_bspline_evaluator(knots_x, params_k)
 end
 
 build_evaluator(approx::CyclicBSplineApproximator, params_k) =
     build_cyclic_bspline_evaluator(approx, params_k)
 
-struct _RandomEffectEval{V<:AbstractVector}
+struct _RandomEffectEval{V <: AbstractVector}
     beta::V
 end
 @inline (e::_RandomEffectEval)(g::Integer) = @inbounds e.beta[g]
@@ -190,7 +197,7 @@ function penalty_blocks(approx)
     S = penalty_matrix(approx)
     (S === nothing || np < 3) &&
         return Tuple{Matrix{Float64}, UnitRange{Int}}[]
-    Tuple{Matrix{Float64}, UnitRange{Int}}[(S, 1:np)]
+    return Tuple{Matrix{Float64}, UnitRange{Int}}[(S, 1:np)]
 end
 
 """

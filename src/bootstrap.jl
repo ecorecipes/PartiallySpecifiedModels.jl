@@ -59,28 +59,38 @@ struct BootstrapResult
 end
 
 BootstrapResult(coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success) =
-    BootstrapResult(coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success,
-        Dict{Symbol, Matrix{Float64}}(),
-        Dict(name => [count(isfinite, @view(values[i, :])) for i in axes(values, 1)]
-             for (name, values) in uf_values), 0, 0)
+    BootstrapResult(
+    coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success,
+    Dict{Symbol, Matrix{Float64}}(),
+    Dict(
+        name => [count(isfinite, @view(values[i, :])) for i in axes(values, 1)]
+            for (name, values) in uf_values
+    ), 0, 0
+)
 
 # The pre-2026-09 full positional arity (through `uf_success`), kept so
 # external constructions of a result — the simultaneous-band tests build one
 # by hand — keep working; the two diagnostic counters default to 0.
-BootstrapResult(coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success,
-                uf_points, uf_success) =
-    BootstrapResult(coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success,
-                    uf_points, uf_success, 0, 0)
+BootstrapResult(
+    coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success,
+    uf_points, uf_success
+) =
+    BootstrapResult(
+    coefs, fitted, uf_values, uf_grid, ci_fitted, ci_uf, level, n_success,
+    uf_points, uf_success, 0, 0
+)
 
 function _bootstrap_function_value(f, args...)
     value = try
         f(args...)
     catch e
-        (e isa DomainError || e isa OverflowError || e isa DivideError ||
-         (e isa InexactError && !_is_program_error(e))) || rethrow()
+        (
+            e isa DomainError || e isa OverflowError || e isa DivideError ||
+                (e isa InexactError && !_is_program_error(e))
+        ) || rethrow()
         NaN
     end
-    isfinite(value) ? Float64(value) : NaN
+    return isfinite(value) ? Float64(value) : NaN
 end
 
 # ─── Bootstrap methods ────────────────────────────────────────────
@@ -88,8 +98,8 @@ end
 # Per-replicate convergence flags read defensively: only the LAML family
 # carries `smoothing_advanced`/`ridge`; other solvers are neither.
 _bs_stalled(sol) = hasproperty(sol.convergence, :smoothing_advanced) &&
-                   !sol.convergence.smoothing_advanced
-_bs_ridge(sol)   = hasproperty(sol.convergence, :ridge) && sol.convergence.ridge
+    !sol.convergence.smoothing_advanced
+_bs_ridge(sol) = hasproperty(sol.convergence, :ridge) && sol.convergence.ridge
 
 # A logger that drops the two per-fit LAML diagnostics by id and forwards
 # everything else to the enclosing logger. Inside a bootstrap those warnings
@@ -97,8 +107,10 @@ _bs_ridge(sol)   = hasproperty(sol.convergence, :ridge) && sol.convergence.ridge
 struct _ReplicateLogger{L} <: Base.CoreLogging.AbstractLogger
     parent::L
 end
-const _BS_SUPPRESSED_IDS = (:laml_smoothing_never_moved, :laml_ridge,
-                            :gcv_ridge, :collocation_ridge)
+const _BS_SUPPRESSED_IDS = (
+    :laml_smoothing_never_moved, :laml_ridge,
+    :gcv_ridge, :collocation_ridge,
+)
 Base.CoreLogging.shouldlog(l::_ReplicateLogger, level, _module, group, id) =
     !(id in _BS_SUPPRESSED_IDS) &&
     Base.CoreLogging.shouldlog(l.parent, level, _module, group, id)
@@ -110,8 +122,8 @@ Base.CoreLogging.handle_message(l::_ReplicateLogger, args...; kwargs...) =
     Base.CoreLogging.handle_message(l.parent, args...; kwargs...)
 _replicate_solve(prob, alg) =
     Base.CoreLogging.with_logger(_ReplicateLogger(Base.CoreLogging.current_logger())) do
-        solve(prob, alg)
-    end
+    solve(prob, alg)
+end
 
 """
     bootstrap(sol, prob, alg; nboot=200, method=:parametric, level=0.95,
@@ -199,30 +211,36 @@ plot(bs.uf_grid[:λ], bs.ci_uf[:λ].lower, fillrange=bs.ci_uf[:λ].upper,
      alpha=0.2, label="95% CI")
 ```
 """
-function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
-                   nboot::Int=200,
-                   method::Symbol=:parametric,
-                   level::Float64=0.95,
-                   uf_ngrid::Int=100,
-                   uf_points=nothing,
-                   rng=default_rng(),
-                   parallel::Bool=false,
-                   verbose::Bool=false)
+function bootstrap(
+        sol::PSMSolution, prob::PSMProblem, alg;
+        nboot::Int = 200,
+        method::Symbol = :parametric,
+        level::Float64 = 0.95,
+        uf_ngrid::Int = 100,
+        uf_points = nothing,
+        rng = default_rng(),
+        parallel::Bool = false,
+        verbose::Bool = false
+    )
 
     method == :case &&
-        error("bootstrap: the :case method has been removed. Resampling " *
-              "observation rows onto the original time stamps destroys the " *
-              "temporal structure of trajectory data, so its confidence " *
-              "intervals had no statistical meaning for dynamical models. " *
-              "Use :parametric (any likelihood) or :nonparametric (Gaussian).")
+        error(
+        "bootstrap: the :case method has been removed. Resampling " *
+            "observation rows onto the original time stamps destroys the " *
+            "temporal structure of trajectory data, so its confidence " *
+            "intervals had no statistical meaning for dynamical models. " *
+            "Use :parametric (any likelihood) or :nonparametric (Gaussian)."
+    )
     method in (:parametric, :nonparametric) ||
         error("bootstrap: method must be :parametric or :nonparametric")
     method == :nonparametric && !(prob.likelihood isa GaussianLikelihood) &&
-        error("bootstrap: :nonparametric residual resampling produces " *
-              "invalid pseudo-data for $(typeof(prob.likelihood)) " *
-              "(negative/non-integer counts, values below a truncation " *
-              "bound). Use method=:parametric, which samples from the " *
-              "fitted distribution.")
+        error(
+        "bootstrap: :nonparametric residual resampling produces " *
+            "invalid pseudo-data for $(typeof(prob.likelihood)) " *
+            "(negative/non-integer counts, values below a truncation " *
+            "bound). Use method=:parametric, which samples from the " *
+            "fitted distribution."
+    )
     0.0 < level < 1.0 || error("bootstrap: level must be in (0, 1)")
     nboot >= 3 || throw(ArgumentError("bootstrap: nboot must be at least three"))
     uf_ngrid >= 1 || throw(ArgumentError("bootstrap: uf_ngrid must be positive"))
@@ -254,8 +272,10 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
     σ_hat = Vector{Float64}(undef, n_obs)
     for j in 1:n_obs
         nv = count(view(valid, :, j))
-        nv > 0 || error("bootstrap: observed column $j has no usable cells " *
-                        "(every entry is NaN or has zero weight)")
+        nv > 0 || error(
+            "bootstrap: observed column $j has no usable cells " *
+                "(every entry is NaN or has zero weight)"
+        )
         ss = 0.0
         for i in 1:n_times
             valid[i, j] || continue
@@ -279,15 +299,17 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         _uf_range = (_uf_offset + 1):(_uf_offset + nparams(approx))
         _uf_offset = last(_uf_range)
         haskey(queries, approx.name) && continue
-        (approx isa SingleIndexApproximator ||
-         approx isa TransformedCovariateApproximator) &&
+        (
+            approx isa SingleIndexApproximator ||
+                approx isa TransformedCovariateApproximator
+        ) &&
             (uf_special[approx.name] = (approx, _uf_range))
         if approx isa TensorBSplineApproximator ||
-           (approx isa KANApproximator && approx.input_dim > 1)
+                (approx isa KANApproximator && approx.input_dim > 1)
             # Without query points there is no univariate evaluation grid.
             @warn "bootstrap: approximator :$(approx.name) is multivariate; " *
-                  "skipping its unknown-function confidence band " *
-                  "(supply uf_points for physical query coordinates)"
+                "skipping its unknown-function confidence band " *
+                "(supply uf_points for physical query coordinates)"
             continue
         end
         # `band_domain`, NOT `approx.domain`: a `domain` field is NOT part of
@@ -303,25 +325,31 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         dom = band_domain(approx)
         if dom === nothing
             @warn "bootstrap: approximator :$(approx.name) has no domain; " *
-                  "skipping its unknown-function confidence band"
+                "skipping its unknown-function confidence band"
             continue
         end
         uf_grids[approx.name] = _function_band_grid(dom, uf_ngrid)
     end
     uf_names = union(collect(keys(uf_grids)), collect(keys(queries)))
-    uf_sizes = Dict(name => haskey(queries, name) ? size(queries[name], 1) : length(uf_grids[name])
-                    for name in uf_names)
+    uf_sizes = Dict(
+        name => haskey(queries, name) ? size(queries[name], 1) : length(uf_grids[name])
+            for name in uf_names
+    )
 
     # One-argument band curve for `name` in a bootstrap replicate.
     _boot_uf_curve(name, sol_b) =
         haskey(uf_special, name) ?
-            (x -> _eval_approx_at(uf_special[name][1],
-                                  Float64.(sol_b.parameters[uf_special[name][2]]),
-                                  x)) :
-            sol_b.unknown_functions[name]
+        (
+            x -> _eval_approx_at(
+                uf_special[name][1],
+                Float64.(sol_b.parameters[uf_special[name][2]]),
+                x
+            )
+        ) :
+        sol_b.unknown_functions[name]
 
     function _boot_uf_values(name, sol_b)
-        if haskey(queries, name)
+        return if haskey(queries, name)
             f = sol_b.unknown_functions[name]
             [_bootstrap_function_value(f, point...) for point in eachrow(queries[name])]
         else
@@ -337,10 +365,14 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         # Pre-generate all pseudo-data with independent RNGs per replicate
         # to ensure reproducibility regardless of thread scheduling.
         rngs = [Random.Xoshiro(rand(rng, UInt64)) for _ in 1:nboot]
-        boot_data = [_resample_data(method, prob.likelihood, fitted, resid,
-                                    σ_hat, valid, prob.data_values,
-                                    prob.data_weights, n_times, n_obs, rngs[b])
-                     for b in 1:nboot]
+        boot_data = [
+            _resample_data(
+                method, prob.likelihood, fitted, resid,
+                σ_hat, valid, prob.data_values,
+                prob.data_weights, n_times, n_obs, rngs[b]
+            )
+                for b in 1:nboot
+        ]
 
         # Per-replicate result storage (avoid races)
         results = Vector{Union{Nothing, NamedTuple}}(nothing, nboot)
@@ -350,21 +382,23 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         end
 
         Threads.@threads for b in 1:nboot
-            prob_boot = PSMProblem(prob.dynamics!, prob.u0, prob.tspan,
+            prob_boot = PSMProblem(
+                prob.dynamics!, prob.u0, prob.tspan,
                 deepcopy(prob.approximators);   # isolate adaptive (mutable) state per replicate
-                data_times=prob.data_times,
-                data_values=boot_data[b],
-                data_weights=prob.data_weights,
-                obs_to_state=prob.obs_to_state,
-                known_params=prob.known_params,
-                likelihood=prob.likelihood,
-                solver=prob.ode_solver,
-                discrete=prob.discrete,
-                delays=prob.delays,
-                history=prob.history,
-                obs_fn=prob.obs_fn,
-                estimate_u0=prob.estimate_u0,
-                _normalise_ode_kwargs(prob.ode_kwargs)...)
+                data_times = prob.data_times,
+                data_values = boot_data[b],
+                data_weights = prob.data_weights,
+                obs_to_state = prob.obs_to_state,
+                known_params = prob.known_params,
+                likelihood = prob.likelihood,
+                solver = prob.ode_solver,
+                discrete = prob.discrete,
+                delays = prob.delays,
+                history = prob.history,
+                obs_fn = prob.obs_fn,
+                estimate_u0 = prob.estimate_u0,
+                _normalise_ode_kwargs(prob.ode_kwargs)...
+            )
 
             sol_boot = try
                 _replicate_solve(prob_boot, alg)
@@ -382,11 +416,13 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
                         uf_vals[name] = _boot_uf_values(name, sol_boot)
                     end
                 end
-                results[b] = (coefs=collect(sol_boot.parameters),
-                              fitted=copy(sol_boot.fitted_values),
-                              uf_vals=uf_vals,
-                              stalled=_bs_stalled(sol_boot),
-                              ridge=_bs_ridge(sol_boot))
+                results[b] = (
+                    coefs = collect(sol_boot.parameters),
+                    fitted = copy(sol_boot.fitted_values),
+                    uf_vals = uf_vals,
+                    stalled = _bs_stalled(sol_boot),
+                    ridge = _bs_ridge(sol_boot),
+                )
             end
         end
 
@@ -397,8 +433,10 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         n_ridge = count(r -> r.ridge, successful)
 
         if n_success < 3
-            error("bootstrap: only $n_success / $nboot replicates succeeded. " *
-                  "Check model stability or increase nboot.")
+            error(
+                "bootstrap: only $n_success / $nboot replicates succeeded. " *
+                    "Check model stability or increase nboot."
+            )
         end
 
         coef_samples = zeros(n_success, n_p)
@@ -407,7 +445,8 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         # the quantile step below skips NaN columns instead of treating
         # them as zeros.
         uf_samples = Dict{Symbol, Matrix{Float64}}(
-            name => fill(NaN, uf_sizes[name], n_success) for name in uf_names)
+            name => fill(NaN, uf_sizes[name], n_success) for name in uf_names
+        )
 
         for (k, r) in enumerate(successful)
             coef_samples[k, :] .= r.coefs
@@ -428,7 +467,8 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         fitted_samples = zeros(n_times, n_obs, nboot)
         # NaN marks absent/failed UF evaluations (see threaded path)
         uf_samples = Dict{Symbol, Matrix{Float64}}(
-            name => fill(NaN, uf_sizes[name], nboot) for name in uf_names)
+            name => fill(NaN, uf_sizes[name], nboot) for name in uf_names
+        )
         n_success = 0
         n_smoothing_stalled = 0
         n_ridge = 0
@@ -438,36 +478,44 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
                 println("Bootstrap replicate $b / $nboot")
             end
 
-            y_boot = _resample_data(method, prob.likelihood, fitted, resid,
-                                    σ_hat, valid, prob.data_values,
-                                    prob.data_weights, n_times, n_obs, rng)
+            y_boot = _resample_data(
+                method, prob.likelihood, fitted, resid,
+                σ_hat, valid, prob.data_values,
+                prob.data_weights, n_times, n_obs, rng
+            )
 
-            prob_boot = PSMProblem(prob.dynamics!, prob.u0, prob.tspan,
+            prob_boot = PSMProblem(
+                prob.dynamics!, prob.u0, prob.tspan,
                 deepcopy(prob.approximators);   # isolate adaptive (mutable) state per replicate
-                data_times=prob.data_times,
-                data_values=y_boot,
-                data_weights=prob.data_weights,
-                obs_to_state=prob.obs_to_state,
-                known_params=prob.known_params,
-                likelihood=prob.likelihood,
-                solver=prob.ode_solver,
-                discrete=prob.discrete,
-                delays=prob.delays,
-                history=prob.history,
-                obs_fn=prob.obs_fn,
-                estimate_u0=prob.estimate_u0,
-                _normalise_ode_kwargs(prob.ode_kwargs)...)
+                data_times = prob.data_times,
+                data_values = y_boot,
+                data_weights = prob.data_weights,
+                obs_to_state = prob.obs_to_state,
+                known_params = prob.known_params,
+                likelihood = prob.likelihood,
+                solver = prob.ode_solver,
+                discrete = prob.discrete,
+                delays = prob.delays,
+                history = prob.history,
+                obs_fn = prob.obs_fn,
+                estimate_u0 = prob.estimate_u0,
+                _normalise_ode_kwargs(prob.ode_kwargs)...
+            )
 
             sol_boot = try
                 _replicate_solve(prob_boot, alg)
             catch e
                 (_is_program_error(e) || e isa ArgumentError) && rethrow()
-                if verbose; println("  Replicate $b failed: $e"); end
+                if verbose
+                    println("  Replicate $b failed: $e")
+                end
                 continue
             end
 
             if !all(isfinite, sol_boot.parameters) || !all(isfinite, sol_boot.fitted_values)
-                if verbose; println("  Replicate $b: non-finite parameters or fitted values"); end
+                if verbose
+                    println("  Replicate $b: non-finite parameters or fitted values")
+                end
                 continue
             end
 
@@ -485,8 +533,10 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         end
 
         if n_success < 3
-            error("bootstrap: only $n_success / $nboot replicates succeeded. " *
-                  "Check model stability or increase nboot.")
+            error(
+                "bootstrap: only $n_success / $nboot replicates succeeded. " *
+                    "Check model stability or increase nboot."
+            )
         end
 
         if verbose
@@ -535,27 +585,28 @@ function bootstrap(sol::PSMSolution, prob::PSMProblem, alg;
         uf_success[name] = counts
         if any(<(n_success), counts)
             @warn "bootstrap: approximator :$name has unavailable/non-finite function evaluations; " *
-                  "pointwise bands use $(minimum(counts)) to $(maximum(counts)) of $n_success " *
-                  "successful fits. Points with fewer than three values have NaN endpoints."
+                "pointwise bands use $(minimum(counts)) to $(maximum(counts)) of $n_success " *
+                "successful fits. Points with fewer than three values have NaN endpoints."
         end
-        ci_uf[name] = (lower=lo, upper=hi)
+        ci_uf[name] = (lower = lo, upper = hi)
     end
 
     # ONE aggregate diagnostic for the replicate fits, in place of the per-fit
     # LAML warnings suppressed by `_replicate_solve`.
     if n_smoothing_stalled > 0 || n_ridge > 0
         @warn "bootstrap: of $n_success successful replicate fits, " *
-              "$n_smoothing_stalled never advanced smoothing selection " *
-              "(λ̂ left at its initialization) and $n_ridge converged on a " *
-              "flat ridge (parameters unpinned). Their intervals inherit " *
-              "that. See `n_smoothing_stalled` / `n_ridge` on the result." maxlog=1
+            "$n_smoothing_stalled never advanced smoothing selection " *
+            "(λ̂ left at its initialization) and $n_ridge converged on a " *
+            "flat ridge (parameters unpinned). Their intervals inherit " *
+            "that. See `n_smoothing_stalled` / `n_ridge` on the result." maxlog = 1
     end
-    BootstrapResult(
+    return BootstrapResult(
         coef_samples, fitted_samples,
         uf_samples, uf_grids,
-        (lower=ci_lower, upper=ci_upper), ci_uf,
+        (lower = ci_lower, upper = ci_upper), ci_uf,
         level, n_success, queries, uf_success,
-        n_smoothing_stalled, n_ridge)
+        n_smoothing_stalled, n_ridge
+    )
 end
 
 # ─── Resampling methods ──────────────────────────────────────────
@@ -608,16 +659,20 @@ data or propagate NaN into the replicate fit. Such cells typically have
 `w = 0`, and `1/√0 = Inf` would poison the draw BEFORE that overwrite, so
 every sampler floors the weight it uses at 1.0 (`wi = w > 0 ? w : 1.0`).
 """
-function _resample_data(method::Symbol, family::AbstractLikelihood,
-                        fitted::Matrix{Float64},
-                        resid::Matrix{Float64}, σ_hat::Vector{Float64},
-                        valid::BitMatrix, orig::Matrix{Float64},
-                        w::AbstractMatrix, n_times::Int, n_obs::Int, rng)
+function _resample_data(
+        method::Symbol, family::AbstractLikelihood,
+        fitted::Matrix{Float64},
+        resid::Matrix{Float64}, σ_hat::Vector{Float64},
+        valid::BitMatrix, orig::Matrix{Float64},
+        w::AbstractMatrix, n_times::Int, n_obs::Int, rng
+    )
     y_boot = similar(fitted)
 
     if method == :parametric
-        _parametric_resample!(y_boot, family, fitted, σ_hat, w,
-                              n_times, n_obs, rng)
+        _parametric_resample!(
+            y_boot, family, fitted, σ_hat, w,
+            n_times, n_obs, rng
+        )
     elseif method == :nonparametric
         for j in 1:n_obs
             # Pool of usable residuals for this column, CENTERED before
@@ -645,8 +700,10 @@ function _resample_data(method::Symbol, family::AbstractLikelihood,
             # 17-residual pool and the n-vs-n−edf deficiency of residual
             # resampling, not the weighting; the group RATIO is the
             # discriminating statistic, which is why the test gates on it.)
-            pool = Float64[sqrt(w[i, j]) * resid[i, j]
-                           for i in 1:n_times if valid[i, j]]
+            pool = Float64[
+                sqrt(w[i, j]) * resid[i, j]
+                    for i in 1:n_times if valid[i, j]
+            ]
             pool .-= mean(pool)
             np = length(pool)
             for i in 1:n_times
@@ -661,7 +718,7 @@ function _resample_data(method::Symbol, family::AbstractLikelihood,
         valid[i, j] || (y_boot[i, j] = orig[i, j])
     end
 
-    y_boot
+    return y_boot
 end
 
 # ─── Parametric samplers per likelihood family ────────────────────
@@ -673,41 +730,50 @@ end
 # unweighted one.
 _boot_wi(w, i, j) = w[i, j] > 0 ? Float64(w[i, j]) : 1.0
 
-function _parametric_resample!(y::Matrix, ::GaussianLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, ::GaussianLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     # σ̂ is the unit-weight scale; this cell's sd is σ̂/√w.
     for j in 1:n_obs, i in 1:n_t
         y[i, j] = fitted[i, j] + σ_hat[j] / sqrt(_boot_wi(w, i, j)) * randn(rng)
     end
+    return
 end
 
-function _parametric_resample!(y::Matrix, ::PoissonLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, ::PoissonLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     # Replicate-count reading of the precision weight: y* = Poisson(wμ)/w has
     # mean μ and variance μ/w = V(μ)/w, the working variance `irls_weights`
     # already assumes.
     for j in 1:n_obs, i in 1:n_t
         wi = _boot_wi(w, i, j)
-        μ = max(fitted[i, j], 1e-10)
+        μ = max(fitted[i, j], 1.0e-10)
         y[i, j] = Float64(_sample_poisson(wi * μ, rng)) / wi
     end
+    return
 end
 
-function _parametric_resample!(y::Matrix, fam::NegativeBinomialLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::NegativeBinomialLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     θ = fam.theta
     for j in 1:n_obs, i in 1:n_t
         wi = _boot_wi(w, i, j)
-        μ = max(fitted[i, j], 1e-10)
+        μ = max(fitted[i, j], 1.0e-10)
         # Gamma-Poisson mixture: G ~ Gamma(wθ, μ/θ), then Y ~ Poisson(G),
         # divided by w. That is NegBin(mean = wμ, shape = wθ)/w, which has
         # mean μ and variance (wμ + (wμ)²/(wθ))/w² = (μ + μ²/θ)/w = V(μ)/w.
         g = _sample_gamma(wi * θ, μ / θ, rng)
         y[i, j] = Float64(_sample_poisson(g, rng)) / wi
     end
+    return
 end
 
 function _sample_lower_truncnorm_std(a::Float64, rng)
@@ -715,7 +781,7 @@ function _sample_lower_truncnorm_std(a::Float64, rng)
     # For a <= 0, standard normal rejection has acceptance rate >= 0.5.
     # For a > 0, Robert (1995) translated exponential proposal Exp(α) shifted to a
     # has acceptance rate >= 0.76 for all a > 0 and approaches 1 as a -> ∞.
-    if a <= 0.0
+    return if a <= 0.0
         while true
             z = randn(rng)
             z >= a && return z
@@ -731,9 +797,11 @@ function _sample_lower_truncnorm_std(a::Float64, rng)
     end
 end
 
-function _parametric_resample!(y::Matrix, fam::TruncatedNormalLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::TruncatedNormalLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     σ = fam.sigma
     lo = fam.lower
     for j in 1:n_obs, i in 1:n_t
@@ -744,29 +812,36 @@ function _parametric_resample!(y::Matrix, fam::TruncatedNormalLikelihood, fitted
         a = (lo - μ) / σ_eff
         y[i, j] = μ + σ_eff * _sample_lower_truncnorm_std(a, rng)
     end
+    return
 end
 
-function _parametric_resample!(y::Matrix, fam::GammaLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::GammaLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     ν = 1.0 / fam.phi
     for j in 1:n_obs, i in 1:n_t
         wi = _boot_wi(w, i, j)
-        μ = max(abs(fitted[i, j]), 1e-6)
+        μ = max(abs(fitted[i, j]), 1.0e-6)
         shape = wi * ν
         y[i, j] = _sample_gamma(shape, μ / shape, rng)
     end
+    return
 end
 
-function _parametric_resample!(y::Matrix, fam::LogNormalLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::LogNormalLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     σ = fam.sigma
     for j in 1:n_obs, i in 1:n_t
         wi = _boot_wi(w, i, j)
-        μ = max(abs(fitted[i, j]), 1e-6)
+        μ = max(abs(fitted[i, j]), 1.0e-6)
         y[i, j] = μ * exp((σ / sqrt(wi)) * randn(rng))
     end
+    return
 end
 
 function _sample_binomial(n::Int, p::Float64, rng)
@@ -782,21 +857,26 @@ function _sample_binomial(n::Int, p::Float64, rng)
     end
 end
 
-function _parametric_resample!(y::Matrix, fam::BinomialLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::BinomialLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     n = fam.n_trials
     for j in 1:n_obs, i in 1:n_t
         wi = _boot_wi(w, i, j)
-        p = clamp(fitted[i, j], 1e-6, 1.0 - 1e-6)
+        p = clamp(fitted[i, j], 1.0e-6, 1.0 - 1.0e-6)
         nw = max(1, round(Int, wi * n))
         y[i, j] = Float64(_sample_binomial(nw, p, rng)) / wi
     end
+    return
 end
 
-function _parametric_resample!(y::Matrix, fam::StudentTLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::StudentTLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     ν = fam.df; σ = fam.sigma
     for j in 1:n_obs, i in 1:n_t
         wi = _boot_wi(w, i, j)
@@ -804,24 +884,28 @@ function _parametric_resample!(y::Matrix, fam::StudentTLikelihood, fitted::Matri
         t_draw = randn(rng) / sqrt(2.0 * g / ν)
         y[i, j] = fitted[i, j] + (σ / sqrt(wi)) * t_draw
     end
+    return
 end
 
 # Fallback: use Gaussian residuals for unknown likelihood families
-function _parametric_resample!(y::Matrix, fam::AbstractLikelihood, fitted::Matrix,
-                               σ_hat::Vector, w::AbstractMatrix,
-                               n_t::Int, n_obs::Int, rng)
+function _parametric_resample!(
+        y::Matrix, fam::AbstractLikelihood, fitted::Matrix,
+        σ_hat::Vector, w::AbstractMatrix,
+        n_t::Int, n_obs::Int, rng
+    )
     @warn "bootstrap: no parametric sampler for $(typeof(fam)); " *
-          "falling back to Gaussian residual sampling" maxlog=1
+        "falling back to Gaussian residual sampling" maxlog = 1
     for j in 1:n_obs, i in 1:n_t
         y[i, j] = fitted[i, j] + σ_hat[j] / sqrt(_boot_wi(w, i, j)) * randn(rng)
     end
+    return
 end
 
 # ─── Distribution samplers (no Distributions.jl dependency) ───────
 
 """Sample from Poisson(μ) using inverse CDF (Knuth) for μ ≤ 30, normal approx for μ > 30."""
 function _sample_poisson(μ::Real, rng)
-    if μ <= 30.0
+    return if μ <= 30.0
         L = exp(-μ)
         k = 0; p = 1.0
         while true
@@ -852,4 +936,5 @@ function _sample_gamma(shape::Real, scale::Real, rng)
             return d * v * scale
         end
     end
+    return
 end

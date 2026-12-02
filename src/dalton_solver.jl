@@ -45,20 +45,24 @@ the raw statistic `calib_acc = Σ_n νᵀS⁻¹ν`.  These are what
 calibrated diffusion, matching the calibration `probsolve_filter` already
 applies for Fenrir.
 """
-function _dalton_reference(ode_fun!, p, u0::AbstractVector,
-                           tspan::Tuple{Float64,Float64},
-                           n_steps::Int, q::Int, sigma::Vector{Float64};
-                           interrogate::Symbol=:kramer,
-                           sqrt_filter::Bool=false)
-    sqrt_filter && return _sqrt_dalton_reference(ode_fun!, p, u0, tspan,
-                                                 n_steps, q, sigma;
-                                                 interrogate=interrogate)
+function _dalton_reference(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, q::Int, sigma::Vector{Float64};
+        interrogate::Symbol = :kramer,
+        sqrt_filter::Bool = false
+    )
+    sqrt_filter && return _sqrt_dalton_reference(
+        ode_fun!, p, u0, tspan,
+        n_steps, q, sigma;
+        interrogate = interrogate
+    )
     t_min, t_max = tspan
     dt = (t_max - t_min) / n_steps
     n_vars = length(u0); D = n_vars * q
     A, Qmat = _joint_ibm(dt, q, sigma)
     E0, E1 = _joint_selectors(n_vars, q)
-    V = Matrix(1e-10 * I, n_vars, n_vars)
+    V = Matrix(1.0e-10 * I, n_vars, n_vars)
 
     μf = _joint_init(ode_fun!, Float64.(u0), t_min, p, q)
     Σf = _joint_init_cov(n_vars, q, sigma, dt)
@@ -69,19 +73,21 @@ function _dalton_reference(ode_fun!, p, u0::AbstractVector,
     for n in 1:n_steps
         t_n = t_min + (t_max - t_min) * n / n_steps
         μp = A * μf; Σp = A * Σf * A' + Qmat; Σp = 0.5 * (Σp + Σp')
-        H, b = _joint_interrogate(ode_fun!, E0, E1, t_n, μp, p, n_vars;
-                                  method=interrogate)
+        H, b = _joint_interrogate(
+            ode_fun!, E0, E1, t_n, μp, p, n_vars;
+            method = interrogate
+        )
         zmean = H * μp + b
         S = H * Σp * H' + V; S = 0.5 * (S + S')
         logZ += logpdf_mvn(ztarget, zmean, S)
-        Sf = cholesky(Symmetric(S), check=false)
+        Sf = cholesky(Symmetric(S), check = false)
         Sinv = issuccess(Sf) ? inv(Sf) : pinv(S)
         calib_acc += dot(zmean, Sinv * zmean)   # ν = −zmean, so νᵀS⁻¹ν = zmeanᵀS⁻¹zmean
         K = (Σp * H') * Sinv
         μf = μp - K * zmean; Σf = Σp - K * H * Σp; Σf = 0.5 * (Σf + Σf')
     end
-    ssq = max(calib_acc / max(n_steps * n_vars, 1), 1e-12)
-    logZ, ssq, calib_acc
+    ssq = max(calib_acc / max(n_steps * n_vars, 1), 1.0e-12)
+    return logZ, ssq, calib_acc
 end
 
 """
@@ -94,20 +100,24 @@ data, RE-INTERROGATING the ODE at each step's data-informed predicted mean
 (the data-adaptive linearization of Wu & Lysy 2024). Returns the joint
 log-evidence `logp(Y,Z)`.
 """
-function _dalton_joint_evidence(ode_fun!, p, u0::AbstractVector,
-                                tspan::Tuple{Float64,Float64},
-                                n_steps::Int, q::Int, sigma::Vector{Float64},
-                                obs_data::Matrix{Float64}, obs_times::Vector{Float64},
-                                obs_to_state::Vector{Int}, obs_var::Float64;
-                                interrogate::Symbol=:kramer,
-                                sqrt_filter::Bool=false,
-                                ode_nugget::Float64=1e-10)
-    sqrt_filter && return _sqrt_dalton_joint_evidence(ode_fun!, p, u0, tspan,
-                                                      n_steps, q, sigma,
-                                                      obs_data, obs_times,
-                                                      obs_to_state, obs_var;
-                                                      interrogate=interrogate,
-                                                      ode_nugget=ode_nugget)
+function _dalton_joint_evidence(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, q::Int, sigma::Vector{Float64},
+        obs_data::Matrix{Float64}, obs_times::Vector{Float64},
+        obs_to_state::Vector{Int}, obs_var::Float64;
+        interrogate::Symbol = :kramer,
+        sqrt_filter::Bool = false,
+        ode_nugget::Float64 = 1.0e-10
+    )
+    sqrt_filter && return _sqrt_dalton_joint_evidence(
+        ode_fun!, p, u0, tspan,
+        n_steps, q, sigma,
+        obs_data, obs_times,
+        obs_to_state, obs_var;
+        interrogate = interrogate,
+        ode_nugget = ode_nugget
+    )
     t_min, t_max = tspan
     dt = (t_max - t_min) / n_steps
     n_vars = length(u0); D = n_vars * q
@@ -120,41 +130,50 @@ function _dalton_joint_evidence(ode_fun!, p, u0::AbstractVector,
     times = collect(range(t_min, t_max, length = n_steps + 1))
     n_t_obs = size(obs_data, 1); n_obs_vars = length(obs_to_state)
     obs_ind = _nearest_grid_indices(times, obs_times)
-    Dmats = [reshape([(c == (obs_to_state[j]-1)*q + 1) ? 1.0 : 0.0 for c in 1:D], 1, D)
-             for j in 1:n_obs_vars]
+    Dmats = [
+        reshape([(c == (obs_to_state[j] - 1) * q + 1) ? 1.0 : 0.0 for c in 1:D], 1, D)
+            for j in 1:n_obs_vars
+    ]
     Vobs = fill(obs_var, 1, 1)
     ztarget = zeros(n_vars)
     logEv = 0.0
 
-    function assimilate_data!(gi)
+    function assimilate_data(gi, μf_in, Σf_in, logEv_in)
+        μf_cur = μf_in
+        Σf_cur = Σf_in
+        logEv_cur = logEv_in
         for i in 1:n_t_obs
             obs_ind[i] == gi || continue
             for j in 1:n_obs_vars
-                Dj = Dmats[j]; y = [obs_data[i, j]]
-                μfo, Σfo = kalman_forecast(μf, Σf, zeros(1), Dj, Vobs)
-                logEv += logpdf_mvn(y, μfo, Σfo)
-                μf, Σf = kalman_update(μf, Σf, y, zeros(1), Dj, Vobs)
+                Dj = Dmats[j]
+                y = [obs_data[i, j]]
+                μfo, Σfo = kalman_forecast(μf_cur, Σf_cur, zeros(1), Dj, Vobs)
+                logEv_cur += logpdf_mvn(y, μfo, Σfo)
+                μf_cur, Σf_cur = kalman_update(μf_cur, Σf_cur, y, zeros(1), Dj, Vobs)
             end
         end
+        return μf_cur, Σf_cur, logEv_cur
     end
 
-    assimilate_data!(1)
+    μf, Σf, logEv = assimilate_data(1, μf, Σf, logEv)
     for n in 1:n_steps
         t_n = t_min + (t_max - t_min) * n / n_steps
         μp = A * μf; Σp = A * Σf * A' + Qmat; Σp = 0.5 * (Σp + Σp')
         # Data-adaptive: linearize at THIS pass's predicted mean, which has
         # been informed by all data assimilated so far.
-        H, b = _joint_interrogate(ode_fun!, E0, E1, t_n, μp, p, n_vars;
-                                  method=interrogate)
+        H, b = _joint_interrogate(
+            ode_fun!, E0, E1, t_n, μp, p, n_vars;
+            method = interrogate
+        )
         zmean = H * μp + b
         S = H * Σp * H' + V; S = 0.5 * (S + S')
         logEv += logpdf_mvn(ztarget, zmean, S)
-        Sf = cholesky(Symmetric(S), check=false)
+        Sf = cholesky(Symmetric(S), check = false)
         K = (Σp * H') * (issuccess(Sf) ? inv(Sf) : pinv(S))
         μf = μp - K * zmean; Σf = Σp - K * H * Σp; Σf = 0.5 * (Σf + Σf')
-        assimilate_data!(n + 1)
+        μf, Σf, logEv = assimilate_data(n + 1, μf, Σf, logEv)
     end
-    logEv
+    return logEv
 end
 
 # ─── DALTON log-likelihood ────────────────────────────────────────
@@ -192,24 +211,28 @@ defect magnitude (`−½·N·n_vars·log σ̂²`), and the difference stays boun
 Calibrating both passes with the same `σ̂²` keeps them on a common
 probability space, so the Bayes identity remains as valid as it was.
 """
-function _dalton_loglik(ode_fun!, p, u0::AbstractVector,
-                        tspan::Tuple{Float64, Float64},
-                        n_steps::Int, n_deriv::Int,
-                        sigma::Vector{Float64},
-                        obs_data::Matrix{Float64},
-                        obs_times::Vector{Float64},
-                        obs_to_state::Vector{Int},
-                        obs_var::Float64;
-                        interrogate::Symbol=:kramer,
-                        sqrt_filter::Bool=false)
+function _dalton_loglik(
+        ode_fun!, p, u0::AbstractVector,
+        tspan::Tuple{Float64, Float64},
+        n_steps::Int, n_deriv::Int,
+        sigma::Vector{Float64},
+        obs_data::Matrix{Float64},
+        obs_times::Vector{Float64},
+        obs_to_state::Vector{Int},
+        obs_var::Float64;
+        interrogate::Symbol = :kramer,
+        sqrt_filter::Bool = false
+    )
     q = n_deriv
     n_vars = length(u0)
 
     # Pass 1 (at the nominal scale): marginal evidence + the quasi-MLE
     # diffusion statistic.
-    logZ0, ssq, calib_acc = _dalton_reference(ode_fun!, p, u0, tspan, n_steps, q,
-                                              sigma; interrogate=interrogate,
-                                              sqrt_filter=sqrt_filter)
+    logZ0, ssq, calib_acc = _dalton_reference(
+        ode_fun!, p, u0, tspan, n_steps, q,
+        sigma; interrogate = interrogate,
+        sqrt_filter = sqrt_filter
+    )
     isfinite(ssq) || return -Inf
 
     # With the negligible ODE nugget the filter gains — hence the predicted
@@ -227,15 +250,17 @@ function _dalton_loglik(ode_fun!, p, u0::AbstractVector,
     # so the joint pass and rescaled marginal pass live on the same calibrated
     # linear-Gaussian state-space model (`_dalton_loglik == fenrir_loglik` on linear ODEs).
     sigma_c = sigma .* sqrt(ssq)
-    ode_nug = clamp(1e-10 * ssq, 1e-13, 1e-6)
-    logYZ = _dalton_joint_evidence(ode_fun!, p, u0, tspan, n_steps, q, sigma_c,
-                                   obs_data, obs_times, obs_to_state, obs_var;
-                                   interrogate=interrogate,
-                                   sqrt_filter=sqrt_filter,
-                                   ode_nugget=ode_nug)
+    ode_nug = clamp(1.0e-10 * ssq, 1.0e-13, 1.0e-6)
+    logYZ = _dalton_joint_evidence(
+        ode_fun!, p, u0, tspan, n_steps, q, sigma_c,
+        obs_data, obs_times, obs_to_state, obs_var;
+        interrogate = interrogate,
+        sqrt_filter = sqrt_filter,
+        ode_nugget = ode_nug
+    )
 
     ll = logYZ - logZ
-    isfinite(ll) ? ll : -Inf
+    return isfinite(ll) ? ll : -Inf
 end
 
 # ─── Solver dispatch ──────────────────────────────────────────────
@@ -289,9 +314,11 @@ masking-capable solvers (`LAML`, `GCVSolver`, `CollocationLAML`,
 `ProfileLikelihoodSolver`).
 """
 function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
-    _validate_problem(prob, "DaltonSolver"; require_continuous=true,
-                      reject_delays=true, delay_reason=
-                      "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t).")
+    _validate_problem(
+        prob, "DaltonSolver"; require_continuous = true,
+        reject_delays = true, delay_reason =
+            "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t)."
+    )
     _require_gaussian_likelihood(prob, "DaltonSolver")
     _reject_masked_data(prob, "DaltonSolver")
     verbose = alg.verbose
@@ -301,8 +328,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     n_t = length(prob.data_times)
 
     if verbose
-        @printf("DaltonSolver: n_steps=%d, n_deriv=%d, interrogate=%s\n",
-                alg.n_steps, alg.n_deriv, alg.interrogate)
+        @printf(
+            "DaltonSolver: n_steps=%d, n_deriv=%d, interrogate=%s\n",
+            alg.n_steps, alg.n_deriv, alg.interrogate
+        )
     end
 
     # Initialize parameters from approximators
@@ -319,7 +348,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
             obs_idx = findfirst(j -> prob.obs_to_state[j] == k, 1:n_obs)
             if obs_idx !== nothing
                 data_range = maximum(prob.data_values[:, obs_idx]) -
-                             minimum(prob.data_values[:, obs_idx])
+                    minimum(prob.data_values[:, obs_idx])
                 push!(sig, max(data_range * 0.01, 0.01))
             else
                 push!(sig, 1.0)
@@ -338,13 +367,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
         for j in 1:n_obs
             total_var += var(prob.data_values[:, j])
         end
-        max(total_var / n_obs * 0.01, 1e-4)
+        max(total_var / n_obs * 0.01, 1.0e-4)
     else
         alg.obs_var
     end
 
     if verbose
-        @printf("  σ (IBM scale): %s\n", string(round.(sigma, sigdigits=3)))
+        @printf("  σ (IBM scale): %s\n", string(round.(sigma, sigdigits = 3)))
         @printf("  obs_var: %.3g\n", obs_var)
         @printf("  %d approximator params\n", n_beta)
     end
@@ -356,8 +385,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     for approx in prob.approximators
         np = nparams(approx)
         if approx isa BSplineApproximator
-            knots_x = collect(range(approx.domain[1], approx.domain[2],
-                                    length=approx.nknots))
+            knots_x = collect(
+                range(
+                    approx.domain[1], approx.domain[2],
+                    length = approx.nknots
+                )
+            )
             S = spline_penalty_matrix(knots_x)
             push!(smooth_mats, S)
             push!(smooth_offsets, offset_acc)
@@ -402,7 +435,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
 
     n_smooth = length(smooth_mats)
     edf_total = NaN
-    smooth_lambdas = fill(0.1 / max(obs_var, 1e-6), n_smooth)
+    smooth_lambdas = fill(0.1 / max(obs_var, 1.0e-6), n_smooth)
 
     # ── Objective: negative DALTON log-likelihood + penalty ──
 
@@ -411,49 +444,53 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
         u0_cur = Float64.(_resolve_u0(prob, p_))
 
         function ode_rhs!(du, u, p_unused, t)
-            prob.dynamics!(du, u, p_, t)
+            return prob.dynamics!(du, u, p_, t)
         end
 
         try
-            ll = _dalton_loglik(ode_rhs!, nothing, u0_cur, prob.tspan,
-                                alg.n_steps, alg.n_deriv, sigma,
-                                Float64.(prob.data_values), Float64.(prob.data_times),
-                                prob.obs_to_state, obs_var;
-                                interrogate=alg.interrogate,
-                                sqrt_filter=alg.sqrt_filter)
+            ll = _dalton_loglik(
+                ode_rhs!, nothing, u0_cur, prob.tspan,
+                alg.n_steps, alg.n_deriv, sigma,
+                Float64.(prob.data_values), Float64.(prob.data_times),
+                prob.obs_to_state, obs_var;
+                interrogate = alg.interrogate,
+                sqrt_filter = alg.sqrt_filter
+            )
 
             if !isfinite(ll)
-                return 1e10
+                return 1.0e10
             end
 
             # Smoothing penalty for B-splines
             penalty = 0.0
             for (k, (S, off)) in enumerate(zip(smooth_mats, smooth_offsets))
                 np = size(S, 1)
-                β_k = β_[off+1:off+np]
+                β_k = β_[(off + 1):(off + np)]
                 penalty += smooth_lambdas[k] * dot(β_k, S * β_k)
             end
 
             return -ll + penalty
         catch e
             _is_program_error(e) && rethrow()
-            return 1e10
+            return 1.0e10
         end
     end
 
     # ── Stage 1: Nelder-Mead (robust exploration) ──
 
-    if verbose; @printf("\nStage 1: Nelder-Mead (derivative-free)...\n"); end
+    if verbose
+        @printf("\nStage 1: Nelder-Mead (derivative-free)...\n")
+    end
 
     result_nm = Optim.optimize(
         neg_loglik,
         beta,
         Optim.NelderMead(),
         Optim.Options(
-            iterations=alg.maxiters,
-            show_trace=verbose,
-            show_every=max(1, alg.maxiters ÷ 5),
-            f_reltol=1e-8,
+            iterations = alg.maxiters,
+            show_trace = verbose,
+            show_every = max(1, alg.maxiters ÷ 5),
+            f_reltol = 1.0e-8,
         )
     )
     beta_nm = Optim.minimizer(result_nm)
@@ -467,7 +504,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
 
     function fd_gradient(β_)
         g = zeros(length(β_))
-        ε = 1e-5
+        ε = 1.0e-5
         for i in eachindex(β_)
             β_p = copy(β_); β_p[i] += ε
             β_m = copy(β_); β_m[i] -= ε
@@ -480,25 +517,25 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
             end
         end
         gnorm = norm(g)
-        if gnorm > 1e6
-            g .*= 1e6 / gnorm
+        if gnorm > 1.0e6
+            g .*= 1.0e6 / gnorm
         end
-        g
+        return g
     end
 
     result = Optim.optimize(
         neg_loglik,
         fd_gradient,
         beta_nm,
-        Optim.LBFGS(linesearch=LineSearches.BackTracking()),
+        Optim.LBFGS(linesearch = LineSearches.BackTracking()),
         Optim.Options(
-            iterations=alg.maxiters,
-            show_trace=verbose,
-            show_every=max(1, alg.maxiters ÷ 10),
-            g_tol=1e-6,
-            f_reltol=1e-10,
+            iterations = alg.maxiters,
+            show_trace = verbose,
+            show_every = max(1, alg.maxiters ÷ 10),
+            g_tol = 1.0e-6,
+            f_reltol = 1.0e-10,
         );
-        inplace=false
+        inplace = false
     )
     beta_opt = Optim.minimizer(result)
     final_neg_loglik = Optim.minimum(result)
@@ -515,12 +552,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
                 p_ = build_autodiff_param_struct(prob, β_)
                 u0_ = prob.u0 isa Function ? prob.u0(p_) : prob.u0
                 ode_fn = ODEFunction{true, SciMLBase.FullSpecialize}(
-                    (du, u, params, t) -> prob.dynamics!(du, u, p_, t))
+                    (du, u, params, t) -> prob.dynamics!(du, u, p_, t)
+                )
                 sol_ad = OrdinaryDiffEq.solve(
                     ODEProblem(ode_fn, eltype(β_).(u0_), prob.tspan, nothing),
                     prob.ode_solver;
-                    saveat=prob.data_times, abstol=1e-7, reltol=1e-7,
-                    maxiters=100000, verbose=_quiet_solve())
+                    saveat = prob.data_times, abstol = 1.0e-7, reltol = 1.0e-7,
+                    maxiters = 100000, verbose = _quiet_solve()
+                )
                 pred = eltype(β_)[]
                 for j in 1:n_obs
                     sk = prob.obs_to_state[j]
@@ -528,7 +567,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
                         push!(pred, i <= length(sol_ad.t) ? sol_ad[sk, i] : eltype(β_)(0))
                     end
                 end
-                pred
+                return pred
             end
 
             J_ad = try
@@ -538,8 +577,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
                 nd = length(pred_b)
                 J_fd = zeros(nd, n_beta)
                 for j in 1:n_beta
-                    bp = copy(beta_opt); bp[j] += 1e-6
-                    J_fd[:, j] .= (pred_vec_d(bp) .- pred_b) ./ 1e-6
+                    bp = copy(beta_opt); bp[j] += 1.0e-6
+                    J_fd[:, j] .= (pred_vec_d(bp) .- pred_b) ./ 1.0e-6
                 end
                 J_fd
             end
@@ -548,25 +587,25 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
             mu_vec = Float64.(pred_vec_d(beta_opt))
             n_data = length(y_vec)
             JWJ_ll = (J_ad' * J_ad) ./ obs_var
-            σ²_hat = sum((y_vec .- mu_vec).^2) / max(n_data - sum(s -> size(s,1), smooth_mats), 1.0)
+            σ²_hat = sum((y_vec .- mu_vec) .^ 2) / max(n_data - sum(s -> size(s, 1), smooth_mats), 1.0)
             disp_ratio = max(σ²_hat / obs_var, 1.0)
 
             for (k, (S, off)) in enumerate(zip(smooth_mats, smooth_offsets))
                 np_k = size(S, 1)
-                β_k = beta_opt[off+1:off+np_k]
+                β_k = beta_opt[(off + 1):(off + np_k)]
                 bSb = dot(β_k, S * β_k)
                 S_full = zeros(n_beta, n_beta)
                 for (kk, (Sk, offk)) in enumerate(zip(smooth_mats, smooth_offsets))
-                    npk = size(Sk, 1); idx = (offk+1):(offk+npk)
+                    npk = size(Sk, 1); idx = (offk + 1):(offk + npk)
                     S_full[idx, idx] .+= (2.0 * smooth_lambdas[kk]) .* Sk
                 end
                 H_hat = JWJ_ll + S_full
                 H_inv = _safe_inv(H_hat)
-                idx_k = (off+1):(off+np_k)
+                idx_k = (off + 1):(off + np_k)
                 r_k = _rank_penalty(S)
                 trHS = tr(H_inv[idx_k, idx_k] * S)
                 edf_k = r_k - (2.0 * smooth_lambdas[k]) * trHS
-                lam_new = if bSb > 1e-30
+                lam_new = if bSb > 1.0e-30
                     if edf_k > 0
                         lf = 0.5 * disp_ratio * edf_k / bSb
                         isfinite(lf) ? lf : smooth_lambdas[k]
@@ -580,17 +619,23 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
                 edf_total = clamp(tr(H_inv * JWJ_ll), 1.0, Float64(n_beta))
             end
 
-            if verbose; @printf("  FS cycle %d: λ = %s\n", fs_cycle, round.(smooth_lambdas, sigdigits=3)); end
+            if verbose
+                @printf("  FS cycle %d: λ = %s\n", fs_cycle, round.(smooth_lambdas, sigdigits = 3))
+            end
 
-            result_re = Optim.optimize(neg_loglik, fd_gradient, beta_opt,
-                Optim.LBFGS(linesearch=LineSearches.BackTracking()),
-                Optim.Options(iterations=alg.maxiters ÷ 2, g_tol=1e-6, f_reltol=1e-10, show_trace=false);
-                inplace=false)
+            result_re = Optim.optimize(
+                neg_loglik, fd_gradient, beta_opt,
+                Optim.LBFGS(linesearch = LineSearches.BackTracking()),
+                Optim.Options(iterations = alg.maxiters ÷ 2, g_tol = 1.0e-6, f_reltol = 1.0e-10, show_trace = false);
+                inplace = false
+            )
             result = result_re
             beta_opt = Optim.minimizer(result_re)
             final_neg_loglik = Optim.minimum(result_re)
         end
-        if verbose; @printf("  Final λ: %s\n", round.(smooth_lambdas, sigdigits=3)); end
+        if verbose
+            @printf("  Final λ: %s\n", round.(smooth_lambdas, sigdigits = 3))
+        end
     end
 
     # ── Build solution ──
@@ -598,7 +643,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     p_opt = build_param_struct(prob, beta_opt)
 
     function ode_rhs_opt!(du, u, p_unused, t)
-        prob.dynamics!(du, u, p_opt, t)
+        return prob.dynamics!(du, u, p_opt, t)
     end
 
     # Probabilistic solve for smooth posterior at optimal params
@@ -606,7 +651,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     μ_smooth, Σ_smooth, times = probsolve(
         ode_rhs_opt!, nothing, u0_opt,
         prob.tspan, alg.n_steps, alg.n_deriv, sigma;
-        interrogate=alg.interrogate, sqrt_filter=alg.sqrt_filter)
+        interrogate = alg.interrogate, sqrt_filter = alg.sqrt_filter
+    )
 
     # Extract fitted values and data loss
     pred = zeros(n_t, n_obs)
@@ -625,7 +671,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_opt[offset+1:offset+np]
+        params_k = beta_opt[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -636,7 +682,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta_opt[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta_opt[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
@@ -652,11 +698,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
     end
 
     if verbose
-        @printf("\nFinal: data_SS=%.5g -loglik=%.5g\n",
-                data_loss, Optim.minimum(result))
+        @printf(
+            "\nFinal: data_SS=%.5g -loglik=%.5g\n",
+            data_loss, Optim.minimum(result)
+        )
     end
 
-    PSMSolution(
+    return PSMSolution(
         params,
         final_neg_loglik,                 # penalized negative loglik at returned β
         data_loss,
@@ -667,13 +715,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::DaltonSolver)
         Float64.(prob.data_times),
         uf_evals,
         (
-            converged=Optim.converged(result),
-            iterations=Optim.iterations(result),
-            neg_loglik=final_neg_loglik,
-            method=:dalton,
-            obs_var=obs_var,
-            sigma=sigma,
-            sol_variance=sol_var,
+            converged = Optim.converged(result),
+            iterations = Optim.iterations(result),
+            neg_loglik = final_neg_loglik,
+            method = :dalton,
+            obs_var = obs_var,
+            sigma = sigma,
+            sol_variance = sol_var,
         )
     )
 end

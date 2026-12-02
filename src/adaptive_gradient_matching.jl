@@ -46,7 +46,7 @@ function rbf_kernel_with_derivs(times::Vector{Float64}, σ²::Float64, ℓ::Floa
         Kstarstar[i, j] = inv_ℓ² * (1.0 - d² * inv_ℓ²) * kval
     end
 
-    K, Kstar, Kstarstar
+    return K, Kstar, Kstarstar
 end
 
 """
@@ -77,7 +77,7 @@ function matern32_kernel_with_derivs(times::Vector{Float64}, σ²::Float64, ℓ:
         Kstarstar[i, j] = 3.0 * σ² * inv_ℓ^2 * (1.0 - sr) * exp_sr
     end
 
-    K, Kstar, Kstarstar
+    return K, Kstar, Kstarstar
 end
 
 """
@@ -107,11 +107,13 @@ function matern52_kernel_with_derivs(times::Vector{Float64}, σ²::Float64, ℓ:
         Kstarstar[i, j] = (5.0 / 3.0) * σ² * inv_ℓ2 * (1.0 + sr - sr^2) * exp_sr
     end
 
-    K, Kstar, Kstarstar
+    return K, Kstar, Kstarstar
 end
 
-function _gp_kernel_with_derivs(times::Vector{Float64}, σ²::Float64, ℓ::Float64,
-                                kernel::Symbol)
+function _gp_kernel_with_derivs(
+        times::Vector{Float64}, σ²::Float64, ℓ::Float64,
+        kernel::Symbol
+    )
     if kernel == :matern52
         return matern52_kernel_with_derivs(times, σ², ℓ)
     elseif kernel == :matern32
@@ -131,11 +133,13 @@ likelihood for a single state variable.
 
 Returns: (σ², ℓ, σ_n²)
 """
-function optimize_gp_hyperparams(times::Vector{Float64}, y::Vector{Float64},
-                                  kernel::Symbol; verbose::Bool=false)
+function optimize_gp_hyperparams(
+        times::Vector{Float64}, y::Vector{Float64},
+        kernel::Symbol; verbose::Bool = false
+    )
     n = length(times)
     time_span = times[end] - times[1]
-    y_var = max(var(y), 1e-10)
+    y_var = max(var(y), 1.0e-10)
 
     best_σ² = y_var
     best_ℓ = time_span / 5.0
@@ -148,7 +152,7 @@ function optimize_gp_hyperparams(times::Vector{Float64}, y::Vector{Float64},
         ℓ_try = time_span * ℓ_frac
         for σ_mult in [0.5, 1.0, 2.0]
             σ²_try = σ_mult * y_var
-            for σn_frac in [1e-4, 1e-3, 1e-2, 5e-2, 0.1]
+            for σn_frac in [1.0e-4, 1.0e-3, 1.0e-2, 5.0e-2, 0.1]
                 σn²_try = σn_frac * y_var
                 K, _, _ = _gp_kernel_with_derivs(times, σ²_try, ℓ_try, kernel)
                 Ky = K + σn²_try * I(n)
@@ -172,11 +176,13 @@ function optimize_gp_hyperparams(times::Vector{Float64}, y::Vector{Float64},
     end
 
     if verbose
-        println("  GP hyperparams: σ²=$(round(best_σ², sigdigits=3)) " *
-                "ℓ=$(round(best_ℓ, sigdigits=3)) σ_n²=$(round(best_σn², sigdigits=3))")
+        println(
+            "  GP hyperparams: σ²=$(round(best_σ², sigdigits = 3)) " *
+                "ℓ=$(round(best_ℓ, sigdigits = 3)) σ_n²=$(round(best_σn², sigdigits = 3))"
+        )
     end
 
-    best_σ², best_ℓ, best_σn²
+    return best_σ², best_ℓ, best_σn²
 end
 
 # ─── GP gradient inference ───────────────────────────────────────
@@ -190,10 +196,12 @@ Given observations y at times t with GP hyperparameters (σ², ℓ, σ_n²):
 
 Also returns the smoothed state: x = K (K + σ_n² I)⁻¹ y
 """
-function gp_gradient_inference(times::Vector{Float64}, y::Vector{Float64},
-                                σ²::Float64, ℓ::Float64, σn²::Float64,
-                                kernel::Symbol;
-                                keep::Union{Nothing,AbstractVector{Int}}=nothing)
+function gp_gradient_inference(
+        times::Vector{Float64}, y::Vector{Float64},
+        σ²::Float64, ℓ::Float64, σn²::Float64,
+        kernel::Symbol;
+        keep::Union{Nothing, AbstractVector{Int}} = nothing
+    )
     n = length(times)
 
     K, Kstar, Kstarstar = if kernel == :matern32
@@ -210,7 +218,7 @@ function gp_gradient_inference(times::Vector{Float64}, y::Vector{Float64},
     # `nothing` (or a full index set) takes the original code path unchanged.
     if keep !== nothing && length(keep) < n
         Kkk = K[keep, keep]
-        C = cholesky(Symmetric(Kkk + σn² * I(length(keep)) + 1e-10 * I(length(keep))))
+        C = cholesky(Symmetric(Kkk + σn² * I(length(keep)) + 1.0e-10 * I(length(keep))))
         α = C \ y
         x_smooth = K[:, keep] * α
         grad_mean = Kstar[:, keep] * α
@@ -218,14 +226,14 @@ function gp_gradient_inference(times::Vector{Float64}, y::Vector{Float64},
         grad_cov = Kstarstar - V' * V
         grad_cov = Symmetric(grad_cov)
         eig = eigen(grad_cov)
-        eig_vals = max.(eig.values, 1e-10)
+        eig_vals = max.(eig.values, 1.0e-10)
         return x_smooth, grad_mean,
-               Symmetric(eig.vectors * Diagonal(eig_vals) * eig.vectors')
+            Symmetric(eig.vectors * Diagonal(eig_vals) * eig.vectors')
     end
 
     # K_y = K + σ_n² I
     Ky = K + σn² * I(n)
-    C = cholesky(Symmetric(Ky + 1e-10 * I(n)))
+    C = cholesky(Symmetric(Ky + 1.0e-10 * I(n)))
 
     # Smoothed state: x = K (K + σ_n² I)⁻¹ y
     α = C \ y  # α = (K + σ_n² I)⁻¹ y
@@ -241,10 +249,10 @@ function gp_gradient_inference(times::Vector{Float64}, y::Vector{Float64},
     # Ensure positive definiteness
     grad_cov = Symmetric(grad_cov)
     eig = eigen(grad_cov)
-    eig_vals = max.(eig.values, 1e-10)
+    eig_vals = max.(eig.values, 1.0e-10)
     grad_cov = Symmetric(eig.vectors * Diagonal(eig_vals) * eig.vectors')
 
-    x_smooth, grad_mean, grad_cov
+    return x_smooth, grad_mean, grad_cov
 end
 
 # ─── Adaptive Gradient Matching loss ─────────────────────────────
@@ -258,13 +266,15 @@ For each state k (with a Gamma prior on the mismatch variance γ_k):
 
 Total loss = -Σ_k L_k  (negative because we minimize)
 """
-function agm_loss(prob::PSMProblem, beta::AbstractVector,
-                  log_gamma::AbstractVector,
-                  times::Vector{Float64}, x_smooth::Matrix{Float64},
-                  grad_means::Matrix{Float64},
-                  A_eigvals::Vector{Vector{Float64}},
-                  A_eigvecs::Vector{Matrix{Float64}};
-                  smoothing_lambda::Float64=1.0)
+function agm_loss(
+        prob::PSMProblem, beta::AbstractVector,
+        log_gamma::AbstractVector,
+        times::Vector{Float64}, x_smooth::Matrix{Float64},
+        grad_means::Matrix{Float64},
+        A_eigvals::Vector{Vector{Float64}},
+        A_eigvecs::Vector{Matrix{Float64}};
+        smoothing_lambda::Float64 = 1.0
+    )
     K_states = size(x_smooth, 2)
     T_pts = length(times)
     T = promote_type(eltype(beta), eltype(log_gamma))
@@ -281,7 +291,7 @@ function agm_loss(prob::PSMProblem, beta::AbstractVector,
             prob.dynamics!(du, u, p, times[i])
         catch e
             _is_program_error(e) && rethrow()
-            return T(1e10)
+            return T(1.0e10)
         end
         F[i, :] .= du
     end
@@ -296,7 +306,7 @@ function agm_loss(prob::PSMProblem, beta::AbstractVector,
 
         # Shifted eigenvalues: λ_A + γ (clamp for numerical safety)
         shifted_eig = T.(λ_A) .+ gamma[k]
-        shifted_eig = max.(shifted_eig, T(1e-8))
+        shifted_eig = max.(shifted_eig, T(1.0e-8))
 
         residual = f_k - m_k
         Vt_r = T.(V') * residual
@@ -314,7 +324,7 @@ function agm_loss(prob::PSMProblem, beta::AbstractVector,
         # constraint becomes infinitely tight and overfits). The scale is set
         # to the mean eigenvalue of A_k, the natural variance scale, so the
         # prior is uninformative relative to the data term.
-        γ_scale = max(sum(λ_A) / length(λ_A), T(1e-6))
+        γ_scale = max(sum(λ_A) / length(λ_A), T(1.0e-6))
         ll_k += log(gamma[k]) - gamma[k] / T(γ_scale)
         total_loss -= ll_k
     end
@@ -324,11 +334,15 @@ function agm_loss(prob::PSMProblem, beta::AbstractVector,
         offset = 0
         for approx in prob.approximators
             np = nparams(approx)
-            beta_k = beta[offset+1:offset+np]
+            beta_k = beta[(offset + 1):(offset + np)]
             offset += np
             S = if approx isa BSplineApproximator
-                knots_x = collect(range(approx.domain[1], approx.domain[2],
-                                        length=approx.nknots))
+                knots_x = collect(
+                    range(
+                        approx.domain[1], approx.domain[2],
+                        length = approx.nknots
+                    )
+                )
                 spline_penalty_matrix(knots_x)
             else
                 penalty_matrix(approx)
@@ -339,7 +353,7 @@ function agm_loss(prob::PSMProblem, beta::AbstractVector,
         end
     end
 
-    total_loss
+    return total_loss
 end
 
 # ─── Population MCMC (Dondelinger et al. 2013) ───────────────────
@@ -352,14 +366,22 @@ end
 # fixed at their marginal-likelihood grid-search values.
 
 function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
-    prob.discrete && error("AdaptiveGradientMatching: population MCMC " *
-                           "(n_samples > 0) requires a continuous-time problem")
-    any(a -> a isa Union{NeuralApproximator,KANApproximator}, prob.approximators) &&
-        error("AdaptiveGradientMatching population MCMC does not support " *
-              "NeuralApproximator or KANApproximator; use the MAP mode or AdamSolver.")
+    prob.discrete && error(
+        "AdaptiveGradientMatching: population MCMC " *
+            "(n_samples > 0) requires a continuous-time problem"
+    )
+    any(a -> a isa Union{NeuralApproximator, KANApproximator}, prob.approximators) &&
+        error(
+        "AdaptiveGradientMatching population MCMC does not support " *
+            "NeuralApproximator or KANApproximator; use the MAP mode or AdamSolver."
+    )
     alg.n_chains >= 2 ||
-        throw(ArgumentError("AdaptiveGradientMatching: population MCMC needs " *
-                            "n_chains ≥ 2 (got $(alg.n_chains))"))
+        throw(
+        ArgumentError(
+            "AdaptiveGradientMatching: population MCMC needs " *
+                "n_chains ≥ 2 (got $(alg.n_chains))"
+        )
+    )
     verbose = alg.verbose
     _require_gaussian_likelihood(prob, "AdaptiveGradientMatching")
     times = Float64.(prob.data_times)
@@ -368,7 +390,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
     K_states = length(u0_vec)
     n_obs = size(prob.data_values, 2)
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
     obs_of_state = Dict{Int, Vector{Int}}()
     for j in 1:n_obs
         push!(get!(obs_of_state, prob.obs_to_state[j], Int[]), j)
@@ -389,13 +411,13 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
         K, Kstar, Kstarstar = alg.kernel == :matern32 ?
             matern32_kernel_with_derivs(times, σ², ℓ) :
             rbf_kernel_with_derivs(times, σ², ℓ)
-        jitter = 1e-6 * σ²
+        jitter = 1.0e-6 * σ²
         C = cholesky(Symmetric(K + jitter * I))
         Pk = Matrix(inv(C))
         Dk = Kstar * Pk
-        A = Kstarstar - Kstar * (C \ Kstar') 
+        A = Kstarstar - Kstar * (C \ Kstar')
         E = eigen(Symmetric(0.5 * (A + A')))
-        Pk, Matrix(C.L), Dk, max.(E.values, 1e-10), E.vectors
+        return Pk, Matrix(C.L), Dk, max.(E.values, 1.0e-10), E.vectors
     end
 
     obs_states = sort(collect(keys(obs_of_state)))
@@ -405,11 +427,15 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
         # the NaN then reaches every state matrix and the initial trajectory.
         jc1 = obs_of_state[sk][1]
         keep_sk = usable_rows(prob, jc1)
-        isempty(keep_sk) && error("AdaptiveGradientMatching: observation " *
-            "column $jc1 is entirely masked; state $sk has no usable data.")
+        isempty(keep_sk) && error(
+            "AdaptiveGradientMatching: observation " *
+                "column $jc1 is entirely masked; state $sk has no usable data."
+        )
         y = Float64.(prob.data_values[keep_sk, jc1])
-        σ², ℓ, σn² = optimize_gp_hyperparams(times[keep_sk], y .- mean(y), alg.kernel;
-                                             verbose=verbose)
+        σ², ℓ, σn² = optimize_gp_hyperparams(
+            times[keep_sk], y .- mean(y), alg.kernel;
+            verbose = verbose
+        )
         gp_hyperparams[sk] = (σ², ℓ, σn²)
         sigma_n2[sk] = σn²
         m_center[sk] = mean(y)
@@ -421,11 +447,13 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             rbf_kernel_with_derivs(times, σ², ℓ)
         if length(keep_sk) == length(times)
             x_init[:, sk] = m_center[sk] .+
-                            K * (cholesky(Symmetric(K + σn² * I)) \ (y .- m_center[sk]))
+                K * (cholesky(Symmetric(K + σn² * I)) \ (y .- m_center[sk]))
         else
             x_init[:, sk] = m_center[sk] .+
-                K[:, keep_sk] * (cholesky(Symmetric(K[keep_sk, keep_sk] + σn² * I)) \
-                                 (y .- m_center[sk]))
+                K[:, keep_sk] * (
+                cholesky(Symmetric(K[keep_sk, keep_sk] + σn² * I)) \
+                    (y .- m_center[sk])
+            )
         end
     end
     ℓ_bar = mean(gp_hyperparams[sk][2] for sk in obs_states)
@@ -437,7 +465,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
         P[k], Lp[k], D[k], A_vals[k], A_vecs[k] = mcmc_state_matrices(σ²_bar, ℓ_bar)
         x_init[:, k] .= u0_vec[k]
     end
-    γ_scale = [max(mean(A_vals[k]), 1e-6) for k in 1:K_states]
+    γ_scale = [max(mean(A_vals[k]), 1.0e-6) for k in 1:K_states]
 
     # ── β structure ──────────────────────────────────────────────
     beta0 = Float64[]
@@ -450,7 +478,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
         for approx in prob.approximators
             np = nparams(approx)
             S = penalty_matrix(approx)
-            S !== nothing && push!(S_blocks, (offset+1:offset+np, Matrix{Float64}(S)))
+            S !== nothing && push!(S_blocks, ((offset + 1):(offset + np), Matrix{Float64}(S)))
             offset += np
         end
     end
@@ -465,10 +493,10 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             prob.dynamics!(du_init, x_init[i, :], p_init, times[i])
             resids[i] = du_init[k] - dot(D[k][i, :], x_init[:, k] .- m_center[k])
         end
-        mm_var[k] = max(var(resids), 1e-4)
+        mm_var[k] = max(var(resids), 1.0e-4)
     end
     smoothing_lambda = 0.01 * mean(mm_var)
-    lg0 = log.(max.(0.1 .* alg.gamma_init .* mm_var, 1e-8))
+    lg0 = log.(max.(0.1 .* alg.gamma_init .* mm_var, 1.0e-8))
 
     # ── Log-density pieces ───────────────────────────────────────
     # ODE product-of-experts term (untempered; also drives exchange moves).
@@ -497,11 +525,13 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             shifted = A_vals[k] .+ γ
             ll += -0.5 * sum(abs2.(Vt_r) ./ shifted) - 0.5 * sum(log.(shifted))
         end
-        isfinite(ll) ? ll : -Inf
+        return isfinite(ll) ? ll : -Inf
     end
 
-    agm_keep = Dict{Int,Vector{Int}}(j => usable_rows(prob, j)
-                                     for j in 1:size(prob.data_values, 2))
+    agm_keep = Dict{Int, Vector{Int}}(
+        j => usable_rows(prob, j)
+            for j in 1:size(prob.data_values, 2)
+    )
 
     # Data + GP prior + γ prior (in log space, incl. Jacobian) + β smoothing.
     # Conventions (shared with the MAP path): with several data columns per
@@ -523,7 +553,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
                     rows = agm_keep[j]
                     if length(rows) == size(prob.data_values, 1)
                         lp -= 0.5 / sigma_n2[k] *
-                              sum(abs2, prob.data_values[:, j] .- X[:, k])
+                            sum(abs2, prob.data_values[:, j] .- X[:, k])
                     else
                         acc = 0.0
                         for i in rows
@@ -541,7 +571,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             bk = @view beta[idx]
             lp -= smoothing_lambda * dot(bk, S * bk)
         end
-        lp
+        return lp
     end
 
     # ── Chains ───────────────────────────────────────────────────
@@ -553,10 +583,12 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
     ode_ch = [ode_loglik(X_ch[c], beta_ch[c], lg_ch[c]) for c in 1:C]
     base_ch = [base_logp(X_ch[c], beta_ch[c], lg_ch[c]) for c in 1:C]
     isfinite(base_ch[C] + ode_ch[C]) ||
-        error("AdaptiveGradientMatching: the target density is not finite at " *
-              "the initial state — the dynamics return non-finite values on " *
-              "the GP-smoothed trajectory. Check the dynamics/approximator " *
-              "domains.")
+        error(
+        "AdaptiveGradientMatching: the target density is not finite at " *
+            "the initial state — the dynamics return non-finite values on " *
+            "the GP-smoothed trajectory. Check the dynamics/approximator " *
+            "domains."
+    )
     # Adaptive step sizes per chain: states (per state), β, log γ
     sx = [fill(0.05, K_states) for _ in 1:C]
     sb = fill(0.05, C)
@@ -570,8 +602,10 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
     X_mean = zeros(T_pts, K_states)
 
     if verbose
-        println("AGM population MCMC: $C chains, $n_sweeps sweeps " *
-                "($(burnin) burn-in), $n_beta β, $K_states states")
+        println(
+            "AGM population MCMC: $C chains, $n_sweeps sweeps " *
+                "($(burnin) burn-in), $n_beta β, $K_states states"
+        )
     end
 
     for sweep in 1:n_sweeps
@@ -585,7 +619,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
                 ode_p = ode_loglik(Xp, beta_ch[c], lg_ch[c])
                 base_p = base_logp(Xp, beta_ch[c], lg_ch[c])
                 if log(rand(rng)) < (base_p + t_c * ode_p) -
-                                    (base_ch[c] + t_c * ode_ch[c])
+                        (base_ch[c] + t_c * ode_ch[c])
                     X_ch[c] = Xp; ode_ch[c] = ode_p; base_ch[c] = base_p
                     c == C && (acc[1] += 1)
                     adapting && (sx[c][k] *= exp(0.05))
@@ -599,7 +633,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             ode_p = ode_loglik(X_ch[c], bp, lg_ch[c])
             base_p = base_logp(X_ch[c], bp, lg_ch[c])
             if log(rand(rng)) < (base_p + t_c * ode_p) -
-                                (base_ch[c] + t_c * ode_ch[c])
+                    (base_ch[c] + t_c * ode_ch[c])
                 beta_ch[c] = bp; ode_ch[c] = ode_p; base_ch[c] = base_p
                 c == C && (acc[2] += 1)
                 adapting && (sb[c] *= exp(0.05))
@@ -612,7 +646,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             ode_p = ode_loglik(X_ch[c], beta_ch[c], lgp)
             base_p = base_logp(X_ch[c], beta_ch[c], lgp)
             if log(rand(rng)) < (base_p + t_c * ode_p) -
-                                (base_ch[c] + t_c * ode_ch[c])
+                    (base_ch[c] + t_c * ode_ch[c])
                 lg_ch[c] = lgp; ode_ch[c] = ode_p; base_ch[c] = base_p
                 c == C && (acc[3] += 1)
                 adapting && (sg[c] *= exp(0.05))
@@ -641,19 +675,23 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
             X_mean .+= X_ch[C]
         end
         if verbose && sweep % max(1, n_sweeps ÷ 10) == 0
-            println("  sweep $sweep/$n_sweeps  cold-chain logp=" *
-                    "$(round(base_ch[C] + ode_ch[C], sigdigits=6))")
+            println(
+                "  sweep $sweep/$n_sweeps  cold-chain logp=" *
+                    "$(round(base_ch[C] + ode_ch[C], sigdigits = 6))"
+            )
         end
     end
     X_mean ./= alg.n_samples
-    beta_mean = vec(mean(beta_samples, dims=1))
-    gamma_mean = vec(mean(gamma_samples, dims=1))
+    beta_mean = vec(mean(beta_samples, dims = 1))
+    gamma_mean = vec(mean(gamma_samples, dims = 1))
 
     if verbose
-        println("  acceptance: X=$(round(acc[1]/tot[1], digits=2)) " *
-                "β=$(round(acc[2]/tot[2], digits=2)) " *
-                "γ=$(round(acc[3]/tot[3], digits=2)) " *
-                "swap=$(round(acc[4]/tot[4], digits=2))")
+        println(
+            "  acceptance: X=$(round(acc[1] / tot[1], digits = 2)) " *
+                "β=$(round(acc[2] / tot[2], digits = 2)) " *
+                "γ=$(round(acc[3] / tot[3], digits = 2)) " *
+                "swap=$(round(acc[4] / tot[4], digits = 2))"
+        )
     end
 
     # ── Build solution from the cold chain ───────────────────────
@@ -667,7 +705,7 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_mean[offset+1:offset+np]
+        params_k = beta_mean[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -676,36 +714,42 @@ function _agm_population_mcmc(prob::PSMProblem, alg::AdaptiveGradientMatching)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta_mean[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta_mean[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
-    PSMSolution(params, -(base_ch[C] + ode_ch[C]), data_loss,
-                Float64(n_beta), gamma_mean,
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (method=:adaptive_gradient_matching,
-                 sampler=:population_mcmc,
-                 # Present so that `convergence.simulation_failed` is
-                 # readable on EVERY AdaptiveGradientMatching solution
-                 # rather than raising a FieldError on this path. `false`
-                 # is the honest value: `pred` above comes from `X_mean`,
-                 # the posterior mean of the jointly sampled state block,
-                 # so this path never runs a reporting simulation and has
-                 # nothing that can fail.
-                 simulation_failed=false,
-                 converged=false,
-                 reason=:maxiters,
-                 iterations=alg.n_samples,
-                 gp_hyperparams=gp_hyperparams,
-                 gamma=gamma_mean,
-                 beta_samples=beta_samples,
-                 gamma_samples=gamma_samples,
-                 n_chains=C,
-                 temperatures=temps,
-                 accept_rates=(x=acc[1]/max(tot[1],1), beta=acc[2]/max(tot[2],1),
-                               gamma=acc[3]/max(tot[3],1), swap=acc[4]/max(tot[4],1))))
+    return PSMSolution(
+        params, -(base_ch[C] + ode_ch[C]), data_loss,
+        Float64(n_beta), gamma_mean,
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            method = :adaptive_gradient_matching,
+            sampler = :population_mcmc,
+            # Present so that `convergence.simulation_failed` is
+            # readable on EVERY AdaptiveGradientMatching solution
+            # rather than raising a FieldError on this path. `false`
+            # is the honest value: `pred` above comes from `X_mean`,
+            # the posterior mean of the jointly sampled state block,
+            # so this path never runs a reporting simulation and has
+            # nothing that can fail.
+            simulation_failed = false,
+            converged = false,
+            reason = :maxiters,
+            iterations = alg.n_samples,
+            gp_hyperparams = gp_hyperparams,
+            gamma = gamma_mean,
+            beta_samples = beta_samples,
+            gamma_samples = gamma_samples,
+            n_chains = C,
+            temperatures = temps,
+            accept_rates = (
+                x = acc[1] / max(tot[1], 1), beta = acc[2] / max(tot[2], 1),
+                gamma = acc[3] / max(tot[3], 1), swap = acc[4] / max(tot[4], 1),
+            ),
+        )
+    )
 end
 
 # ─── Main solver ─────────────────────────────────────────────────
@@ -739,7 +783,7 @@ population-MCMC sampler over states, parameters, and mismatch variances
 `PSMSolution` with fitted parameters, trajectory, and unknown functions.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
-    _validate_problem(prob, "AdaptiveGradientMatching"; reject_delays=true)
+    _validate_problem(prob, "AdaptiveGradientMatching"; reject_delays = true)
     _require_gaussian_likelihood(prob, "AdaptiveGradientMatching")
     alg.n_samples > 0 && return _agm_population_mcmc(prob, alg)
     verbose = alg.verbose
@@ -766,12 +810,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
     n_match = prob.discrete ? T_pts - 1 : T_pts
 
     if verbose
-        println("AdaptiveGradientMatching: kernel=$(alg.kernel), " *
-                "fit_gamma=$(alg.fit_gamma)")
+        println(
+            "AdaptiveGradientMatching: kernel=$(alg.kernel), " *
+                "fit_gamma=$(alg.fit_gamma)"
+        )
     end
 
     # Step 1: Fit GP to each observed state and compute gradient statistics
-    if verbose; println("\nStep 1: GP smoothing and gradient inference"); end
+    if verbose
+        println("\nStep 1: GP smoothing and gradient inference")
+    end
 
     x_smooth = zeros(T_pts, K_states)
     grad_means = zeros(T_pts, K_states)
@@ -791,8 +839,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
             # NaN for every time point. `keep_j` is every row for complete
             # data, so this path is unchanged there.
             keep_j = usable_rows(prob, j)
-            isempty(keep_j) && error("AdaptiveGradientMatching: observation " *
-                "column $j is entirely masked; there is nothing to smooth.")
+            isempty(keep_j) && error(
+                "AdaptiveGradientMatching: observation " *
+                    "column $j is entirely masked; there is nothing to smooth."
+            )
             y = Float64.(prob.data_values[keep_j, j])
             times_j = times[keep_j]
 
@@ -800,19 +850,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
             # mean back to the smoothed states. Without centering, data with
             # large mean levels get shrunk toward 0 (cf. the MCMC path).
             ȳ = mean(y)
-            σ², ℓ, σn² = optimize_gp_hyperparams(times_j, y .- ȳ, alg.kernel; verbose=verbose)
+            σ², ℓ, σn² = optimize_gp_hyperparams(times_j, y .- ȳ, alg.kernel; verbose = verbose)
             gp_hyperparams[sk] = (σ², ℓ, σn²)
 
-            xs, _, gc = gp_gradient_inference(times, y .- ȳ, σ², ℓ, σn²,
-                                              alg.kernel; keep=keep_j)
+            xs, _, gc = gp_gradient_inference(
+                times, y .- ȳ, σ², ℓ, σn²,
+                alg.kernel; keep = keep_j
+            )
             xs = xs .+ ȳ
             x_smooth[:, sk] .= xs
 
             # For discrete: "gradient_mean" = next state value (forward shift).
             # Row T_pts is deliberately LEFT AT ZERO and never read — see the
             # `n_match` comment above; it is truncated away before the loss.
-            for i in 1:(T_pts-1)
-                grad_means[i, sk] = xs[i+1]
+            for i in 1:(T_pts - 1)
+                grad_means[i, sk] = xs[i + 1]
             end
 
             # Use GP state covariance as gradient covariance proxy
@@ -828,8 +880,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
             # NaN for every time point. `keep_j` is every row for complete
             # data, so this path is unchanged there.
             keep_j = usable_rows(prob, j)
-            isempty(keep_j) && error("AdaptiveGradientMatching: observation " *
-                "column $j is entirely masked; there is nothing to smooth.")
+            isempty(keep_j) && error(
+                "AdaptiveGradientMatching: observation " *
+                    "column $j is entirely masked; there is nothing to smooth."
+            )
             y = Float64.(prob.data_values[keep_j, j])
             times_j = times[keep_j]
 
@@ -838,11 +892,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
             # offset (d/dt of a constant is zero). Cf. the MCMC path, which
             # centers via m_center[sk].
             ȳ = mean(y)
-            σ², ℓ, σn² = optimize_gp_hyperparams(times_j, y .- ȳ, alg.kernel; verbose=verbose)
+            σ², ℓ, σn² = optimize_gp_hyperparams(times_j, y .- ȳ, alg.kernel; verbose = verbose)
             gp_hyperparams[sk] = (σ², ℓ, σn²)
 
-            xs, gm, gc = gp_gradient_inference(times, y .- ȳ, σ², ℓ, σn²,
-                                               alg.kernel; keep=keep_j)
+            xs, gm, gc = gp_gradient_inference(
+                times, y .- ȳ, σ², ℓ, σn²,
+                alg.kernel; keep = keep_j
+            )
             x_smooth[:, sk] .= xs .+ ȳ
             grad_means[:, sk] .= gm
             grad_covs[sk] = gc
@@ -857,7 +913,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
             grad_means[:, k] .= 0.0
             # Sized at n_match so every grad_covs entry agrees with the
             # truncated system below (no-op when n_match == T_pts).
-            grad_covs[k] = Matrix(1e6 * I(n_match))  # Large uncertainty
+            grad_covs[k] = Matrix(1.0e6 * I(n_match))  # Large uncertainty
         end
     end
 
@@ -875,12 +931,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
         A_eigvecs[k] = E.vectors
         if verbose
             min_eig = minimum(E.values)
-            println("  State $k: min eigenvalue of A = $(round(min_eig, sigdigits=3))")
+            println("  State $k: min eigenvalue of A = $(round(min_eig, sigdigits = 3))")
         end
     end
 
     # Step 2: Initialize parameters
-    if verbose; println("\nStep 2: Initializing parameters"); end
+    if verbose
+        println("\nStep 2: Initializing parameters")
+    end
 
     beta = Float64[]
     for approx in prob.approximators
@@ -899,7 +957,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
             prob.dynamics!(du_init, u, p_init, times[i])
             resids[i] = du_init[k] - grad_means[i, k]
         end
-        mismatch_var[k] = max(var(resids), 1e-4)
+        mismatch_var[k] = max(var(resids), 1.0e-4)
     end
 
     # Initialize gamma from mismatch variance (start tight, let optimizer loosen)
@@ -910,7 +968,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
     n_gamma = alg.fit_gamma ? K_states : 0
 
     if verbose
-        println("  Initial γ: ", round.(gamma_init_vals, sigdigits=3))
+        println("  Initial γ: ", round.(gamma_init_vals, sigdigits = 3))
     end
 
     # Smoothing lambda: auto-scale from gradient variance
@@ -922,25 +980,29 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
 
     if verbose
         println("  $(n_beta) approximator params + $(n_gamma) mismatch params = $(n_z) total")
-        println("  Smoothing λ = $(round(smoothing_lambda, sigdigits=3))")
+        println("  Smoothing λ = $(round(smoothing_lambda, sigdigits = 3))")
     end
 
     # Step 3: Optimize using L-BFGS
-    if verbose; println("\nStep 3: L-BFGS optimization"); end
+    if verbose
+        println("\nStep 3: L-BFGS optimization")
+    end
 
     # The loss sees only the matchable rows. Slices are MATERIALISED (not
     # views): `agm_loss`'s signature pins `Matrix{Float64}` for both arrays,
     # and these are tiny. `agm_loss` derives its own T from `length(times)`,
     # so nothing inside it changes. No-op copies when n_match == T_pts.
     times_m = times[1:n_match]
-    x_m     = x_smooth[1:n_match, :]
-    gm_m    = grad_means[1:n_match, :]
+    x_m = x_smooth[1:n_match, :]
+    gm_m = grad_means[1:n_match, :]
 
     function loss_fn(z_)
         β_ = z_[1:n_beta]
-        lg_ = alg.fit_gamma ? z_[n_beta+1:end] : log_gamma
-        agm_loss(prob, β_, lg_, times_m, x_m, gm_m, A_eigvals, A_eigvecs;
-                 smoothing_lambda=smoothing_lambda)
+        lg_ = alg.fit_gamma ? z_[(n_beta + 1):end] : log_gamma
+        return agm_loss(
+            prob, β_, lg_, times_m, x_m, gm_m, A_eigvals, A_eigvecs;
+            smoothing_lambda = smoothing_lambda
+        )
     end
 
     result = Optim.optimize(
@@ -949,23 +1011,23 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
         z,
         Optim.LBFGS(),
         Optim.Options(
-            iterations=alg.maxiters,
-            show_trace=verbose,
-            show_every=max(1, alg.maxiters ÷ 10),
-            g_tol=1e-8,
-            f_reltol=1e-12,
+            iterations = alg.maxiters,
+            show_trace = verbose,
+            show_every = max(1, alg.maxiters ÷ 10),
+            g_tol = 1.0e-8,
+            f_reltol = 1.0e-12,
         );
-        inplace=false
+        inplace = false
     )
     z_opt = Optim.minimizer(result)
 
     beta_opt = z_opt[1:n_beta]
-    gamma_opt = alg.fit_gamma ? exp.(z_opt[n_beta+1:end]) : exp.(log_gamma)
+    gamma_opt = alg.fit_gamma ? exp.(z_opt[(n_beta + 1):end]) : exp.(log_gamma)
 
     if verbose
         println("  Converged: $(Optim.converged(result))")
-        println("  Final loss: $(round(Optim.minimum(result), sigdigits=5))")
-        println("  γ per state: $(round.(gamma_opt, sigdigits=3))")
+        println("  Final loss: $(round(Optim.minimum(result), sigdigits = 5))")
+        println("  γ per state: $(round.(gamma_opt, sigdigits = 3))")
     end
 
     # Step 4: Build solution
@@ -990,10 +1052,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
         _is_program_error(e) && rethrow()
         sim_ok = false
         @warn "AdaptiveGradientMatching: integrating the fitted dynamics " *
-              "from u0 failed ($(sprint(showerror, e))). Reporting the " *
-              "smoothed states as `fitted_values`; `data_loss` therefore " *
-              "measures the SMOOTHER, not the model fit. See " *
-              "`convergence.simulation_failed`."
+            "from u0 failed ($(sprint(showerror, e))). Reporting the " *
+            "smoothed states as `fitted_values`; `data_loss` therefore " *
+            "measures the SMOOTHER, not the model fit. See " *
+            "`convergence.simulation_failed`."
         pr = zeros(T_pts, n_obs)
         for j in 1:n_obs
             pr[:, j] .= x_smooth[:, prob.obs_to_state[j]]
@@ -1019,22 +1081,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
                 F_final[i, :] .= du
             else
                 n_dyn_fail += 1
-                F_final[i, :] .= 1e6
+                F_final[i, :] .= 1.0e6
             end
         catch e
             _is_program_error(e) && rethrow()
             n_dyn_fail += 1
-            F_final[i, :] .= 1e6
+            F_final[i, :] .= 1.0e6
         end
     end
-    deriv_loss = sum((grad_means[1:n_match, :] .- F_final).^2)
+    deriv_loss = sum((grad_means[1:n_match, :] .- F_final) .^ 2)
 
     # Build evaluators
     uf_evals = Dict{Symbol, Any}()
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_opt[offset+1:offset+np]
+        params_k = beta_opt[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -1044,34 +1106,40 @@ function SciMLBase.solve(prob::PSMProblem, alg::AdaptiveGradientMatching)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta_opt[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta_opt[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
     if verbose
-        println("\nFinal: data_SS=$(round(data_loss, sigdigits=5)) " *
-                "deriv_SS=$(round(deriv_loss, sigdigits=5))")
+        println(
+            "\nFinal: data_SS=$(round(data_loss, sigdigits = 5)) " *
+                "deriv_SS=$(round(deriv_loss, sigdigits = 5))"
+        )
     end
 
-    PSMSolution(params, Optim.minimum(result), data_loss, edf,
-                gamma_opt,
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (method=:adaptive_gradient_matching,
-                 # These three were absent, so `sol.convergence.converged`
-                 # raised a FieldError on this path while the verbose branch
-                 # above was already printing `Optim.converged(result)` —
-                 # the data was in hand and simply not reported. Keys match
-                 # `DerivativeFreeSolver`, the nearest sibling that also
-                 # wraps Optim; no `reason` there or here, because Optim's
-                 # stop condition does not map onto the LAML taxonomy
-                 # without inventing one.
-                 converged=Optim.converged(result),
-                 iterations=Optim.iterations(result),
-                 f_calls=Optim.f_calls(result),
-                 gp_hyperparams=gp_hyperparams,
-                 gamma=gamma_opt,
-                 deriv_loss=deriv_loss,
-                 simulation_failed=!sim_ok))
+    return PSMSolution(
+        params, Optim.minimum(result), data_loss, edf,
+        gamma_opt,
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            method = :adaptive_gradient_matching,
+            # These three were absent, so `sol.convergence.converged`
+            # raised a FieldError on this path while the verbose branch
+            # above was already printing `Optim.converged(result)` —
+            # the data was in hand and simply not reported. Keys match
+            # `DerivativeFreeSolver`, the nearest sibling that also
+            # wraps Optim; no `reason` there or here, because Optim's
+            # stop condition does not map onto the LAML taxonomy
+            # without inventing one.
+            converged = Optim.converged(result),
+            iterations = Optim.iterations(result),
+            f_calls = Optim.f_calls(result),
+            gp_hyperparams = gp_hyperparams,
+            gamma = gamma_opt,
+            deriv_loss = deriv_loss,
+            simulation_failed = !sim_ok,
+        )
+    )
 end

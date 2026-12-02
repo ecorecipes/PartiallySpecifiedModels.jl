@@ -11,16 +11,20 @@
 
 Sample an index from `weights` using inverse-CDF (no StatsBase dependency).
 """
-@inline function _abc_weighted_sample_cdf(rng::Random.AbstractRNG,
-                                          cumw::AbstractVector{Float64})
+@inline function _abc_weighted_sample_cdf(
+        rng::Random.AbstractRNG,
+        cumw::AbstractVector{Float64}
+    )
     r = rand(rng) * @inbounds(cumw[end])
     idx = searchsortedfirst(cumw, r)
-    idx > length(cumw) ? length(cumw) : idx
+    return idx > length(cumw) ? length(cumw) : idx
 end
 
-function _abc_weighted_sample(rng::Random.AbstractRNG,
-                              weights::AbstractVector{Float64})
-    _abc_weighted_sample_cdf(rng, cumsum(weights))
+function _abc_weighted_sample(
+        rng::Random.AbstractRNG,
+        weights::AbstractVector{Float64}
+    )
+    return _abc_weighted_sample_cdf(rng, cumsum(weights))
 end
 
 """
@@ -58,12 +62,14 @@ Also returns the effective sample size `ESS = 1/Σ wᵢ²` of the
 normalized weights and warns (once per call, i.e. once per generation)
 when ESS < N/2, signalling weight degeneracy.
 """
-function _abc_importance_weights(new_particles::AbstractVector,
-                                 prev_particles::AbstractVector,
-                                 prev_weights::AbstractVector{Float64},
-                                 kernel_std::AbstractVector{Float64},
-                                 lps::AbstractVector{Float64};
-                                 gen::Int=0)
+function _abc_importance_weights(
+        new_particles::AbstractVector,
+        prev_particles::AbstractVector,
+        prev_weights::AbstractVector{Float64},
+        kernel_std::AbstractVector{Float64},
+        lps::AbstractVector{Float64};
+        gen::Int = 0
+    )
     N = length(new_particles)
     M = length(prev_particles)
     log_wprev = log.(prev_weights)          # zero weights → -Inf (dropped below)
@@ -93,8 +99,8 @@ function _abc_importance_weights(new_particles::AbstractVector,
 
     ess = 1.0 / sum(abs2, weights)
     if ess < N / 2
-        @warn "ABC-SMC gen $gen: effective sample size $(round(ess, digits=1)) " *
-              "< N/2 = $(N / 2); importance weights are highly concentrated"
+        @warn "ABC-SMC gen $gen: effective sample size $(round(ess, digits = 1)) " *
+            "< N/2 = $(N / 2); importance weights are highly concentrated"
     end
     return weights, ess
 end
@@ -162,7 +168,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
     # Solver-owned RNG stream (AGM/BNG convention): seeded when rng_seed is
     # given, otherwise randomly seeded — never the global RNG.
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
 
     # ── summary statistic ────────────────────────────────────────────
     # :auto is a weighted RMS distance over the USABLE cells only: cells
@@ -201,8 +207,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
         error("ABCSolver: prior must be :smoothness or :box (got :$(alg.prior))")
     prior_lo = beta0 .- alg.prior_scale
     prior_hi = beta0 .+ alg.prior_scale
-    local prior_sample, prior_logpdf, in_support
-    if alg.prior == :smoothness
+    prior_sample, prior_logpdf, in_support = if alg.prior == :smoothness
         penalties, offsets, _ = _build_penalty_info(prob)
         # Unit ridge: smooth (penalty-null) directions get sd exactly
         # prior_scale, rough directions less — comparable overall spread to
@@ -210,19 +215,23 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
         P = Matrix{Float64}(1.0I, n_p, n_p)
         for (k, S) in enumerate(penalties)
             np_k = size(S, 1); off = offsets[k]
-            sc = max(tr(S) / np_k, 1e-12)              # unit mean diagonal
-            P[off+1:off+np_k, off+1:off+np_k] .+= S ./ sc
+            sc = max(tr(S) / np_k, 1.0e-12)              # unit mean diagonal
+            P[(off + 1):(off + np_k), (off + 1):(off + np_k)] .+= S ./ sc
         end
         P ./= alg.prior_scale^2
         Lp = cholesky(Symmetric(P)).L
-        prior_sample = () -> beta0 .+ (Lp' \ randn(rng, n_p))
-        prior_logpdf = β -> (d = β .- beta0; -0.5 * dot(d, P * d))
-        in_support   = β -> true
+        (
+            () -> beta0 .+ (Lp' \ randn(rng, n_p)),
+            β -> (d = β .- beta0; -0.5 * dot(d, P * d)),
+            β -> true,
+        )
     else
         prior_volume = prod(prior_hi .- prior_lo)
-        prior_sample = () -> prior_lo .+ (prior_hi .- prior_lo) .* rand(rng, n_p)
-        prior_logpdf = β -> (prior_volume > 0 ? -log(prior_volume) : 0.0)
-        in_support   = β -> !(any(β .< prior_lo) || any(β .> prior_hi))
+        (
+            () -> prior_lo .+ (prior_hi .- prior_lo) .* rand(rng, n_p),
+            β -> (prior_volume > 0 ? -log(prior_volume) : 0.0),
+            β -> !(any(β .< prior_lo) || any(β .> prior_hi)),
+        )
     end
 
     # ── generation 0: sample from prior, accept all ──────────────────
@@ -233,7 +242,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
     n_sim_failed = 0
     particles = Vector{Vector{Float64}}(undef, N)
     distances = Vector{Float64}(undef, N)
-    weights   = fill(1.0 / N, N)
+    weights = fill(1.0 / N, N)
 
     # Pre-draw generation-0 particles sequentially from `rng` so `parallel=true`
     # evaluates the exact same population deterministically.
@@ -242,22 +251,24 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
     end
     if alg.parallel && Threads.nthreads() > 1
         sim_fail_flags = zeros(Int, N)
-        Threads.@threads for i in 1:N
-            try
-                pred = simulate_psm(prob, particles[i])
-                distances[i] = summary_fn(pred, prob.data_values)
-            catch e
-                _is_program_error(e) && rethrow()
-                distances[i] = Inf
-                sim_fail_flags[i] = 1
+        let particles_cur = particles, distances_cur = distances, sim_fail_flags = sim_fail_flags
+            Threads.@threads for i in 1:N
+                try
+                    pred_i = simulate_psm(prob, particles_cur[i])
+                    distances_cur[i] = summary_fn(pred_i, prob.data_values)
+                catch e
+                    _is_program_error(e) && rethrow()
+                    distances_cur[i] = Inf
+                    sim_fail_flags[i] = 1
+                end
             end
         end
         n_sim_failed += sum(sim_fail_flags)
     else
         for i in 1:N
             try
-                pred = simulate_psm(prob, particles[i])
-                distances[i] = summary_fn(pred, prob.data_values)
+                pred_i = simulate_psm(prob, particles[i])
+                distances[i] = summary_fn(pred_i, prob.data_values)
             catch e
                 _is_program_error(e) && rethrow()
                 distances[i] = Inf
@@ -281,42 +292,50 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
         accepted = 0
 
         # Kernel bandwidth: 2× weighted standard deviation per dimension
-        particle_mat = hcat(particles...)          # n_p × N
+        particle_mat = Matrix{Float64}(undef, n_p, N)
+        for j in 1:N
+            particle_mat[:, j] = particles[j]
+        end
         wmean = particle_mat * weights             # n_p
-        wvar  = zeros(n_p)
+        wvar = zeros(n_p)
         for j in 1:N
             diff = @view(particle_mat[:, j]) .- wmean
             wvar .+= weights[j] .* diff .* diff
         end
-        kernel_std = 2.0 .* sqrt.(max.(wvar, 1e-12))
+        kernel_std = 2.0 .* sqrt.(max.(wvar, 1.0e-12))
 
         accepted_slots = Int[]
-        failed_slots   = Int[]
+        failed_slots = Int[]
         cumw_gen = cumsum(weights)
         if alg.parallel && Threads.nthreads() > 1
             part_rngs = [Random.Xoshiro(rand(rng, UInt64)) for _ in 1:N]
             found_flags = falses(N)
             gen_fails = zeros(Int, N)
-            Threads.@threads for i in 1:N
-                ri = part_rngs[i]
-                for _attempt in 1:1000
-                    j = _abc_weighted_sample_cdf(ri, cumw_gen)
-                    theta_star = particles[j] .+ kernel_std .* randn(ri, n_p)
-                    in_support(theta_star) || continue
-                    local d::Float64
-                    try
-                        pred = simulate_psm(prob, theta_star)
-                        d = summary_fn(pred, prob.data_values)
-                    catch e
-                        _is_program_error(e) && rethrow()
-                        gen_fails[i] += 1
-                        continue
-                    end
-                    if d < epsilon
-                        new_particles[i] = theta_star
-                        new_distances[i] = d
-                        found_flags[i] = true
-                        break
+            let particles_cur = particles, eps_cur = epsilon, in_supp = in_support,
+                    new_particles = new_particles, new_distances = new_distances,
+                    found_flags = found_flags, gen_fails = gen_fails,
+                    part_rngs = part_rngs, cumw_gen = cumw_gen, kernel_std = kernel_std
+                Threads.@threads for i in 1:N
+                    ri = part_rngs[i]
+                    for _attempt in 1:1000
+                        j = _abc_weighted_sample_cdf(ri, cumw_gen)
+                        theta_star = particles_cur[j] .+ kernel_std .* randn(ri, n_p)
+                        in_supp(theta_star) || continue
+                        local d::Float64
+                        try
+                            pred_i = simulate_psm(prob, theta_star)
+                            d = summary_fn(pred_i, prob.data_values)
+                        catch e
+                            _is_program_error(e) && rethrow()
+                            gen_fails[i] += 1
+                            continue
+                        end
+                        if d < eps_cur
+                            new_particles[i] = theta_star
+                            new_distances[i] = d
+                            found_flags[i] = true
+                            break
+                        end
                     end
                 end
             end
@@ -338,8 +357,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
                     in_support(theta_star) || continue
                     local d::Float64
                     try
-                        pred = simulate_psm(prob, theta_star)
-                        d = summary_fn(pred, prob.data_values)
+                        pred_i = simulate_psm(prob, theta_star)
+                        d = summary_fn(pred_i, prob.data_values)
                     catch e
                         _is_program_error(e) && rethrow()
                         n_sim_failed += 1
@@ -368,8 +387,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
         # population and tolerance unchanged rather than corrupt it.
         if isempty(accepted_slots)
             if alg.verbose
-                @printf("ABC-SMC gen %d: 0 accepted at ε = %.4e; holding population.\n",
-                        gen, epsilon)
+                @printf(
+                    "ABC-SMC gen %d: 0 accepted at ε = %.4e; holding population.\n",
+                    gen, epsilon
+                )
             end
             push!(tolerance_history, epsilon)
             continue
@@ -385,29 +406,35 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
         # in log space by _abc_importance_weights (which also monitors the
         # effective sample size).  Common constants in π(θ) cancel after
         # normalization.
-        lps = Float64[in_support(new_particles[i]) ?
-                      prior_logpdf(new_particles[i]) : -Inf for i in 1:N]
-        new_weights, _ = _abc_importance_weights(new_particles, particles,
-                                                 weights, kernel_std, lps;
-                                                 gen=gen)
+        lps = Float64[
+            in_support(new_particles[i]) ?
+                prior_logpdf(new_particles[i]) : -Inf for i in 1:N
+        ]
+        new_weights, _ = _abc_importance_weights(
+            new_particles, particles,
+            weights, kernel_std, lps;
+            gen = gen
+        )
 
         # ── update state for next generation ─────────────────────────
         particles = new_particles
         distances = new_distances
-        weights   = new_weights
+        weights = new_weights
 
         # (3) shrink tolerance
         epsilon = _abc_quantile(distances, alg.quantile_eps)
         push!(tolerance_history, epsilon)
 
         if alg.verbose
-            @printf("ABC-SMC gen %d: ε = %.4e  accepted = %d/%d\n",
-                    gen, epsilon, accepted, N)
+            @printf(
+                "ABC-SMC gen %d: ε = %.4e  accepted = %d/%d\n",
+                gen, epsilon, accepted, N
+            )
         end
     end
 
     # ── assemble results ─────────────────────────────────────────────
-    best_idx  = argmin(distances)
+    best_idx = argmin(distances)
     best_beta = particles[best_idx]
 
     # Weighted posterior mean
@@ -435,16 +462,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
     uf_evals = _abc_build_uf_dict(prob, mean_beta)
 
     # ComponentArray of weighted posterior mean
-    ca_entries = Pair{Symbol,Any}[]
+    ca_entries = Pair{Symbol, Any}[]
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => mean_beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => mean_beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
-    PSMSolution(
+    return PSMSolution(
         params,
         Float64(distances[best_idx]),
         Float64(data_loss),
@@ -454,13 +481,15 @@ function SciMLBase.solve(prob::PSMProblem, alg::ABCSolver)
         Float64.(prob.data_values),
         Float64.(prob.data_times),
         uf_evals,
-        (method            = :abc_smc,
-         n_sim_failed      = n_sim_failed,
-         particles         = particles,
-         distances         = distances,
-         weights           = weights,
-         tolerance_history = tolerance_history,
-         best_idx          = best_idx,
-         n_generations     = alg.n_generations),
+        (
+            method = :abc_smc,
+            n_sim_failed = n_sim_failed,
+            particles = particles,
+            distances = distances,
+            weights = weights,
+            tolerance_history = tolerance_history,
+            best_idx = best_idx,
+            n_generations = alg.n_generations,
+        ),
     )
 end

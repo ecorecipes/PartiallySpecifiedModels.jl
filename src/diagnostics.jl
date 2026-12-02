@@ -21,31 +21,39 @@ approximation.  Accuracy: |ε| < 1.15×10⁻⁹ for 0 < p < 1.
 """
 function _qnorm(p::Real)
     # Peter Acklam's rational approximation
-    a = (-3.969683028665376e+01,  2.209460984245205e+02, -2.759285104469687e+02,
-          1.383577518672690e+02, -3.066479806614716e+01,  2.506628277459239e+00)
-    b = (-5.447609879822406e+01,  1.615858368580409e+02, -1.556989798598866e+02,
-          6.680131188771972e+01, -1.328068155288572e+01)
-    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
-         -2.549732539343734e+00,  4.374664141464968e+00,  2.938163982698783e+00)
-    d = (7.784695709041462e-03,  3.224671290700398e-01,  2.445134137142996e+00,
-         3.754408661907416e+00)
+    a = (
+        -3.969683028665376e+1, 2.209460984245205e+2, -2.759285104469687e+2,
+        1.38357751867269e+2, -3.066479806614716e+1, 2.506628277459239e+0,
+    )
+    b = (
+        -5.447609879822406e+1, 1.615858368580409e+2, -1.556989798598866e+2,
+        6.680131188771972e+1, -1.328068155288572e+1,
+    )
+    c = (
+        -7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838e+0,
+        -2.549732539343734e+0, 4.374664141464968e+0, 2.938163982698783e+0,
+    )
+    d = (
+        7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996e+0,
+        3.754408661907416e+0,
+    )
 
     p_low = 0.02425
     p_high = 1.0 - p_low
 
-    if p < p_low
+    return if p < p_low
         q = sqrt(-2.0 * log(p))
-        (((((c[1]*q + c[2])*q + c[3])*q + c[4])*q + c[5])*q + c[6]) /
-         ((((d[1]*q + d[2])*q + d[3])*q + d[4])*q + 1.0)
+        (((((c[1] * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) * q + c[6]) /
+            ((((d[1] * q + d[2]) * q + d[3]) * q + d[4]) * q + 1.0)
     elseif p <= p_high
         q = p - 0.5
         r = q * q
-        (((((a[1]*r + a[2])*r + a[3])*r + a[4])*r + a[5])*r + a[6]) * q /
-         (((((b[1]*r + b[2])*r + b[3])*r + b[4])*r + b[5])*r + 1.0)
+        (((((a[1] * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * r + a[6]) * q /
+            (((((b[1] * r + b[2]) * r + b[3]) * r + b[4]) * r + b[5]) * r + 1.0)
     else
         q = sqrt(-2.0 * log(1.0 - p))
-        -(((((c[1]*q + c[2])*q + c[3])*q + c[4])*q + c[5])*q + c[6]) /
-          ((((d[1]*q + d[2])*q + d[3])*q + d[4])*q + 1.0)
+        -(((((c[1] * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) * q + c[6]) /
+            ((((d[1] * q + d[2]) * q + d[3]) * q + d[4]) * q + 1.0)
     end
 end
 
@@ -60,69 +68,79 @@ where ``d_i`` is the unit deviance contribution.
 For a well-specified model, deviance residuals are approximately standard normal.
 """
 function deviance_residuals(::GaussianLikelihood, y::AbstractVector, mu::AbstractVector)
-    y .- mu
+    return y .- mu
 end
 
 function deviance_residuals(::PoissonLikelihood, y::AbstractVector, mu::AbstractVector)
-    [begin
-        yi, mi = y[i], max(mu[i], 1e-10)
-        d = yi > 0 ? 2.0 * (yi * log(yi / mi) - (yi - mi)) : 2.0 * mi
-        sign(yi - mi) * sqrt(max(d, 0.0))
-    end for i in eachindex(y)]
+    return [
+        begin
+            yi, mi = y[i], max(mu[i], 1.0e-10)
+            d = yi > 0 ? 2.0 * (yi * log(yi / mi) - (yi - mi)) : 2.0 * mi
+            sign(yi - mi) * sqrt(max(d, 0.0))
+        end for i in eachindex(y)
+    ]
 end
 
 function deviance_residuals(fam::NegativeBinomialLikelihood, y::AbstractVector, mu::AbstractVector)
     k = fam.theta
-    [begin
-        yi, mi = y[i], max(mu[i], 1e-10)
-        d_y = yi > 0 ? yi * log(yi / mi) : 0.0
-        d_k = (yi + k) * log((yi + k) / (mi + k))
-        sign(yi - mi) * sqrt(max(2.0 * (d_y - d_k), 0.0))
-    end for i in eachindex(y)]
+    return [
+        begin
+            yi, mi = y[i], max(mu[i], 1.0e-10)
+            d_y = yi > 0 ? yi * log(yi / mi) : 0.0
+            d_k = (yi + k) * log((yi + k) / (mi + k))
+            sign(yi - mi) * sqrt(max(2.0 * (d_y - d_k), 0.0))
+        end for i in eachindex(y)
+    ]
 end
 
 function deviance_residuals(fam::TruncatedNormalLikelihood, y::AbstractVector, mu::AbstractVector)
-    y .- _family_mean.(Ref(fam), mu)
+    return y .- _family_mean.(Ref(fam), mu)
 end
 
 function deviance_residuals(fam::GammaLikelihood, y::AbstractVector, mu::AbstractVector)
     ν = 1.0 / fam.phi
-    [begin
-        yi = max(y[i], 1e-10); mi = max(abs(mu[i]), 1e-6)
-        d = 2.0 * ν * (-log(yi / mi) + (yi - mi) / mi)
-        sign(yi - mi) * sqrt(max(d, 0.0))
-    end for i in eachindex(y)]
+    return [
+        begin
+            yi = max(y[i], 1.0e-10); mi = max(abs(mu[i]), 1.0e-6)
+            d = 2.0 * ν * (-log(yi / mi) + (yi - mi) / mi)
+            sign(yi - mi) * sqrt(max(d, 0.0))
+        end for i in eachindex(y)
+    ]
 end
 
 function deviance_residuals(fam::LogNormalLikelihood, y::AbstractVector, mu::AbstractVector)
     σ = fam.sigma
-    [(log(max(y[i], 1e-10)) - log(max(abs(mu[i]), 1e-6))) / σ for i in eachindex(y)]
+    return [(log(max(y[i], 1.0e-10)) - log(max(abs(mu[i]), 1.0e-6))) / σ for i in eachindex(y)]
 end
 
 function deviance_residuals(fam::BinomialLikelihood, y::AbstractVector, mu::AbstractVector)
     n = Float64(fam.n_trials)
-    [begin
-        yi = clamp(y[i], 0.0, n)
-        pi = clamp(mu[i], 1e-6, 1.0 - 1e-6)
-        t1 = yi > 0 ? yi * log(yi / (n * pi)) : 0.0
-        t2 = yi < n ? (n - yi) * log((n - yi) / (n * (1.0 - pi))) : 0.0
-        d = 2.0 * (t1 + t2)
-        sign(yi - n * pi) * sqrt(max(d, 0.0))
-    end for i in eachindex(y)]
+    return [
+        begin
+            yi = clamp(y[i], 0.0, n)
+            pi = clamp(mu[i], 1.0e-6, 1.0 - 1.0e-6)
+            t1 = yi > 0 ? yi * log(yi / (n * pi)) : 0.0
+            t2 = yi < n ? (n - yi) * log((n - yi) / (n * (1.0 - pi))) : 0.0
+            d = 2.0 * (t1 + t2)
+            sign(yi - n * pi) * sqrt(max(d, 0.0))
+        end for i in eachindex(y)
+    ]
 end
 
 function deviance_residuals(fam::StudentTLikelihood, y::AbstractVector, mu::AbstractVector)
     ν = fam.df; σ = fam.sigma
-    [begin
-        r = y[i] - mu[i]
-        d = (ν + 1.0) * log1p((r / σ)^2 / ν)
-        sign(r) * sqrt(max(d, 0.0))
-    end for i in eachindex(y)]
+    return [
+        begin
+            r = y[i] - mu[i]
+            d = (ν + 1.0) * log1p((r / σ)^2 / ν)
+            sign(r) * sqrt(max(d, 0.0))
+        end for i in eachindex(y)
+    ]
 end
 
 # Fallback for unknown families — use raw residuals
 function deviance_residuals(::AbstractLikelihood, y::AbstractVector, mu::AbstractVector)
-    y .- mu
+    return y .- mu
 end
 
 # ─── Cell mask for the diagnostics ───────────────────────────────────
@@ -196,7 +214,7 @@ p_of = scatter(diag.observed, diag.fitted, title="Observed vs Fitted")
 plot(p_qq, p_rf, p_hist, p_of, layout=(2,2))
 ```
 """
-function psm_appraise(sol::PSMSolution; family::Union{Nothing, AbstractLikelihood}=nothing)
+function psm_appraise(sol::PSMSolution; family::Union{Nothing, AbstractLikelihood} = nothing)
     keep = _diag_usable(sol)
     # `vec` is column-major, and so is `vec(keep)` — the linear indices line up.
     idx = findall(vec(keep))
@@ -209,15 +227,15 @@ function psm_appraise(sol::PSMSolution; family::Union{Nothing, AbstractLikelihoo
         # so dividing by the raw median|r| inflates the standardized
         # residuals ~1.48× against the N(0,1) QQ reference line.
         sc = median_abs(r) / 0.6745
-        if sc > 1e-10
+        if sc > 1.0e-10
             r_std = r ./ sc
         else
             r_std = copy(r)
         end
     else
         r = y .- mu
-        σ = std(r; corrected=true)
-        r_std = σ > 1e-10 ? r ./ σ : copy(r)
+        σ = std(r; corrected = true)
+        r_std = σ > 1.0e-10 ? r ./ σ : copy(r)
     end
 
     # QQ data: sorted standardized residuals vs normal quantiles.
@@ -240,9 +258,11 @@ function psm_appraise(sol::PSMSolution; family::Union{Nothing, AbstractLikelihoo
         dw[j] = durbin_watson(rj)
     end
 
-    (residuals=r_std, fitted=mu, observed=y,
-     qq_theoretical=theoretical, qq_sample=sorted,
-     durbin_watson=dw, usable=keep)
+    return (
+        residuals = r_std, fitted = mu, observed = y,
+        qq_theoretical = theoretical, qq_sample = sorted,
+        durbin_watson = dw, usable = keep,
+    )
 end
 
 """Median of absolute values (robust scale estimator, avoids StatsBase dependency)."""
@@ -251,7 +271,7 @@ function median_abs(x::AbstractVector)
     sort!(ax)
     n = length(ax)
     n == 0 && return 0.0
-    isodd(n) ? ax[(n+1)÷2] : 0.5 * (ax[n÷2] + ax[n÷2+1])
+    return isodd(n) ? ax[(n + 1) ÷ 2] : 0.5 * (ax[n ÷ 2] + ax[n ÷ 2 + 1])
 end
 
 """
@@ -268,13 +288,13 @@ For multivariate data, computes per-column and returns a vector.
 function durbin_watson(r::AbstractVector)
     n = length(r)
     n < 2 && return NaN
-    num = sum((r[i] - r[i-1])^2 for i in 2:n)
+    num = sum((r[i] - r[i - 1])^2 for i in 2:n)
     den = sum(r[i]^2 for i in 1:n)
-    den < 1e-30 ? NaN : num / den
+    return den < 1.0e-30 ? NaN : num / den
 end
 
 function durbin_watson(r::AbstractMatrix)
-    [durbin_watson(r[:, j]) for j in axes(r, 2)]
+    return [durbin_watson(r[:, j]) for j in axes(r, 2)]
 end
 
 """
@@ -285,18 +305,18 @@ Compute empirical autocorrelation function (ACF) of residuals at lags 1:maxlag.
 Returns a vector of autocorrelations. Values significantly different from zero
 at low lags indicate the model is over- or under-smoothing.
 """
-function residual_acf(r::AbstractVector; maxlag::Int=10)
+function residual_acf(r::AbstractVector; maxlag::Int = 10)
     n = length(r)
     maxlag = min(maxlag, n - 1)
     maxlag <= 0 && return Float64[]
     r_centered = r .- mean(r)
     var_r = sum(r_centered .^ 2)
-    var_r < 1e-30 && return fill(NaN, maxlag)
-    [sum(r_centered[i] * r_centered[i+h] for i in 1:n-h) / var_r for h in 1:maxlag]
+    var_r < 1.0e-30 && return fill(NaN, maxlag)
+    return [sum(r_centered[i] * r_centered[i + h] for i in 1:(n - h)) / var_r for h in 1:maxlag]
 end
 
-function residual_acf(r::AbstractMatrix; maxlag::Int=10)
-    hcat([residual_acf(r[:, j]; maxlag) for j in axes(r, 2)]...)
+function residual_acf(r::AbstractMatrix; maxlag::Int = 10)
+    return hcat([residual_acf(r[:, j]; maxlag) for j in axes(r, 2)]...)
 end
 
 """
@@ -309,15 +329,17 @@ residuals, γ(h) should be approximately constant (≈ σ²) across all lags.
 A rising semivariogram at small lags indicates positive autocorrelation
 (oversmoothing).
 """
-function semivariogram(times::AbstractVector, r::AbstractVector;
-                       maxlag=nothing, nbins::Int=15)
+function semivariogram(
+        times::AbstractVector, r::AbstractVector;
+        maxlag = nothing, nbins::Int = 15
+    )
     n = length(r)
     n < 3 && return (Float64[], Float64[])
 
     # Compute all pairwise squared differences and lags
     dists = Float64[]
     sqdiffs = Float64[]
-    for i in 1:n, j in (i+1):n
+    for i in 1:n, j in (i + 1):n
         push!(dists, abs(times[j] - times[i]))
         push!(sqdiffs, (r[j] - r[i])^2)
     end
@@ -327,11 +349,11 @@ function semivariogram(times::AbstractVector, r::AbstractVector;
     end
 
     # Bin into equal-width bins
-    edges = range(0.0, maxlag, length=nbins+1)
+    edges = range(0.0, maxlag, length = nbins + 1)
     centers = Float64[]
     gamma = Float64[]
     for b in 1:nbins
-        lo, hi = edges[b], edges[b+1]
+        lo, hi = edges[b], edges[b + 1]
         mask = lo .< dists .<= hi
         count = sum(mask)
         if count > 0
@@ -339,7 +361,7 @@ function semivariogram(times::AbstractVector, r::AbstractVector;
             push!(gamma, 0.5 * sum(sqdiffs[mask]) / count)
         end
     end
-    (centers, gamma)
+    return (centers, gamma)
 end
 
 """
@@ -363,7 +385,7 @@ Before this, one masked cell made `durbin_watson`, the whole `acf` and
 the semivariogram `NaN`. See `_diag_usable` for the masking case that
 cannot be detected from a `PSMSolution`.
 """
-function residual_diagnostics(sol::PSMSolution; maxlag::Int=10)
+function residual_diagnostics(sol::PSMSolution; maxlag::Int = 10)
     resid = sol.data_values .- sol.fitted_values
     keep = _diag_usable(sol)
     times = sol.data_times
@@ -380,19 +402,21 @@ function residual_diagnostics(sol::PSMSolution; maxlag::Int=10)
 
     dw = Float64[]
     acf_cols = Vector{Vector{Float64}}(undef, ncol)
-    svgs = [(lags=Float64[], gamma=Float64[]) for _ in 1:ncol]
+    svgs = [(lags = Float64[], gamma = Float64[]) for _ in 1:ncol]
     for j in 1:ncol
         rows = rows_per_col[j]
         rj = resid[rows, j]
         push!(dw, durbin_watson(rj))
-        acf_cols[j] = residual_acf(rj; maxlag=maxlag_eff)
+        acf_cols[j] = residual_acf(rj; maxlag = maxlag_eff)
         c, g = semivariogram(times[rows], rj)
-        svgs[j] = (lags=c, gamma=g)
+        svgs[j] = (lags = c, gamma = g)
     end
     acf = ncol == 0 ? zeros(0, 0) : hcat(acf_cols...)
 
-    (residuals=resid, usable=keep, durbin_watson=dw, acf=acf,
-     semivariogram=svgs)
+    return (
+        residuals = resid, usable = keep, durbin_watson = dw, acf = acf,
+        semivariogram = svgs,
+    )
 end
 
 # ─── Bayesian confidence bands from LAML posterior ────────────────
@@ -402,8 +426,8 @@ _band_input_dimension(::TensorBSplineApproximator) = 2
 _band_input_dimension(a::SingleIndexApproximator) = a.p
 _band_input_dimension(::AbstractApproximator) = 1
 
-_function_band_grid(dom, n) = n == 1 ? [dom[1]/2 + dom[2]/2] :
-    collect(range(dom[1], dom[2], length=n))
+_function_band_grid(dom, n) = n == 1 ? [dom[1] / 2 + dom[2] / 2] :
+    collect(range(dom[1], dom[2], length = n))
 
 function _function_query_points(prob::PSMProblem, supplied)
     points = Dict{Symbol, Matrix{Float64}}()
@@ -428,7 +452,7 @@ function _function_query_points(prob::PSMProblem, supplied)
         all(isfinite, matrix) || throw(DomainError(matrix, "uf_points[:$name] must be finite"))
         points[name] = matrix
     end
-    points
+    return points
 end
 
 function _band_parameter_gradient(approx, params, evaluate)
@@ -437,27 +461,27 @@ function _band_parameter_gradient(approx, params, evaluate)
     end
     jac = zeros(length(params))
     for j in eachindex(params)
-        step = max(abs(params[j])*1e-4, 1e-5)
+        step = max(abs(params[j]) * 1.0e-4, 1.0e-5)
         plus, minus = copy(params), copy(params)
         plus[j] += step
         minus[j] -= step
-        jac[j] = (evaluate(plus)-evaluate(minus))/(2step)
+        jac[j] = (evaluate(plus) - evaluate(minus)) / (2step)
     end
-    jac
+    return jac
 end
 
 function _band_standard_error(jac, covariance)
     all(isfinite, jac) || throw(DomainError(jac, "confidence_band: non-finite parameter sensitivity"))
-    variance = dot(jac, covariance*jac)
-    magnitude = dot(abs.(jac), abs.(covariance)*abs.(jac))
+    variance = dot(jac, covariance * jac)
+    magnitude = dot(abs.(jac), abs.(covariance) * abs.(jac))
     isfinite(variance) && isfinite(magnitude) ||
         throw(DomainError(variance, "confidence_band: non-finite projected variance"))
     # Only accumulation-scale negative roundoff can be clamped. A genuinely
     # negative variance must not become a success-shaped zero-width band.
-    allowance = 8length(jac)*eps(Float64)*magnitude
+    allowance = 8length(jac) * eps(Float64) * magnitude
     variance >= -allowance ||
         throw(DomainError(variance, "confidence_band: covariance gives a negative projected variance"))
-    sqrt(max(variance, 0.0))
+    return sqrt(max(variance, 0.0))
 end
 
 """
@@ -538,12 +562,14 @@ plot!(bands[:λ].grid, bands[:λ].lower,
   selection for general smooth models. *JASA* 111(516):1548–1563 — the
   smoothing-uncertainty correction applied by `smoothing_covariance_correction`.
 """
-function confidence_band(sol::PSMSolution, prob::PSMProblem;
-                         level::Float64=0.95, uf_ngrid::Int=100,
-                         uf_points=nothing, interval::Symbol=:pointwise,
-                         nsim::Int=10000, rng=Random.default_rng(),
-                         unconditional::Bool=false, rho_covariance=nothing,
-                         rho_regularization::Real=0.0)
+function confidence_band(
+        sol::PSMSolution, prob::PSMProblem;
+        level::Float64 = 0.95, uf_ngrid::Int = 100,
+        uf_points = nothing, interval::Symbol = :pointwise,
+        nsim::Int = 10000, rng = Random.default_rng(),
+        unconditional::Bool = false, rho_covariance = nothing,
+        rho_regularization::Real = 0.0
+    )
     0 < level < 1 || throw(ArgumentError("confidence_band: level must be in (0,1)"))
     _band_interval(interval)
     interval === :simultaneous && nsim < 2 &&
@@ -556,8 +582,10 @@ function confidence_band(sol::PSMSolution, prob::PSMProblem;
     conv = sol.convergence
     if conv === nothing || !hasproperty(conv, :V_beta) || conv.V_beta === nothing ||
             !hasproperty(conv, :sigma2) || conv.sigma2 === nothing
-        error("confidence_band: posterior covariance V_beta and scale sigma2 are required. " *
-              "Use a covariance-producing fit such as LAML().")
+        error(
+            "confidence_band: posterior covariance V_beta and scale sigma2 are required. " *
+                "Use a covariance-producing fit such as LAML()."
+        )
     end
     V_beta = conv.V_beta
     σ² = conv.sigma2
@@ -575,11 +603,14 @@ function confidence_band(sol::PSMSolution, prob::PSMProblem;
 
     offset = 0
     for approx in prob.approximators
-        approx isa TensorBSplineApproximator && !haskey(queries, approx.name) && throw(ArgumentError(
-            "confidence_band: TensorBSplineApproximator (:$(approx.name)) " *
-            "requires explicit uf_points with two columns."))
+        approx isa TensorBSplineApproximator && !haskey(queries, approx.name) && throw(
+            ArgumentError(
+                "confidence_band: TensorBSplineApproximator (:$(approx.name)) " *
+                    "requires explicit uf_points with two columns."
+            )
+        )
         np = nparams(approx)
-        idx = (offset+1):(offset+np)
+        idx = (offset + 1):(offset + np)
         V_k = unconditional ? correction.covariance[idx, idx] : σ² .* V_beta[idx, idx]
         all(isfinite, V_k) || throw(DomainError(V_k, "confidence_band: scaled covariance is non-finite"))
         params_k = Float64.(sol.parameters[idx])
@@ -589,8 +620,11 @@ function confidence_band(sol::PSMSolution, prob::PSMProblem;
             queries[approx.name]
         else
             dom = band_domain(approx)
-            dom === nothing && throw(ArgumentError(
-                "confidence_band: approximator :$(approx.name) requires explicit uf_points or a univariate band domain"))
+            dom === nothing && throw(
+                ArgumentError(
+                    "confidence_band: approximator :$(approx.name) requires explicit uf_points or a univariate band domain"
+                )
+            )
             _function_band_grid(dom, uf_ngrid)
         end
         # A single-index approximator's fitted callable takes p arguments, so
@@ -605,16 +639,18 @@ function confidence_band(sol::PSMSolution, prob::PSMProblem;
             f = sol.unknown_functions[approx.name]
             Float64[f(point...) for point in eachrow(grid)]
         elseif approx isa SingleIndexApproximator ||
-                   approx isa TransformedCovariateApproximator
-            Float64[_eval_approx_at(approx, params_k, x)
-                    for x in grid]
+                approx isa TransformedCovariateApproximator
+            Float64[
+                _eval_approx_at(approx, params_k, x)
+                    for x in grid
+            ]
         else
             Float64[sol.unknown_functions[approx.name](x) for x in grid]
         end
         all(isfinite, f_est) ||
             throw(DomainError(f_est, "confidence_band: non-finite function values at query points"))
         se = zeros(length(f_est))
-        jacobian = interval === :simultaneous ? zeros(length(f_est),np) : nothing
+        jacobian = interval === :simultaneous ? zeros(length(f_est), np) : nothing
 
         # Keep the existing finite-difference path for legacy approximators;
         # KAN uses its qualified parameter-AD evaluator.
@@ -625,72 +661,80 @@ function confidence_band(sol::PSMSolution, prob::PSMProblem;
             else
                 x = grid[k]
                 approx isa KANApproximator ? (p -> build_evaluator(approx, p)(x)) :
-                                            (p -> _eval_approx_at(approx, p, x))
+                    (p -> _eval_approx_at(approx, p, x))
             end
             jac = _band_parameter_gradient(approx, params_k, evaluate)
             if interval === :pointwise
                 se[k] = _band_standard_error(jac, V_k)
             else
-                jacobian[k,:] .= jac
+                jacobian[k, :] .= jac
             end
         end
 
         critical = z
         draws = 0
         if interval === :simultaneous
-            calibrated = _gaussian_grid_band(jacobian,V_k;level,nsim,rng)
-            se,critical,draws = calibrated.se,calibrated.critical,calibrated.n_draws
+            calibrated = _gaussian_grid_band(jacobian, V_k; level, nsim, rng)
+            se, critical, draws = calibrated.se, calibrated.critical, calibrated.n_draws
         end
         lower = f_est .- critical .* se
         upper = f_est .+ critical .* se
-        if interval === :simultaneous && !(all(isfinite,lower) && all(isfinite,upper))
-            throw(DomainError((lower,upper),"confidence_band: non-finite simultaneous endpoints"))
+        if interval === :simultaneous && !(all(isfinite, lower) && all(isfinite, upper))
+            throw(DomainError((lower, upper), "confidence_band: non-finite simultaneous endpoints"))
         end
 
         band = explicit ?
-            (points=grid, fitted=f_est, lower=lower, upper=upper, se=se) :
-            (grid=grid, fitted=f_est, lower=lower, upper=upper, se=se)
+            (points = grid, fitted = f_est, lower = lower, upper = upper, se = se) :
+            (grid = grid, fitted = f_est, lower = lower, upper = upper, se = se)
         if unconditional
-            result[approx.name] = merge(band, (; interval, method=:gaussian_delta, critical, level,
-                scope=interval === :pointwise ? :pointwise : :function_grid,
-                conditioning=:smoothing_corrected, n_draws=draws,
-                covariance_method=correction.method, rho_source=correction.rho_source,
-                rho_regularization=correction.rho_regularization))
+            result[approx.name] = merge(
+                band, (;
+                    interval, method = :gaussian_delta, critical, level,
+                    scope = interval === :pointwise ? :pointwise : :function_grid,
+                    conditioning = :smoothing_corrected, n_draws = draws,
+                    covariance_method = correction.method, rho_source = correction.rho_source,
+                    rho_regularization = correction.rho_regularization,
+                )
+            )
         else
             result[approx.name] = interval === :pointwise ? band :
-                merge(band,(;interval,method=:gaussian_delta,critical,level,
-                    scope=:function_grid,conditioning=:fixed_smoothing,n_draws=draws))
+                merge(
+                    band, (;
+                        interval, method = :gaussian_delta, critical, level,
+                        scope = :function_grid, conditioning = :fixed_smoothing, n_draws = draws,
+                    )
+                )
         end
         offset += np
     end
 
-    result
+    return result
 end
 
 """Evaluate an approximator at point x given parameter vector p."""
 function _eval_approx_at(approx::BSplineApproximator, p::Vector{Float64}, x::Real)
-    knots = collect(range(approx.domain[1], approx.domain[2], length=approx.nknots))
-    build_bspline_evaluator(knots, p)(x)
+    knots = collect(range(approx.domain[1], approx.domain[2], length = approx.nknots))
+    return build_bspline_evaluator(knots, p)(x)
 end
 
 function _eval_approx_at(approx::ShapeConstrainedBSplineApproximator, p::Vector{Float64}, x::Real)
-    build_constrained_bspline_evaluator(approx, p)(x)
+    return build_constrained_bspline_evaluator(approx, p)(x)
 end
 
 function _eval_approx_at(approx::ShapeConstrainedSPDEApproximator, p::Vector{Float64}, x::Real)
-    build_constrained_spde_evaluator(approx, p)(x)
+    return build_constrained_spde_evaluator(approx, p)(x)
 end
 
 function _eval_approx_at(approx::SPDEApproximator, p::Vector{Float64}, x::Real)
-    build_spde_evaluator(approx.mesh_points, p)(x)
+    return build_spde_evaluator(approx.mesh_points, p)(x)
 end
 
 function _eval_approx_at(approx::GPApproximator, p::Vector{Float64}, x::Real)
-    build_gp_evaluator(approx, p)(x)
+    return build_gp_evaluator(approx, p)(x)
 end
 
 function _eval_approx_at(approx::ShapeConstrainedGPApproximator, p::Vector{Float64}, x::Real)
-    build_constrained_gp_evaluator(approx, p)(x)
+    return build_constrained_gp_evaluator(approx, p)(x)
 end
 
 """
@@ -700,10 +744,12 @@ so their finite-difference sensitivities are exactly zero and the band is
 the uncertainty of the curve itself — not of where a given state maps onto
 it.
 """
-function _eval_approx_at(approx::SingleIndexApproximator, p::Vector{Float64},
-                         x::Real)
+function _eval_approx_at(
+        approx::SingleIndexApproximator, p::Vector{Float64},
+        x::Real
+    )
     ni = _si_n_inner(approx)
-    build_evaluator(approx.outer, p[(ni + 1):end])(x)
+    return build_evaluator(approx.outer, p[(ni + 1):end])(x)
 end
 
 """
@@ -715,14 +761,16 @@ FIXED `z`, so their finite-difference sensitivities are exactly zero and
 the band is the uncertainty of the response curve itself, not of where a
 given date maps onto it.
 """
-function _eval_approx_at(approx::TransformedCovariateApproximator,
-                         p::Vector{Float64}, x::Real)
+function _eval_approx_at(
+        approx::TransformedCovariateApproximator,
+        p::Vector{Float64}, x::Real
+    )
     ni = _tc_n_inner(approx)
-    build_evaluator(approx.outer, p[(ni + 1):end])(x)
+    return build_evaluator(approx.outer, p[(ni + 1):end])(x)
 end
 
 function _eval_approx_at(approx, p::Vector{Float64}, x::Real)
-    build_evaluator(approx, p)(x)
+    return build_evaluator(approx, p)(x)
 end
 
 # ─── Post-fit shape-constraint audit ──────────────────────────────
@@ -735,9 +783,11 @@ plus `ShapeConstrainedBSplineApproximator`, whose B-spline convex-hull
 property makes the constraints exact everywhere and which is included so a
 mixed-approximator audit reports on every declared constraint.
 """
-const _SHAPE_CHECKABLE = Union{ShapeConstrainedBSplineApproximator,
-                               ShapeConstrainedSPDEApproximator,
-                               ShapeConstrainedGPApproximator}
+const _SHAPE_CHECKABLE = Union{
+    ShapeConstrainedBSplineApproximator,
+    ShapeConstrainedSPDEApproximator,
+    ShapeConstrainedGPApproximator,
+}
 
 """
     check_constraints(f, constraint, domain; grid_size=201, tol=1e-6)
@@ -780,28 +830,35 @@ value, f′, f″, or endpoint value respectively).
 Note the audit is grid-based: it can miss a violation narrower than the
 grid spacing, so it is a diagnostic, not a certificate.
 """
-function check_constraints(f, constraint::Symbol, domain::Tuple{<:Real,<:Real};
-                           grid_size::Int=201, tol::Real=1e-6)
-    constraint in SHAPE_CONSTRAINTS || throw(ArgumentError(
-        "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"))
+function check_constraints(
+        f, constraint::Symbol, domain::Tuple{<:Real, <:Real};
+        grid_size::Int = 201, tol::Real = 1.0e-6
+    )
+    constraint in SHAPE_CONSTRAINTS || throw(
+        ArgumentError(
+            "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"
+        )
+    )
     grid_size >= 3 || throw(ArgumentError("grid_size must be ≥ 3, got $grid_size"))
     lo, hi = Float64(domain[1]), Float64(domain[2])
-    xs = collect(range(lo, hi, length=grid_size))
+    xs = collect(range(lo, hi, length = grid_size))
     h = xs[2] - xs[1]
     ys = Float64[f(x) for x in xs]
     if !all(isfinite, ys)
         bad_idx = findfirst(!isfinite, ys)
-        return (constraint=constraint, satisfied=false,
-                worst_relative=Inf, worst_absolute=Inf,
-                worst_quantity=:nonfinite, worst_location=xs[bad_idx],
-                grid_size=grid_size, tol=Float64(tol))
+        return (
+            constraint = constraint, satisfied = false,
+            worst_relative = Inf, worst_absolute = Inf,
+            worst_quantity = :nonfinite, worst_location = xs[bad_idx],
+            grid_size = grid_size, tol = Float64(tol),
+        )
     end
     d1 = diff(ys) ./ h        # forward-difference slope estimates
     d2 = diff(d1) ./ h        # second-difference curvature estimates
     yscale = maximum(abs, ys)
     # Absolute floor keeps a flat function's O(eps) finite-difference noise
     # from being magnified into a spurious relative violation.
-    floorv = 1e-10 * (1.0 + yscale)
+    floorv = 1.0e-10 * (1.0 + yscale)
     # Per-quantity noise gate. `floorv` alone is not enough: it is in VALUE
     # units, but the slope and curvature violations are differenced 1 and 2
     # times, so their round-off noise is ≈ eps·yscale/h^k (k = differencing
@@ -814,48 +871,48 @@ function check_constraints(f, constraint::Symbol, domain::Tuple{<:Real,<:Real};
     # level for its own quantity is therefore treated as exactly zero.
     fd_noise(k) = 8 * eps(Float64) * yscale / h^k
 
-    worst_rel = 0.0
-    worst_abs = 0.0
-    worst_q = :none
-    worst_x = lo
-    consider = (viol, scale, q, x, k) -> begin
-        viol > fd_noise(k) || return nothing
+    worst = (rel = 0.0, abs = 0.0, q = :none, x = lo)
+    function consider(st, viol, scale, q, x, k)
+        viol > fd_noise(k) || return st
         rel = viol / max(scale, floorv)
-        if rel > worst_rel
-            worst_rel = rel; worst_abs = viol; worst_q = q; worst_x = x
-        end
-        nothing
+        return rel > st.rel ? (rel = rel, abs = viol, q = q, x = x) : st
     end
 
-    if constraint in (:increasing, :inc_convex, :inc_concave,
-                      :inc_zero_left, :inc_zero_right)
+    if constraint in (
+            :increasing, :inc_convex, :inc_concave,
+            :inc_zero_left, :inc_zero_right,
+        )
         i = argmin(d1)
-        consider(max(0.0, -d1[i]), maximum(abs, d1), :slope, xs[i], 1)
-    elseif constraint in (:decreasing, :dec_convex, :dec_concave,
-                          :dec_positive, :dec_zero_left, :dec_zero_right)
+        worst = consider(worst, max(0.0, -d1[i]), maximum(abs, d1), :slope, xs[i], 1)
+    elseif constraint in (
+            :decreasing, :dec_convex, :dec_concave,
+            :dec_positive, :dec_zero_left, :dec_zero_right,
+        )
         i = argmax(d1)
-        consider(max(0.0, d1[i]), maximum(abs, d1), :slope, xs[i], 1)
+        worst = consider(worst, max(0.0, d1[i]), maximum(abs, d1), :slope, xs[i], 1)
     end
     if constraint in (:convex, :inc_convex, :dec_convex)
         i = argmin(d2)
-        consider(max(0.0, -d2[i]), maximum(abs, d2), :curvature, xs[i + 1], 2)
+        worst = consider(worst, max(0.0, -d2[i]), maximum(abs, d2), :curvature, xs[i + 1], 2)
     elseif constraint in (:concave, :inc_concave, :dec_concave)
         i = argmax(d2)
-        consider(max(0.0, d2[i]), maximum(abs, d2), :curvature, xs[i + 1], 2)
+        worst = consider(worst, max(0.0, d2[i]), maximum(abs, d2), :curvature, xs[i + 1], 2)
     end
     if constraint in (:positive, :dec_positive)
         i = argmin(ys)
-        consider(max(0.0, -ys[i]), yscale, :value, xs[i], 0)
+        worst = consider(worst, max(0.0, -ys[i]), yscale, :value, xs[i], 0)
     end
     if constraint in _ZERO_ENDPOINT_CONSTRAINTS
         x0 = constraint in (:inc_zero_left, :dec_zero_left) ? lo : hi
-        consider(abs(Float64(f(x0))), yscale, :endpoint, x0, 0)
+        worst = consider(worst, abs(Float64(f(x0))), yscale, :endpoint, x0, 0)
     end
 
-    (constraint=constraint, satisfied=(worst_rel <= tol),
-     worst_relative=worst_rel, worst_absolute=worst_abs,
-     worst_quantity=worst_q, worst_location=worst_x,
-     grid_size=grid_size, tol=Float64(tol))
+    return (
+        constraint = constraint, satisfied = (worst.rel <= tol),
+        worst_relative = worst.rel, worst_absolute = worst.abs,
+        worst_quantity = worst.q, worst_location = worst.x,
+        grid_size = grid_size, tol = Float64(tol),
+    )
 end
 
 """
@@ -876,26 +933,32 @@ declared constraint is violated beyond `tol` — expected only for the SPDE
 and GP variants, whose between-node interpolation does not preserve the
 constraint that holds exactly at their node values.
 """
-function check_constraints(sol::PSMSolution, prob::PSMProblem;
-                           grid_size::Int=201, tol::Real=1e-6,
-                           warn::Bool=true)
-    results = Dict{Symbol,NamedTuple}()
+function check_constraints(
+        sol::PSMSolution, prob::PSMProblem;
+        grid_size::Int = 201, tol::Real = 1.0e-6,
+        warn::Bool = true
+    )
+    results = Dict{Symbol, NamedTuple}()
     for a in prob.approximators
         a isa _SHAPE_CHECKABLE || continue
         haskey(sol.unknown_functions, a.name) || continue
-        r = check_constraints(sol.unknown_functions[a.name], a.constraint,
-                              a.domain; grid_size=grid_size, tol=tol)
+        r = check_constraints(
+            sol.unknown_functions[a.name], a.constraint,
+            a.domain; grid_size = grid_size, tol = tol
+        )
         results[a.name] = r
         if warn && !r.satisfied
-            @warn("Fitted function :$(a.name) violates its declared " *
-                  ":$(a.constraint) constraint between nodes " *
-                  "(worst relative violation $(round(r.worst_relative, sigdigits=3)) " *
-                  "in $(r.worst_quantity) at x = " *
-                  "$(round(r.worst_location, sigdigits=4))). " *
-                  "$(nameof(typeof(a))) enforces the constraint at its " *
-                  "node/inducing values only; see the approximator docstring " *
-                  "for what reduces between-node violations.")
+            @warn(
+                "Fitted function :$(a.name) violates its declared " *
+                    ":$(a.constraint) constraint between nodes " *
+                    "(worst relative violation $(round(r.worst_relative, sigdigits = 3)) " *
+                    "in $(r.worst_quantity) at x = " *
+                    "$(round(r.worst_location, sigdigits = 4))). " *
+                    "$(nameof(typeof(a))) enforces the constraint at its " *
+                    "node/inducing values only; see the approximator docstring " *
+                    "for what reduces between-node violations."
+            )
         end
     end
-    results
+    return results
 end

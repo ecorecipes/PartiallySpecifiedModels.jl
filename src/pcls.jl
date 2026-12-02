@@ -19,7 +19,7 @@ ladder ([`_pcls_damped_step`](@ref)).
 augmented matrix's. Everything scaled against it is invariant to the
 smoothing parameters; see [`_pcls_truncated_step`](@ref).
 """
-struct _PCLSFactorization{TF,TV}
+struct _PCLSFactorization{TF, TV}
     F::TF           # svd([W^½J; C])
     Utz::TV         # U'·[W^½z; 0] — all any step or the model needs of the RHS
     sigma_data::Float64
@@ -35,8 +35,10 @@ Factorize the working penalized least-squares problem
 where `C'C = B` (see [`penalty_sqrt_matrix`](@ref)) and `W` holds the IRLS
 weights (floored at 1e-15).
 """
-function _pcls_factorize(J_mat::AbstractMatrix, z_pseudo::AbstractVector,
-                         B::AbstractMatrix, w_irls::AbstractVector)
+function _pcls_factorize(
+        J_mat::AbstractMatrix, z_pseudo::AbstractVector,
+        B::AbstractMatrix, w_irls::AbstractVector
+    )
     C = penalty_sqrt_matrix(B)
     n_pen = size(C, 1)
     n_data = length(w_irls)
@@ -48,7 +50,7 @@ function _pcls_factorize(J_mat::AbstractMatrix, z_pseudo::AbstractVector,
             W_sqrt[i] = 0.0
             z_weighted[i] = 0.0
         else
-            ws = sqrt(max(wi, 1e-15))
+            ws = sqrt(max(wi, 1.0e-15))
             W_sqrt[i] = ws
             z_weighted[i] = ws * z_pseudo[i]
         end
@@ -64,7 +66,7 @@ function _pcls_factorize(J_mat::AbstractMatrix, z_pseudo::AbstractVector,
     if σ_data <= 0
         σ_data = isempty(F.S) ? 1.0 : F.S[1]
     end
-    _PCLSFactorization(F, F.U' * z_aug, σ_data)
+    return _PCLSFactorization(F, F.U' * z_aug, σ_data)
 end
 
 """
@@ -108,8 +110,8 @@ That job now has its own explicit mechanism — see
 function _pcls_truncated_step(fac::_PCLSFactorization)
     F = fac.F
     isempty(F.S) && return zeros(size(F.V, 1))
-    tol = 1e-7 * fac.sigma_data
-    F.V * ([σ > tol ? 1.0 / σ : 0.0 for σ in F.S] .* fac.Utz)
+    tol = 1.0e-7 * fac.sigma_data
+    return F.V * ([σ > tol ? 1.0 / σ : 0.0 for σ in F.S] .* fac.Utz)
 end
 
 """
@@ -135,7 +137,7 @@ function _pcls_damped_step(fac::_PCLSFactorization, a_old::AbstractVector, μ::R
     F = fac.F
     isempty(F.S) && return copy(a_old)
     r = fac.Utz .- F.S .* (F.V' * a_old)
-    a_old .+ F.V * ((F.S ./ (F.S .^ 2 .+ μ^2)) .* r)
+    return a_old .+ F.V * ((F.S ./ (F.S .^ 2 .+ μ^2)) .* r)
 end
 
 """
@@ -145,8 +147,10 @@ Convenience wrapper: factorize and return the truncated step. Inside an IRLS
 loop prefer keeping the [`_PCLSFactorization`](@ref) and handing it to
 [`_pcls_step_contract`](@ref), so the trust region can reuse it.
 """
-_pcls_augmented_solve(J_mat::AbstractMatrix, z_pseudo::AbstractVector,
-                      B::AbstractMatrix, w_irls::AbstractVector) =
+_pcls_augmented_solve(
+    J_mat::AbstractMatrix, z_pseudo::AbstractVector,
+    B::AbstractMatrix, w_irls::AbstractVector
+) =
     _pcls_truncated_step(_pcls_factorize(J_mat, z_pseudo, B, w_irls))
 
 # Trust-region controls.
@@ -197,7 +201,7 @@ _pcls_augmented_solve(J_mat::AbstractMatrix, z_pseudo::AbstractVector,
 # in the middle costs the mixed fit its 0.15 spline-error gate.  Three rungs
 # is the cheapest spacing that keeps every gate.
 const _PCLS_STEP_REJECT = 10.0
-const _PCLS_TRUST_TAUS = (1e-1, 1e-2, 1e-3)
+const _PCLS_TRUST_TAUS = (1.0e-1, 1.0e-2, 1.0e-3)
 
 # Backtracking along one direction.  Returns (a_best, f_best, f_full), where
 # `f_full` is the objective at the α = 1 step — the quantity the trust-region
@@ -207,9 +211,11 @@ const _PCLS_TRUST_TAUS = (1e-1, 1e-2, 1e-3)
 # Lotka-Volterra seeds below: a trigger scored at the contracted step never
 # fires on 2 of them, leaving data_loss at 29.0 and 27.4, and only partly
 # rescues the third — 3.04 against the 1.64 the α = 1 trigger reaches).
-function _pcls_contract_along(objective, a_old::AbstractVector,
-                              direction::AbstractVector, B::AbstractMatrix,
-                              f_old::Real)
+function _pcls_contract_along(
+        objective, a_old::AbstractVector,
+        direction::AbstractVector, B::AbstractMatrix,
+        f_old::Real
+    )
     best_f = f_old
     best_a = copy(a_old)
     f_full = Inf
@@ -234,7 +240,7 @@ function _pcls_contract_along(objective, a_old::AbstractVector,
             end
         end
     end
-    best_a, best_f, f_full
+    return best_a, best_f, f_full
 end
 
 """
@@ -290,20 +296,28 @@ largest f(α=1)/f(a_old) over that testset's fits is 2.73; the equivalence
 fit itself peaks at 1.07).
 
 """
-function _pcls_step_contract(objective, a_old::AbstractVector,
-                             a_new::AbstractVector, B::AbstractMatrix)
+function _pcls_step_contract(
+        objective, a_old::AbstractVector,
+        a_new::AbstractVector, B::AbstractMatrix
+    )
     f_old = objective(a_old, B)
-    a_best, f_best, _ = _pcls_contract_along(objective, a_old, a_new .- a_old,
-                                             B, f_old)
-    a_best, f_best
+    a_best, f_best, _ = _pcls_contract_along(
+        objective, a_old, a_new .- a_old,
+        B, f_old
+    )
+    return a_best, f_best
 end
 
-function _pcls_step_contract(objective, a_old::AbstractVector,
-                             a_new::AbstractVector, B::AbstractMatrix,
-                             fac::_PCLSFactorization)
+function _pcls_step_contract(
+        objective, a_old::AbstractVector,
+        a_new::AbstractVector, B::AbstractMatrix,
+        fac::_PCLSFactorization
+    )
     f_old = objective(a_old, B)
-    a_best, f_best, f_full = _pcls_contract_along(objective, a_old,
-                                                  a_new .- a_old, B, f_old)
+    a_best, f_best, f_full = _pcls_contract_along(
+        objective, a_old,
+        a_new .- a_old, B, f_old
+    )
 
     # Written as a negated `<=` so a NaN or Inf `f_full` engages the region.
     # `f_old > 0` keeps the ratio meaningful: the Gaussian penalized objective
@@ -311,14 +325,16 @@ function _pcls_step_contract(objective, a_old::AbstractVector,
     # negative the conservative answer is to leave the step alone.
     (f_old > 0 && !(f_full <= _PCLS_STEP_REJECT * f_old)) &&
         return _pcls_damped_retry(objective, a_old, B, fac, a_best, f_best, f_old)
-    a_best, f_best
+    return a_best, f_best
 end
 
 # The linearization has failed outright along the Gauss-Newton direction.
 # Damp the step and let the penalized objective pick the damping.
-function _pcls_damped_retry(objective, a_old::AbstractVector, B::AbstractMatrix,
-                            fac::_PCLSFactorization, a_best::AbstractVector,
-                            f_best::Real, f_old::Real)
+function _pcls_damped_retry(
+        objective, a_old::AbstractVector, B::AbstractMatrix,
+        fac::_PCLSFactorization, a_best::AbstractVector,
+        f_best::Real, f_old::Real
+    )
     cand_a = nothing
     cand_f = f_best
     for τ in _PCLS_TRUST_TAUS
@@ -331,7 +347,9 @@ function _pcls_damped_retry(objective, a_old::AbstractVector, B::AbstractMatrix,
     end
     cand_a === nothing && return a_best, f_best
 
-    a_damp, f_damp, _ = _pcls_contract_along(objective, a_old, cand_a .- a_old,
-                                             B, f_old)
-    f_damp < f_best ? (a_damp, f_damp) : (a_best, f_best)
+    a_damp, f_damp, _ = _pcls_contract_along(
+        objective, a_old, cand_a .- a_old,
+        B, f_old
+    )
+    return f_damp < f_best ? (a_damp, f_damp) : (a_best, f_best)
 end

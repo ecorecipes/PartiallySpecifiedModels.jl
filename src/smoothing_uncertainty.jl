@@ -1,15 +1,19 @@
-function _laml_smoothing_state(prob, beta, lambda, S_list, offsets, sizes,
-                               J, W, y, fitted, information, rss, ridge; jac)
+function _laml_smoothing_state(
+        prob, beta, lambda, S_list, offsets, sizes,
+        J, W, y, fitted, information, rss, ridge; jac
+    )
     ranks = _rank_penalty.(S_list)
     residual_dof = _n_usable(y, W) -
         _restricted_dof_Mp(J, W, offsets, sizes, length(beta), sum(ranks))
     B = build_S_lambda(S_list, offsets, sizes, log.(lambda), length(beta))
-    (; beta=copy(beta), lambda=copy(lambda), penalties=copy.(S_list),
-       offsets=copy(offsets), sizes=copy(sizes), ranks,
-       information=copy(information), rss, residual_dof, covariance_ridge=ridge,
-       coefficient_score=J' * (W .* (fitted - y)) + B * beta,
-       names=Tuple(a.name for a in prob.approximators),
-       data_weights=copy(prob.data_weights), jac)
+    return (;
+        beta = copy(beta), lambda = copy(lambda), penalties = copy.(S_list),
+        offsets = copy(offsets), sizes = copy(sizes), ranks,
+        information = copy(information), rss, residual_dof, covariance_ridge = ridge,
+        coefficient_score = J' * (W .* (fitted - y)) + B * beta,
+        names = Tuple(a.name for a in prob.approximators),
+        data_weights = copy(prob.data_weights), jac,
+    )
 end
 
 function _smoothing_cholesky(H)
@@ -18,16 +22,20 @@ function _smoothing_cholesky(H)
     allowance = 64size(H, 1) * eps(Float64) * maximum(abs, H)
     maximum(abs, H - H') <= allowance ||
         throw(DomainError(H, "smoothing covariance: coefficient information is not symmetric"))
-    try
+    return try
         cholesky(Symmetric(H))
     catch e
         e isa PosDefException || rethrow()
-        throw(DomainError(H, "smoothing covariance: coefficient information is not positive " *
-            "definite; a numerical ridge must not identify an otherwise unidentified model"))
+        throw(
+            DomainError(
+                H, "smoothing covariance: coefficient information is not positive " *
+                    "definite; a numerical ridge must not identify an otherwise unidentified model"
+            )
+        )
     end
 end
 
-function _smoothing_derivatives(beta, H, penalties; covariance_ridge=0.0)
+function _smoothing_derivatives(beta, H, penalties; covariance_ridge = 0.0)
     F = _smoothing_cholesky(H)
     sensitivity = -(F \ hcat((B * beta for B in penalties)...))
     Hc = copy(H)
@@ -42,20 +50,30 @@ function _smoothing_derivatives(beta, H, penalties; covariance_ridge=0.0)
         E[diagind(E)] ./= 2
         push!(derivatives, -T * E)
     end
-    (; sensitivity, root_derivatives=derivatives, conditional_inverse=Matrix(inv(Fc)))
+    return (; sensitivity, root_derivatives = derivatives, conditional_inverse = Matrix(inv(Fc)))
 end
 
-function _smoothing_profile_curvature(beta, H, penalties, ranks, sensitivity,
-                                      rss, n_eff; determinant_ridge=0.0)
-    n_eff > 0 || throw(DomainError(n_eff,
-        "smoothing covariance: positive restricted residual degrees of freedom are required"))
+function _smoothing_profile_curvature(
+        beta, H, penalties, ranks, sensitivity,
+        rss, n_eff; determinant_ridge = 0.0
+    )
+    n_eff > 0 || throw(
+        DomainError(
+            n_eff,
+            "smoothing covariance: positive restricted residual degrees of freedom are required"
+        )
+    )
     u = [B * beta for B in penalties]
     q = [dot(beta, v) for v in u]
     Q = rss + sum(q)
     profile_sigma2 = Q / n_eff
-    isfinite(profile_sigma2) && profile_sigma2 > 1e-30 ||
-        throw(DomainError(profile_sigma2,
-            "smoothing covariance: the profiled REML scale is at its numerical floor or invalid"))
+    isfinite(profile_sigma2) && profile_sigma2 > 1.0e-30 ||
+        throw(
+        DomainError(
+            profile_sigma2,
+            "smoothing covariance: the profiled REML scale is at its numerical floor or invalid"
+        )
+    )
     Hd = copy(H)
     Hd[diagind(Hd)] .+= determinant_ridge
     Fd = _smoothing_cholesky(Hd)
@@ -72,7 +90,7 @@ function _smoothing_profile_curvature(beta, H, penalties, ranks, sensitivity,
         hessian[k, j] = hessian[j, k]
     end
     gradient = (ranks - traces - n_eff .* (q ./ Q)) / 2
-    (; hessian, gradient, profile_sigma2)
+    return (; hessian, gradient, profile_sigma2)
 end
 
 function _smoothing_rho_covariance(hessian, regularization)
@@ -84,15 +102,19 @@ function _smoothing_rho_covariance(hessian, regularization)
     adjusted = eig.values .+ regularization
     allowance = 64length(adjusted) * eps(Float64) * max(1.0, maximum(abs, adjusted))
     minimum(adjusted) > allowance ||
-        throw(DomainError(eig.values, "smoothing covariance: log-smoothing curvature is not " *
-            "numerically positive definite; use an explicit rho_regularization or a supplied " *
-            "rho_covariance if scientifically justified (no conditional-covariance fallback)"))
+        throw(
+        DomainError(
+            eig.values, "smoothing covariance: log-smoothing curvature is not " *
+                "numerically positive definite; use an explicit rho_regularization or a supplied " *
+                "rho_covariance if scientifically justified (no conditional-covariance fallback)"
+        )
+    )
     root = eig.vectors .* reshape(1 ./ sqrt.(adjusted), 1, :)
-    (; covariance=root * root', eigenvalues=eig.values)
+    return (; covariance = root * root', eigenvalues = eig.values)
 end
 
 function _smoothing_delta_covariance(sensitivity, derivatives, sigma2, rho_covariance)
-    root = _band_covariance_root(rho_covariance; context="smoothing covariance")
+    root = _band_covariance_root(rho_covariance; context = "smoothing covariance")
     mean_factor = sensitivity * root
     mean_correction = mean_factor * mean_factor'
     root_correction = zeros(size(mean_correction))
@@ -103,7 +125,7 @@ function _smoothing_delta_covariance(sensitivity, derivatives, sigma2, rho_covar
         end
         root_correction .+= sigma2 .* (factor * factor')
     end
-    (; mean_correction, root_correction)
+    return (; mean_correction, root_correction)
 end
 
 """
@@ -166,16 +188,22 @@ smoothing fit are assumptions, not consequences of obtaining a matrix.
 This is neither a smoothing-bias correction nor a coverage guarantee.
 `prob` must describe the original fit with unchanged approximators/data.
 """
-function smoothing_covariance_correction(sol::PSMSolution, prob::PSMProblem;
-                                          rho_covariance=nothing,
-                                          rho_regularization::Real=0.0)
+function smoothing_covariance_correction(
+        sol::PSMSolution, prob::PSMProblem;
+        rho_covariance = nothing,
+        rho_regularization::Real = 0.0
+    )
     prob.likelihood isa GaussianLikelihood ||
         throw(ArgumentError("smoothing covariance: only Gaussian LAML working models are supported"))
     c = sol.convergence
     c !== nothing && get(c, :solver, nothing) === :LAML &&
         get(c, :smoothing_state, nothing) !== nothing ||
-        throw(ArgumentError("smoothing covariance: a current Gaussian LAML fit with saved " *
-            "working information and at least one penalty block is required"))
+        throw(
+        ArgumentError(
+            "smoothing covariance: a current Gaussian LAML fit with saved " *
+                "working information and at least one penalty block is required"
+        )
+    )
     s = c.smoothing_state
     n = length(sol.parameters)
     c.V_beta isa AbstractMatrix ||
@@ -201,11 +229,19 @@ function smoothing_covariance_correction(sol::PSMSolution, prob::PSMProblem;
     m = length(s.lambda)
     if rho_covariance === nothing
         !c.smoothing_fixed && c.smoothing_advanced ||
-            throw(ArgumentError("smoothing covariance: fixed or unadvanced smoothing requires an " *
-                "explicit externally estimated rho_covariance"))
+            throw(
+            ArgumentError(
+                "smoothing covariance: fixed or unadvanced smoothing requires an " *
+                    "explicit externally estimated rho_covariance"
+            )
+        )
         all(x -> RHO_MIN < log(x) < RHO_MAX, s.lambda) ||
-            throw(DomainError(s.lambda, "smoothing covariance: a smoothing estimate is at an " *
-                "optimization bound; an interior Gaussian approximation is not available"))
+            throw(
+            DomainError(
+                s.lambda, "smoothing covariance: a smoothing estimate is at an " *
+                    "optimization bound; an interior Gaussian approximation is not available"
+            )
+        )
     else
         rho_covariance isa AbstractMatrix{<:Real} ||
             throw(ArgumentError("smoothing covariance: rho_covariance must be a real matrix"))
@@ -222,43 +258,51 @@ function smoothing_covariance_correction(sol::PSMSolution, prob::PSMProblem;
         push!(penalties, B)
         H .+= B
     end
-    derivatives = _smoothing_derivatives(s.beta, H, penalties;
-                                         covariance_ridge=s.covariance_ridge)
+    derivatives = _smoothing_derivatives(
+        s.beta, H, penalties;
+        covariance_ridge = s.covariance_ridge
+    )
     # Keep the original conditional covariance and scale, but refuse a
     # modified/stale covariance instead of correcting a different fit.
     expected = derivatives.conditional_inverse
     allowance = 64n * eps(Float64) * maximum(abs, expected)
     all(isfinite, c.V_beta) && maximum(abs, c.V_beta - expected) <= allowance ||
         throw(DomainError(c.V_beta, "smoothing covariance: stored covariance differs from the final working model"))
-    determinant_ridge = [1e-10 * max(abs(H[i, i]), 1e-30) + 1e-15 for i in 1:n]
+    determinant_ridge = [1.0e-10 * max(abs(H[i, i]), 1.0e-30) + 1.0e-15 for i in 1:n]
     profile = nothing
     eigenvalues = nothing
     Vrho = if rho_covariance === nothing
-        profile = _smoothing_profile_curvature(s.beta, H, penalties, s.ranks,
-            derivatives.sensitivity, s.rss, s.residual_dof; determinant_ridge)
+        profile = _smoothing_profile_curvature(
+            s.beta, H, penalties, s.ranks,
+            derivatives.sensitivity, s.rss, s.residual_dof; determinant_ridge
+        )
         estimated = _smoothing_rho_covariance(profile.hessian, Float64(rho_regularization))
         eigenvalues = estimated.eigenvalues
         estimated.covariance
     else
         Matrix{Float64}(rho_covariance)
     end
-    terms = _smoothing_delta_covariance(derivatives.sensitivity, derivatives.root_derivatives,
-                                       c.sigma2, Vrho)
+    terms = _smoothing_delta_covariance(
+        derivatives.sensitivity, derivatives.root_derivatives,
+        c.sigma2, Vrho
+    )
     conditional = c.sigma2 .* Matrix(c.V_beta)
     covariance = conditional + terms.mean_correction + terms.root_correction
     all(isfinite, covariance) ||
         throw(DomainError(covariance, "smoothing covariance: the corrected covariance is non-finite"))
-    (; covariance, conditional_covariance=conditional, terms..., rho_covariance=Vrho,
-       rho_hessian=profile === nothing ? nothing : profile.hessian,
-       rho_gradient=profile === nothing ? nothing : profile.gradient,
-       coefficient_sensitivity=derivatives.sensitivity,
-       root_derivatives=derivatives.root_derivatives, eigenvalues,
-       method=:wps_local_gaussian, rho_source=profile === nothing ? :supplied : :profile_reml,
-       rho_regularization=Float64(rho_regularization), sigma2=c.sigma2,
-       profile_sigma2=profile === nothing ? nothing : profile.profile_sigma2,
-       n_eff=s.residual_dof, coefficient_score=copy(s.coefficient_score),
-       coefficient_step=-(_smoothing_cholesky(H) \ s.coefficient_score),
-       jac=s.jac, stationarity=c.stationarity, converged=c.converged,
-       smoothing_fixed=c.smoothing_fixed, smoothing_advanced=c.smoothing_advanced,
-       covariance_ridge=s.covariance_ridge, determinant_ridge)
+    return (;
+        covariance, conditional_covariance = conditional, terms..., rho_covariance = Vrho,
+        rho_hessian = profile === nothing ? nothing : profile.hessian,
+        rho_gradient = profile === nothing ? nothing : profile.gradient,
+        coefficient_sensitivity = derivatives.sensitivity,
+        root_derivatives = derivatives.root_derivatives, eigenvalues,
+        method = :wps_local_gaussian, rho_source = profile === nothing ? :supplied : :profile_reml,
+        rho_regularization = Float64(rho_regularization), sigma2 = c.sigma2,
+        profile_sigma2 = profile === nothing ? nothing : profile.profile_sigma2,
+        n_eff = s.residual_dof, coefficient_score = copy(s.coefficient_score),
+        coefficient_step = -(_smoothing_cholesky(H) \ s.coefficient_score),
+        jac = s.jac, stationarity = c.stationarity, converged = c.converged,
+        smoothing_fixed = c.smoothing_fixed, smoothing_advanced = c.smoothing_advanced,
+        covariance_ridge = s.covariance_ridge, determinant_ridge,
+    )
 end

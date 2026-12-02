@@ -32,12 +32,12 @@ function _pm_mvn_sample(μ::Vector{Float64}, Σ::Matrix{Float64}, rng)
     # Escalate jitter until the Cholesky succeeds: silently returning the
     # mean would be a degenerate draw, breaking the FFBS estimator's
     # unbiasedness in exactly the near-singular cases where it matters.
-    for jit in (1e-12, 1e-9, 1e-6)
-        F = cholesky(Symmetric(Σ + jit * max(base, 1.0) * I), check=false)
+    for jit in (1.0e-12, 1.0e-9, 1.0e-6)
+        F = cholesky(Symmetric(Σ + jit * max(base, 1.0) * I), check = false)
         issuccess(F) && return μ .+ F.L * randn(rng, D)
     end
-    F = cholesky(Symmetric(Σ + 1e-4 * max(base, 1.0) * I))
-    μ .+ F.L * randn(rng, D)
+    F = cholesky(Symmetric(Σ + 1.0e-4 * max(base, 1.0) * I))
+    return μ .+ F.L * randn(rng, D)
 end
 
 """
@@ -54,16 +54,16 @@ function _pm_sample_traj(filt_out::Dict, rng)
     μ_pred = filt_out["μ_pred"]; Σ_pred = filt_out["Σ_pred"]; A = filt_out["A"]
     N = length(μ_filt) - 1
     X = Vector{Vector{Float64}}(undef, N + 1)
-    X[N+1] = _pm_mvn_sample(μ_filt[N+1], Σ_filt[N+1], rng)
+    X[N + 1] = _pm_mvn_sample(μ_filt[N + 1], Σ_filt[N + 1], rng)
     for n in N:-1:1
-        Σpf = cholesky(Symmetric(Σ_pred[n+1]) + 1e-12 * I, check=false)
-        G = issuccess(Σpf) ? (Σ_filt[n] * A') / Σpf : (Σ_filt[n] * A') * pinv(Σ_pred[n+1])
-        m = μ_filt[n] + G * (X[n+1] - μ_pred[n+1])
-        Cov = Σ_filt[n] - G * Σ_pred[n+1] * G'
+        Σpf = cholesky(Symmetric(Σ_pred[n + 1]) + 1.0e-12 * I, check = false)
+        G = issuccess(Σpf) ? (Σ_filt[n] * A') / Σpf : (Σ_filt[n] * A') * pinv(Σ_pred[n + 1])
+        m = μ_filt[n] + G * (X[n + 1] - μ_pred[n + 1])
+        Cov = Σ_filt[n] - G * Σ_pred[n + 1] * G'
         Cov = 0.5 * (Cov + Cov')
         X[n] = _pm_mvn_sample(m, Matrix(Cov), rng)
     end
-    X
+    return X
 end
 
 # Precompute the backward smoother gains G[n] and conditional Cholesky factors
@@ -73,28 +73,28 @@ function _pm_ffbs_cache(filt_out::Dict)
     μ_pred = filt_out["μ_pred"]; Σ_pred = filt_out["Σ_pred"]; A = filt_out["A"]
     N = length(μ_filt) - 1
     G_list = Vector{Matrix{Float64}}(undef, N)
-    L_list = Vector{Union{Nothing,LowerTriangular{Float64,Matrix{Float64}}}}(undef, N + 1)
+    L_list = Vector{Union{Nothing, LowerTriangular{Float64, Matrix{Float64}}}}(undef, N + 1)
 
     function _chol_factor(Σ::Matrix{Float64})
         base = maximum(diag(Σ))
         base <= 0 && return nothing
-        for jit in (1e-12, 1e-9, 1e-6)
-            F = cholesky(Symmetric(Σ + jit * max(base, 1.0) * I), check=false)
+        for jit in (1.0e-12, 1.0e-9, 1.0e-6)
+            F = cholesky(Symmetric(Σ + jit * max(base, 1.0) * I), check = false)
             issuccess(F) && return F.L
         end
-        cholesky(Symmetric(Σ + 1e-4 * max(base, 1.0) * I)).L
+        return cholesky(Symmetric(Σ + 1.0e-4 * max(base, 1.0) * I)).L
     end
 
     L_list[N + 1] = _chol_factor(Σ_filt[N + 1])
     for n in N:-1:1
-        Σpf = cholesky(Symmetric(Σ_pred[n + 1]) + 1e-12 * I, check=false)
+        Σpf = cholesky(Symmetric(Σ_pred[n + 1]) + 1.0e-12 * I, check = false)
         G = issuccess(Σpf) ? (Σ_filt[n] * A') / Σpf : (Σ_filt[n] * A') * pinv(Σ_pred[n + 1])
         G_list[n] = G
         Cov = Σ_filt[n] - G * Σ_pred[n + 1] * G'
         Cov = 0.5 * (Cov + Cov')
         L_list[n] = _chol_factor(Matrix(Cov))
     end
-    (μ_filt=μ_filt, μ_pred=μ_pred, G=G_list, L=L_list, N=N)
+    return (μ_filt = μ_filt, μ_pred = μ_pred, G = G_list, L = L_list, N = N)
 end
 
 function _pm_sample_traj_cached(cache, rng)
@@ -112,7 +112,7 @@ function _pm_sample_traj_cached(cache, rng)
         Ln = L[n]
         X[n] = Ln === nothing ? m : (m .+ Ln * randn(rng, D))
     end
-    X
+    return X
 end
 
 """
@@ -123,11 +123,15 @@ end
 Log of an unbiased Monte-Carlo estimate of the marginal likelihood.
 `sqrt_filter=true` runs the filter and FFBS draws in square-root form.
 """
-function _pm_loglik_hat(ode_rhs!, u0, tspan, n_steps, n_deriv, sigma,
-                        data, dtimes, obs_to_state, obs_var, n_particles, rng;
-                        interrogate::Symbol=:kramer, sqrt_filter::Bool=false)
-    filt = probsolve_filter(ode_rhs!, nothing, u0, tspan, n_steps, n_deriv, sigma;
-                            interrogate=interrogate, sqrt_filter=sqrt_filter)
+function _pm_loglik_hat(
+        ode_rhs!, u0, tspan, n_steps, n_deriv, sigma,
+        data, dtimes, obs_to_state, obs_var, n_particles, rng;
+        interrogate::Symbol = :kramer, sqrt_filter::Bool = false
+    )
+    filt = probsolve_filter(
+        ode_rhs!, nothing, u0, tspan, n_steps, n_deriv, sigma;
+        interrogate = interrogate, sqrt_filter = sqrt_filter
+    )
     times = filt["times"]; q = filt["q"]
     n_obs = size(data, 2)
     obs_ind = _nearest_grid_indices(times, dtimes)
@@ -141,24 +145,24 @@ function _pm_loglik_hat(ode_rhs!, u0, tspan, n_steps, n_deriv, sigma,
         for i in 1:length(dtimes)
             gi = obs_ind[i]
             for j in 1:n_obs
-                val = X[gi][(obs_to_state[j]-1)*q + 1]
+                val = X[gi][(obs_to_state[j] - 1) * q + 1]
                 ll += c - 0.5 * (data[i, j] - val)^2 / obs_var
             end
         end
         logws[s] = ll
     end
-    _pm_logsumexp(logws) - log(n_particles)
+    return _pm_logsumexp(logws) - log(n_particles)
 end
 
 function _pm_logprior(beta, penalties, offsets, prior_scale)
     lp = 0.0
     for (idx, S) in enumerate(penalties)
         np = size(S, 1); off = offsets[idx]
-        bk = @view beta[off+1:off+np]
+        bk = @view beta[(off + 1):(off + np)]
         lp -= 0.5 / prior_scale * dot(bk, S * bk)
     end
     lp -= 0.5 * sum(abs2, beta) / (100.0 * prior_scale)
-    lp
+    return lp
 end
 
 # ─── Solve method ────────────────────────────────────────────────
@@ -199,9 +203,11 @@ masking-capable solvers (`LAML`, `GCVSolver`, `CollocationLAML`,
 `ProfileLikelihoodSolver`).
 """
 function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
-    _validate_problem(prob, "PseudoMarginalSolver"; require_continuous=true,
-                      reject_delays=true, delay_reason=
-                      "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t).")
+    _validate_problem(
+        prob, "PseudoMarginalSolver"; require_continuous = true,
+        reject_delays = true, delay_reason =
+            "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t)."
+    )
     _require_gaussian_likelihood(prob, "PseudoMarginalSolver")
     _reject_masked_data(prob, "PseudoMarginalSolver")
     verbose = alg.verbose
@@ -212,7 +218,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
     # Solver-owned RNG stream (AGM/BNG convention): seeded when rng_seed is
     # given, otherwise randomly seeded — never the global RNG.
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
 
     if alg.initial_params !== nothing
         beta0 = copy(alg.initial_params)
@@ -247,8 +253,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
 
     obs_var = if alg.obs_var === nothing
         tv = 0.0
-        for j in 1:n_obs; tv += var(prob.data_values[:, j]); end
-        max(tv / n_obs * 0.01, 1e-4)
+        for j in 1:n_obs
+            tv += var(prob.data_values[:, j])
+        end
+        max(tv / n_obs * 0.01, 1.0e-4)
     else
         alg.obs_var
     end
@@ -268,28 +276,36 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
     #   :dalton — deterministic DALTON data-adaptive likelihood (Wu & Lysy
     #             2024); likewise plain RWM
     alg.inner_method in (:ffbs, :fenrir, :dalton) ||
-        error("PseudoMarginalSolver: inner_method must be :ffbs, :fenrir, " *
-              "or :dalton (got :$(alg.inner_method))")
+        error(
+        "PseudoMarginalSolver: inner_method must be :ffbs, :fenrir, " *
+            "or :dalton (got :$(alg.inner_method))"
+    )
     function loglik_hat(beta)
         p = build_param_struct(prob, beta)
         u0_cur = Float64.(_resolve_u0(prob, p))
         rhs!(du, u, pu, t) = prob.dynamics!(du, u, p, t)
-        try
+        return try
             if alg.inner_method == :fenrir
-                fenrir_loglik(rhs!, nothing, u0_cur, prob.tspan, alg.n_steps,
-                              alg.n_deriv, sigma, data, dtimes,
-                              prob.obs_to_state, obs_var;
-                              sqrt_filter=alg.sqrt_filter)
+                fenrir_loglik(
+                    rhs!, nothing, u0_cur, prob.tspan, alg.n_steps,
+                    alg.n_deriv, sigma, data, dtimes,
+                    prob.obs_to_state, obs_var;
+                    sqrt_filter = alg.sqrt_filter
+                )
             elseif alg.inner_method == :dalton
-                _dalton_loglik(rhs!, nothing, u0_cur, prob.tspan, alg.n_steps,
-                               alg.n_deriv, sigma, data, dtimes,
-                               prob.obs_to_state, obs_var;
-                               sqrt_filter=alg.sqrt_filter)
+                _dalton_loglik(
+                    rhs!, nothing, u0_cur, prob.tspan, alg.n_steps,
+                    alg.n_deriv, sigma, data, dtimes,
+                    prob.obs_to_state, obs_var;
+                    sqrt_filter = alg.sqrt_filter
+                )
             else
-                _pm_loglik_hat(rhs!, u0_cur, prob.tspan, alg.n_steps, alg.n_deriv,
-                               sigma, data, dtimes, prob.obs_to_state,
-                               obs_var, n_particles, rng;
-                               sqrt_filter=alg.sqrt_filter)
+                _pm_loglik_hat(
+                    rhs!, u0_cur, prob.tspan, alg.n_steps, alg.n_deriv,
+                    sigma, data, dtimes, prob.obs_to_state,
+                    obs_var, n_particles, rng;
+                    sqrt_filter = alg.sqrt_filter
+                )
             end
         catch e
             _is_program_error(e) && rethrow()
@@ -300,9 +316,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
     logpost(beta, ll_hat) = ll_hat + _pm_logprior(beta, penalties, offsets, alg.prior_scale)
 
     if verbose
-        println("PseudoMarginalSolver (random-walk PM-MCMC): $n_beta params, " *
-                "$n_particles particles, n_steps=$(alg.n_steps)")
-        println("  σ=$(round.(sigma, sigdigits=3)) obs_var=$(round(obs_var, sigdigits=3))")
+        println(
+            "PseudoMarginalSolver (random-walk PM-MCMC): $n_beta params, " *
+                "$n_particles particles, n_steps=$(alg.n_steps)"
+        )
+        println("  σ=$(round.(sigma, sigdigits = 3)) obs_var=$(round(obs_var, sigdigits = 3))")
     end
 
     # ── Random-walk Metropolis with adaptive global scale ──
@@ -343,21 +361,23 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
 
     acc_rate = n_accept / max(alg.n_samples, 1)
     if verbose
-        println("  acceptance (post-warmup): $(round(acc_rate, sigdigits=3))")
+        println("  acceptance (post-warmup): $(round(acc_rate, sigdigits = 3))")
     end
 
     pnames = _param_names(prob, false)
     chain = MCMCChains.Chains(samples, pnames)
 
     # Posterior mean parameters for the point estimate / evaluators.
-    map_beta = vec(mean(samples, dims=1))
+    map_beta = vec(mean(samples, dims = 1))
     p_opt = build_param_struct(prob, map_beta)
     u0_opt = Float64.(_resolve_u0(prob, p_opt))
     ode_rhs_opt!(du, u, pu, t) = prob.dynamics!(du, u, p_opt, t)
-    μ_smooth, Σ_smooth, times = probsolve(ode_rhs_opt!, nothing, u0_opt,
-                                          prob.tspan, alg.n_steps, alg.n_deriv, sigma;
-                                          interrogate=:kramer,
-                                          sqrt_filter=alg.sqrt_filter)
+    μ_smooth, Σ_smooth, times = probsolve(
+        ode_rhs_opt!, nothing, u0_opt,
+        prob.tspan, alg.n_steps, alg.n_deriv, sigma;
+        interrogate = :kramer,
+        sqrt_filter = alg.sqrt_filter
+    )
 
     pred = zeros(n_t, n_obs)
     for i in 1:n_t
@@ -373,7 +393,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = map_beta[offset+1:offset+np]
+        params_k = map_beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -382,12 +402,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::PseudoMarginalSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => map_beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => map_beta[(offset + 1):(offset + np)])
         offset += np
     end
     ca = ComponentArray(NamedTuple(ca_entries))
 
-    PSMSolution(
+    return PSMSolution(
         ca,
         -ll_cur,
         data_loss,

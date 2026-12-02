@@ -16,7 +16,7 @@ function PSM._kan_layer_info(layer::FluxKAN.LuxKANLinear)
     all(isfinite, domain) ||
         throw(ArgumentError("KANApproximator: backend grid limits must be finite"))
     PSM._validate_domain("KANApproximator backend grid", domain)
-    (input_dim=layer.in_dim, output_dim=layer.out_dim, logical_domain=domain)
+    return (input_dim = layer.in_dim, output_dim = layer.out_dim, logical_domain = domain)
 end
 
 function PSM._kan_layer_spec(layer::FluxKAN.LuxKANLinear, ps, st, offset)
@@ -30,16 +30,18 @@ function PSM._kan_layer_spec(layer::FluxKAN.LuxKANLinear, ps, st, offset)
     knots = Matrix{Float64}(st.grid)
     size(knots) == (ni, layer.grid_size + 2layer.spline_order + 1) ||
         throw(DimensionMismatch("KANApproximator: unexpected LuxKANLinear grid dimensions"))
-    all(isfinite, knots) && all(diff(knots; dims=2) .> 0) ||
+    all(isfinite, knots) && all(diff(knots; dims = 2) .> 0) ||
         throw(ArgumentError("KANApproximator: spline knots must be finite and strictly increasing"))
     nbase = no * ni
     nspline = no * ni * nb
     activation = layer.base_activation === FluxKAN.SiLU ?
-                 PSM._kan_silu : layer.base_activation
-    PSM._KANSplineLayer(ni, no, layer.spline_order, knots,
+        PSM._kan_silu : layer.base_activation
+    return PSM._KANSplineLayer(
+        ni, no, layer.spline_order, knots,
         (Float64(layer.grid_min), Float64(layer.grid_max)),
-        (offset+1):(offset+nbase), (offset+nbase+1):(offset+nbase+nspline),
-        activation)
+        (offset + 1):(offset + nbase), (offset + nbase + 1):(offset + nbase + nspline),
+        activation
+    )
 end
 
 end

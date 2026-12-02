@@ -26,10 +26,12 @@ beta0(prob) = reduce(vcat, initial_params.(prob.approximators))
 const TIMES = collect(0.0:1.0:20.0)
 const TRUTH = 10 ./ (1 .+ 9 .* exp.(-0.8 .* TIMES))     # logistic, r = 0.8, K = 10
 
-logistic_problem(data) = PSMProblem(logistic!, [1.0], (0.0, 20.0),
-                                    [BSplineApproximator(:r, (0.0, 12.0), 8; initial = N -> 0.8 * (1 - N / 10))];
-                                    data_times = TIMES, data_values = reshape(data, :, 1), obs_to_state = [1],
-                                    likelihood = GaussianLikelihood(), solver = Tsit5())
+logistic_problem(data) = PSMProblem(
+    logistic!, [1.0], (0.0, 20.0),
+    [BSplineApproximator(:r, (0.0, 12.0), 8; initial = N -> 0.8 * (1 - N / 10))];
+    data_times = TIMES, data_values = reshape(data, :, 1), obs_to_state = [1],
+    likelihood = GaussianLikelihood(), solver = Tsit5()
+)
 
 @testset "Resilience of fitted PSMs" begin
     rng = StableRNG(20261117)
@@ -45,9 +47,11 @@ logistic_problem(data) = PSMProblem(logistic!, [1.0], (0.0, 20.0),
         @test haskey(ode.p, :r)
         # `simulate` integrates exactly this problem with these options, so the predictions
         # are identical, not merely close
-        sol = OrdinaryDiffEq.solve(ode, Tsit5(); saveat = TIMES, abstol = 1e-8, reltol = 1e-8,
-                                   maxiters = 1_000_000,
-                                   verbose = PartiallySpecifiedModels._quiet_solve())
+        sol = OrdinaryDiffEq.solve(
+            ode, Tsit5(); saveat = TIMES, abstol = 1.0e-8, reltol = 1.0e-8,
+            maxiters = 1_000_000,
+            verbose = PartiallySpecifiedModels._quiet_solve()
+        )
         @test simulate_psm(prob, β) == reshape([u[1] for u in sol.u], :, 1)
     end
 
@@ -60,10 +64,10 @@ logistic_problem(data) = PSMProblem(logistic!, [1.0], (0.0, 20.0),
         # spline evaluator. Agreement measured at ~1e-9; 1e-6 leaves wide headroom for the
         # finite-difference step.
         r = ode.p.r
-        h = 1e-5
+        h = 1.0e-5
         slope = ((r(ss.u[1] + h) * (ss.u[1] + h)) - (r(ss.u[1] - h) * (ss.u[1] - h))) / (2h)
-        @test only(J.J) ≈ slope atol = 1e-6
-        @test resilience(J) ≈ -slope atol = 1e-6
+        @test only(J.J) ≈ slope atol = 1.0e-6
+        @test resilience(J) ≈ -slope atol = 1.0e-6
     end
 
     @testset "discrete-time PSMs give a DiscreteProblem" begin
@@ -71,10 +75,12 @@ logistic_problem(data) = PSMProblem(logistic!, [1.0], (0.0, 20.0),
         for _ in 1:15
             push!(Ns, Ns[end] * exp(1.2 * (1 - Ns[end] / 50)))
         end
-        dprob = PSMProblem(ricker!, [2.0], (0.0, 15.0),
-                           [BSplineApproximator(:g, (0.0, 80.0), 8; initial = N -> 1.2 * (1 - N / 50))];
-                           data_times = collect(0.0:15.0), data_values = reshape(Ns, :, 1),
-                           obs_to_state = [1], discrete = true)
+        dprob = PSMProblem(
+            ricker!, [2.0], (0.0, 15.0),
+            [BSplineApproximator(:g, (0.0, 80.0), 8; initial = N -> 1.2 * (1 - N / 50))];
+            data_times = collect(0.0:15.0), data_values = reshape(Ns, :, 1),
+            obs_to_state = [1], discrete = true
+        )
         βd = beta0(dprob)
         dp = to_ode_problem(dprob, βd)
         @test dp isa DiscreteProblem
@@ -91,14 +97,16 @@ logistic_problem(data) = PSMProblem(logistic!, [1.0], (0.0, 20.0),
         # its fixed point is where g(N) = 0
         ss = steady_state(dp, [40.0])
         @test ss.converged
-        @test abs(dp.p.g(ss.u[1])) < 1e-8             # residual tolerance of steady_state is 1e-10
+        @test abs(dp.p.g(ss.u[1])) < 1.0e-8             # residual tolerance of steady_state is 1e-10
     end
 
     @testset "delay PSMs are rejected" begin
-        ddeprob = PSMProblem(delayed!, [1.0], (0.0, 20.0),
-                             [BSplineApproximator(:r, (0.0, 12.0), 6; initial = 0.5)];
-                             data_times = TIMES, data_values = reshape(TRUTH, :, 1), obs_to_state = [1],
-                             delays = [1.0], history = (p, t) -> [1.0])
+        ddeprob = PSMProblem(
+            delayed!, [1.0], (0.0, 20.0),
+            [BSplineApproximator(:r, (0.0, 12.0), 6; initial = 0.5)];
+            data_times = TIMES, data_values = reshape(TRUTH, :, 1), obs_to_state = [1],
+            delays = [1.0], history = (p, t) -> [1.0]
+        )
         @test_throws ArgumentError to_ode_problem(ddeprob, beta0(ddeprob))
     end
 
@@ -126,12 +134,14 @@ logistic_problem(data) = PSMProblem(logistic!, [1.0], (0.0, 20.0),
         @test mo.n_converged + mo.n_unconverged == mo.n
         @test mo.n_stable + mo.n_unstable == mo.n_converged
         # the same as building each problem by hand
-        hand = [resilience(linearise(to_ode_problem(prob, d), steady_state(to_ode_problem(prob, d), [8.0]).u))
-                for d in draws]
+        hand = [
+            resilience(linearise(to_ode_problem(prob, d), steady_state(to_ode_problem(prob, d), [8.0]).u))
+                for d in draws
+        ]
         @test all(isfinite, hand)
         # warm starts can change the Newton path but not the converged equilibrium: agreement
         # measured at ~1e-12, allowed 1e-8
-        @test mo.metrics.resilience ≈ hand atol = 1e-8
+        @test mo.metrics.resilience ≈ hand atol = 1.0e-8
 
         mcmc = solve(prob, MCMCSolver(n_samples = 20, n_warmup = 20, rng_seed = 7, verbose = false))
         @test mcmc.convergence isa MCMCChains.Chains

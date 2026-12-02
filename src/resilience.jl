@@ -17,13 +17,17 @@ order of `prob.approximators`) or at `sol.parameters`.
 """
 function to_ode_problem(prob::PSMProblem, beta::AbstractVector)
     isempty(prob.delays) ||
-        throw(ArgumentError("to_ode_problem: this PSM has delays $(prob.delays), so it is a delay " *
-                            "differential equation with infinitely many eigenvalues and no " *
-                            "finite-dimensional ODEProblem; resilience at an equilibrium needs the " *
-                            "characteristic equation of the DDE instead"))
+        throw(
+        ArgumentError(
+            "to_ode_problem: this PSM has delays $(prob.delays), so it is a delay " *
+                "differential equation with infinitely many eigenvalues and no " *
+                "finite-dimensional ODEProblem; resilience at an equilibrium needs the " *
+                "characteristic equation of the DDE instead"
+        )
+    )
     p = build_param_struct(prob, beta)
     u0 = !isempty(prob.estimate_u0) ? _resolve_u0(prob, beta) :
-         (prob.u0 isa Function ? prob.u0(p) : prob.u0)
+        (prob.u0 isa Function ? prob.u0(p) : prob.u0)
     Tel = promote_type(eltype(beta), eltype(u0))
     u0 = Tel === eltype(u0) ? u0 : Tel.(u0)
     if prob.discrete
@@ -44,10 +48,13 @@ matching `ResilienceCore.jl` and `DynamicalResilience.jl` discrete-map conventio
 Throws `ArgumentError` if `prob` is continuous-time or has delays.
 """
 function to_discrete_problem(prob::PSMProblem, beta::AbstractVector)
-    prob.discrete || throw(ArgumentError(
-        "to_discrete_problem: requires a discrete-time PSMProblem (discrete=true); " *
-        "use to_ode_problem for continuous-time ODE models."))
-    to_ode_problem(prob, beta)
+    prob.discrete || throw(
+        ArgumentError(
+            "to_discrete_problem: requires a discrete-time PSMProblem (discrete=true); " *
+                "use to_ode_problem for continuous-time ODE models."
+        )
+    )
+    return to_ode_problem(prob, beta)
 end
 
 to_discrete_problem(prob::PSMProblem, sol::PSMSolution) =
@@ -59,12 +66,15 @@ function _extract_chain_beta_draws(chain::MCMCChains.Chains, prob::PSMProblem, t
     available = names(chain, :parameters)
     cols = map(beta_names) do nm
         j = findfirst(==(nm), available)
-        j === nothing && throw(ArgumentError(
-            "the chain has no parameter $nm: it was not sampled for this problem"))
+        j === nothing && throw(
+            ArgumentError(
+                "the chain has no parameter $nm: it was not sampled for this problem"
+            )
+        )
         j
     end
     samples = Array(chain[available])
-    [Vector{Float64}(samples[i, cols]) for i in 1:thin:size(samples, 1)]
+    return [Vector{Float64}(samples[i, cols]) for i in 1:thin:size(samples, 1)]
 end
 
 function _mvn_draws(mu::AbstractVector{<:Real}, Σ::AbstractMatrix{<:Real}, n::Int, rng::AbstractRNG)
@@ -74,7 +84,7 @@ function _mvn_draws(mu::AbstractVector{<:Real}, Σ::AbstractMatrix{<:Real}, n::I
     eig = eigen(S)
     vals = max.(eig.values, 0.0)
     L = eig.vectors * Diagonal(sqrt.(vals))
-    [mu_v .+ L * randn(rng, d) for _ in 1:n]
+    return [mu_v .+ L * randn(rng, d) for _ in 1:n]
 end
 
 """
@@ -103,11 +113,13 @@ of a fitted PSM, each usable with [`to_ode_problem`](@ref) or
 """
 posterior_draws(bs::BootstrapResult) = [Vector{Float64}(r) for r in eachrow(bs.coefs)]
 
-function posterior_draws(sol::PSMSolution, prob::PSMProblem;
-                         n::Integer = 500,
-                         thin::Integer = 1,
-                         unconditional::Bool = false,
-                         rng::AbstractRNG = Random.default_rng())
+function posterior_draws(
+        sol::PSMSolution, prob::PSMProblem;
+        n::Integer = 500,
+        thin::Integer = 1,
+        unconditional::Bool = false,
+        rng::AbstractRNG = Random.default_rng()
+    )
     n >= 1 || throw(ArgumentError("posterior_draws: n must be at least 1, got $n"))
     thin >= 1 || throw(ArgumentError("posterior_draws: thin must be at least 1, got $thin"))
     conv = sol.convergence
@@ -154,12 +166,12 @@ function posterior_draws(sol::PSMSolution, prob::PSMProblem;
         end
         # 6. VariationalSolver mean-field Gaussian (posterior_mean/posterior_std or mu/sigma)
         if _has(:posterior_mean) && _has(:posterior_std) &&
-           _get(:posterior_mean) isa AbstractVector && _get(:posterior_std) isa AbstractVector
+                _get(:posterior_mean) isa AbstractVector && _get(:posterior_std) isa AbstractVector
             mu = Float64.(_get(:posterior_mean))
             sig = Float64.(_get(:posterior_std))
             return [mu .+ sig .* randn(rng, length(mu)) for _ in 1:n]
         elseif _has(:mu) && _has(:sigma) &&
-               _get(:mu) isa AbstractVector && _get(:sigma) isa AbstractVector
+                _get(:mu) isa AbstractVector && _get(:sigma) isa AbstractVector
             mu = Float64.(_get(:mu))
             sig = Float64.(_get(:sigma))
             return [mu .+ sig .* randn(rng, length(mu)) for _ in 1:n]
@@ -171,17 +183,20 @@ function posterior_draws(sol::PSMSolution, prob::PSMProblem;
                 smoothing_covariance_correction(sol, prob).covariance
             else
                 σ² = _has(:sigma2) && _get(:sigma2) !== nothing ?
-                     Float64(_get(:sigma2)) : 1.0
+                    Float64(_get(:sigma2)) : 1.0
                 Matrix{Float64}(σ² .* _get(:V_beta))
             end
             return _mvn_draws(mu, Σ, Int(n), rng)
         end
     end
 
-    throw(ArgumentError(
-        "posterior_draws(sol, prob): this solution's convergence field " *
-        "($(typeof(conv))) carries neither posterior samples nor a parameter " *
-        "covariance matrix V_beta. Use posterior_draws(bootstrap(sol, prob, alg))."))
+    throw(
+        ArgumentError(
+            "posterior_draws(sol, prob): this solution's convergence field " *
+                "($(typeof(conv))) carries neither posterior samples nor a parameter " *
+                "covariance matrix V_beta. Use posterior_draws(bootstrap(sol, prob, alg))."
+        )
+    )
 end
 
 # ─── Direct DynamicalResilience & ResilienceCore dispatches ────────
@@ -192,7 +207,7 @@ end
 Find an equilibrium of the fitted PSM `to_ode_problem(prob, sol)` starting from `u0`.
 """
 function DynamicalResilience.steady_state(prob::PSMProblem, sol::PSMSolution, u0; kwargs...)
-    DynamicalResilience.steady_state(to_ode_problem(prob, sol), u0; kwargs...)
+    return DynamicalResilience.steady_state(to_ode_problem(prob, sol), u0; kwargs...)
 end
 
 """
@@ -201,7 +216,7 @@ end
 Linearise the fitted PSM `to_ode_problem(prob, sol)` around equilibrium `u_star`.
 """
 function ResilienceCore.linearise(prob::PSMProblem, sol::PSMSolution, u_star; kwargs...)
-    ResilienceCore.linearise(to_ode_problem(prob, sol), u_star; kwargs...)
+    return ResilienceCore.linearise(to_ode_problem(prob, sol), u_star; kwargs...)
 end
 
 """
@@ -211,7 +226,7 @@ Compute the next-generation basic reproduction number R₀ of the fitted PSM at
 disease-free equilibrium `dfe`.
 """
 function DynamicalResilience.reproduction_number(prob::PSMProblem, sol::PSMSolution, dfe; kwargs...)
-    DynamicalResilience.reproduction_number(to_ode_problem(prob, sol), dfe; kwargs...)
+    return DynamicalResilience.reproduction_number(to_ode_problem(prob, sol), dfe; kwargs...)
 end
 
 """
@@ -232,13 +247,17 @@ function DynamicalResilience.metrics_over(prob::PSMProblem, bs::BootstrapResult;
     return DynamicalResilience.metrics_over(prob, posterior_draws(bs); kwargs...)
 end
 
-function DynamicalResilience.metrics_over(prob::PSMProblem, sol::PSMSolution;
-                                          n::Integer = 500,
-                                          thin::Integer = 1,
-                                          unconditional::Bool = false,
-                                          rng::AbstractRNG = Random.default_rng(),
-                                          kwargs...)
-    draws = posterior_draws(sol, prob; n = n, thin = thin,
-                            unconditional = unconditional, rng = rng)
+function DynamicalResilience.metrics_over(
+        prob::PSMProblem, sol::PSMSolution;
+        n::Integer = 500,
+        thin::Integer = 1,
+        unconditional::Bool = false,
+        rng::AbstractRNG = Random.default_rng(),
+        kwargs...
+    )
+    draws = posterior_draws(
+        sol, prob; n = n, thin = thin,
+        unconditional = unconditional, rng = rng
+    )
     return DynamicalResilience.metrics_over(prob, draws; kwargs...)
 end

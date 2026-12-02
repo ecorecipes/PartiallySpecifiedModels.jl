@@ -16,7 +16,7 @@ Specification for a simple MLP (Multi-Layer Perceptron) that can be evaluated
 with ForwardDiff Dual numbers. Stores layer sizes and activation functions.
 """
 struct MLPSpec
-    layer_sizes::Vector{Tuple{Int,Int}}  # [(n_in, n_out), ...]
+    layer_sizes::Vector{Tuple{Int, Int}}  # [(n_in, n_out), ...]
     activations::Vector{Function}         # activation per layer
     n_params::Int
 end
@@ -25,7 +25,7 @@ end
 Extract MLP specification from a Lux Chain model.
 """
 function mlp_spec_from_lux(model::Lux.Chain)
-    layers = Tuple{Int,Int}[]
+    layers = Tuple{Int, Int}[]
     activations = Function[]
     n_params = 0
 
@@ -45,23 +45,30 @@ function mlp_spec_from_lux(model::Lux.Chain)
             # skipping it would evaluate a different function than the
             # model defines. build_neural_evaluator catches this error
             # and falls back to Lux.apply.
-            error("The Dual-safe MLP evaluator supports Chains of " *
-                  "Lux.Dense layers only; the given model contains a " *
-                  "$(typeof(layer)) layer. Restructure the network or " *
-                  "use a solver that evaluates through Lux.apply.")
+            error(
+                "The Dual-safe MLP evaluator supports Chains of " *
+                    "Lux.Dense layers only; the given model contains a " *
+                    "$(typeof(layer)) layer. Restructure the network or " *
+                    "use a solver that evaluates through Lux.apply."
+            )
         end
     end
     # Belt-and-braces: the Dense layers must account for every parameter.
     n_params == Lux.parameterlength(model) ||
-        error("The Dual-safe MLP evaluator supports Chains of Lux.Dense layers " *
-              "only; the given model has $(Lux.parameterlength(model)) " *
-              "parameters but its Dense layers account for $n_params. " *
-              "Restructure the network or use a different solver.")
+        error(
+        "The Dual-safe MLP evaluator supports Chains of Lux.Dense layers " *
+            "only; the given model has $(Lux.parameterlength(model)) " *
+            "parameters but its Dense layers account for $n_params. " *
+            "Restructure the network or use a different solver."
+    )
     isempty(layers) && throw(ArgumentError("NeuralApproximator: model must have at least one Dense layer"))
-    layers[1][1] == 1 || throw(ArgumentError(
-        "NeuralApproximator: scalar evaluator requires first layer in_dims == 1, got $(layers[1][1]). " *
-        "For multivariate inputs use TensorBSplineApproximator or SingleIndexApproximator."))
-    MLPSpec(layers, activations, n_params)
+    layers[1][1] == 1 || throw(
+        ArgumentError(
+            "NeuralApproximator: scalar evaluator requires first layer in_dims == 1, got $(layers[1][1]). " *
+                "For multivariate inputs use TensorBSplineApproximator or SingleIndexApproximator."
+        )
+    )
+    return MLPSpec(layers, activations, n_params)
 end
 
 # A bare Dense layer is a one-layer Chain for our purposes.
@@ -80,19 +87,21 @@ Lux `ComponentArray`, so slices of the global β vector plug in directly.
 function mlp_evaluate(spec::MLPSpec, params, x_scalar)
     T = promote_type(eltype(params), typeof(x_scalar))
     w = _mlp_width(spec)
-    _mlp_forward!(Vector{T}(undef, w), Vector{T}(undef, w), spec, params, T(x_scalar))
+    return _mlp_forward!(Vector{T}(undef, w), Vector{T}(undef, w), spec, params, T(x_scalar))
 end
 
 _mlp_width(spec::MLPSpec) =
-    maximum(((n_in, n_out),) -> max(n_in, n_out), spec.layer_sizes; init=1)
+    maximum(((n_in, n_out),) -> max(n_in, n_out), spec.layer_sizes; init = 1)
 
 # The forward pass over two ping-pong buffers, each at least `_mlp_width`
 # long. It used to build fresh arrays per layer (`act.(W * x .+ b)`): about
 # 900 bytes per call for a Dense(1,4)→Dense(4,1) net, i.e. per ODE
 # right-hand-side evaluation, which dominated the cost of neural fits
 # (measured: 178M calls and 152 GiB in one uncapped LAML fit).
-function _mlp_forward!(a::AbstractVector, b::AbstractVector, spec::MLPSpec,
-                       params, x)
+function _mlp_forward!(
+        a::AbstractVector, b::AbstractVector, spec::MLPSpec,
+        params, x
+    )
     a[1] = x
     offset = 0
     n = 1
@@ -102,15 +111,17 @@ function _mlp_forward!(a::AbstractVector, b::AbstractVector, spec::MLPSpec,
         a, b = b, a
         n = n_out
     end
-    n == 1 ? a[1] : a[1:n]
+    return n == 1 ? a[1] : a[1:n]
 end
 
 # One Dense layer, out = act.(W * inp .+ bias), with W column-major
 # (n_out × n_in) at params[offset+1 : offset+n_in*n_out] and the bias after
 # it. A function barrier, so the loop is specialized on the activation
 # (MLPSpec stores them as abstract `Function`s).
-function _mlp_layer!(act::F, out, inp, params, offset::Int, n_in::Int,
-                     n_out::Int) where {F}
+function _mlp_layer!(
+        act::F, out, inp, params, offset::Int, n_in::Int,
+        n_out::Int
+    ) where {F}
     boff = offset + n_in * n_out
     @inbounds for r in 1:n_out
         s = params[offset + r] * inp[1]
@@ -119,7 +130,7 @@ function _mlp_layer!(act::F, out, inp, params, offset::Int, n_in::Int,
         end
         out[r] = act(s + params[boff + r])
     end
-    out
+    return out
 end
 
 # Float64 scratch owned by one evaluator closure. A closure can be shared
@@ -136,14 +147,14 @@ _MLPScratch(spec::MLPSpec) =
 
 function mlp_evaluate(spec::MLPSpec, params, x_scalar, sc::_MLPScratch)
     if eltype(params) === Float64 && x_scalar isa Float64 &&
-       (@atomicreplace sc.busy false => true).success
+            (@atomicreplace sc.busy false => true).success
         try
             return _mlp_forward!(sc.a, sc.b, spec, params, x_scalar)
         finally
             @atomic sc.busy = false
         end
     end
-    mlp_evaluate(spec, params, x_scalar)
+    return mlp_evaluate(spec, params, x_scalar)
 end
 
 """
@@ -160,7 +171,7 @@ function init_mlp_params(spec::MLPSpec, rng::AbstractRNG)
         append!(params, W)
         append!(params, b)
     end
-    params
+    return params
 end
 
 # ─── Architecture probe shared by every solver ───────────────────
@@ -180,16 +191,18 @@ at `solve()`, when the correct behaviour is to fall back to the
 `Lux.apply` path in `build_neural_evaluator`.
 """
 function neural_mlp_spec(approx::NeuralApproximator)
-    try
+    return try
         mlp_spec_from_lux(approx.model)
     catch e
         (e isa InterruptException || e isa ArgumentError) && rethrow()
         # Not silent: without this the only symptom of a genuine bug (a
         # typo or a Lux rename inside mlp_spec_from_lux) would be every
         # model quietly taking the slower, less Dual-safe fallback.
-        @debug("Dual-safe MLP evaluator unavailable for approximator " *
-               ":$(approx.name); using the Lux.apply fallback.",
-               exception = e)
+        @debug(
+            "Dual-safe MLP evaluator unavailable for approximator " *
+                ":$(approx.name); using the Lux.apply fallback.",
+            exception = e
+        )
         nothing
     end
 end
@@ -209,7 +222,7 @@ function neural_init_params(approx::NeuralApproximator, rng::AbstractRNG)
     spec = neural_mlp_spec(approx)
     spec === nothing || return init_mlp_params(spec, rng)
     ps, _ = Lux.setup(rng, approx.model)
-    Float64.(collect(ComponentArray(ps)))
+    return Float64.(collect(ComponentArray(ps)))
 end
 
 # ─── Unified NeuralApproximator evaluator ────────────────────────
@@ -235,14 +248,14 @@ involved.
 function build_neural_evaluator(approx::NeuralApproximator, params_k)
     lo = approx.domain === nothing ? nothing : approx.domain[1]
     span = approx.domain === nothing ? nothing :
-           (approx.domain[2] - approx.domain[1])
+        (approx.domain[2] - approx.domain[1])
 
     # `nothing` ⇒ exotic architecture; use the Lux.apply fallback below.
     spec = neural_mlp_spec(approx)
 
     if spec !== nothing
         let pk = params_k, s = spec, lo_ = lo, span_ = span,
-            sc = _MLPScratch(spec)
+                sc = _MLPScratch(spec)
             return x -> begin
                 xval = x isa AbstractArray ? x[1] : x
                 xn = if lo_ !== nothing && span_ !== nothing && span_ > 0
@@ -260,18 +273,18 @@ function build_neural_evaluator(approx::NeuralApproximator, params_k)
     # in the promoted element type so Duals in either x or params_k survive
     # (for layers whose Lux kernels accept them).
     rng = approx.rng_seed !== nothing ? Random.Xoshiro(approx.rng_seed) :
-          Random.default_rng()
+        Random.default_rng()
     _, st = Lux.setup(rng, approx.model)
     rng2 = approx.rng_seed !== nothing ? Random.Xoshiro(approx.rng_seed) :
-           Random.default_rng()
+        Random.default_rng()
     ax = getaxes(ComponentArray(Lux.initialparameters(rng2, approx.model)))
     # Cache the parameter ComponentArray for the common non-Dual case;
     # only rebuild per call when the promoted eltype differs (Dual x
     # and/or Dual params).
     ps_cached = eltype(params_k) <: AbstractFloat ?
-                ComponentArray(collect(params_k), ax) : nothing
+        ComponentArray(collect(params_k), ax) : nothing
     let pk = params_k, model = approx.model, st_ = st, ax_ = ax,
-        psc = ps_cached, lo_ = lo, span_ = span
+            psc = ps_cached, lo_ = lo, span_ = span
         return x -> begin
             xval = x isa AbstractArray ? x[1] : x
             xn = if lo_ !== nothing && span_ !== nothing && span_ > 0
@@ -281,7 +294,7 @@ function build_neural_evaluator(approx::NeuralApproximator, params_k)
             end
             T = promote_type(typeof(xn), eltype(pk))
             ps = (psc !== nothing && T === eltype(psc)) ? psc :
-                 ComponentArray(convert(Vector{T}, collect(pk)), ax_)
+                ComponentArray(convert(Vector{T}, collect(pk)), ax_)
             out, _ = Lux.apply(model, reshape(T[xn], :, 1), ps, st_)
             length(out) == 1 ? out[1] : out
         end

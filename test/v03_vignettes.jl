@@ -40,7 +40,7 @@ function _run_vignette_qmd(qmd_path::AbstractString, modname::Symbol)
         try
             Base.include_string(mod, code, "$(basename(qmd_path))#chunk$(idx)")
         catch err
-            @error "Vignette execution failed" vignette=basename(qmd_path) chunk=idx exception=(err, catch_backtrace())
+            @error "Vignette execution failed" vignette = basename(qmd_path) chunk = idx exception = (err, catch_backtrace())
             rethrow()
         end
     end
@@ -53,18 +53,20 @@ end
     @testset "Vignette 43: Gause Paramecium Competition (MultiTrajectory + RandomEffect + Wald)" begin
         mod = _run_vignette_qmd(
             joinpath(vig_dir, "43_gause_competition", "43_gause_competition.qmd"),
-            :Vig43Gause)
+            :Vig43Gause
+        )
         @test mod.sol_mt isa PSMSolution
         @test mod.sol_mt.convergence.converged
         @test isfinite(mod.sol_mt.data_loss)
         @test mod.rmse_r1 < 0.05
-        @test mod.wald_lin.pvalue < 1e-6
+        @test mod.wald_lin.pvalue < 1.0e-6
     end
 
     @testset "Vignette 44: Tribolium LPA Beetle Chaos (Discrete + Shape + DynamicalResilience)" begin
         mod = _run_vignette_qmd(
             joinpath(vig_dir, "44_tribolium_lpa", "44_tribolium_lpa.qmd"),
-            :Vig44Tribolium)
+            :Vig44Tribolium
+        )
         @test mod.sol isa PSMSolution
         @test isfinite(mod.sol.data_loss)
         @test mod.rmse_sP < 0.08
@@ -76,19 +78,21 @@ end
     @testset "Vignette 45: Measles Seasonal Forcing (CyclicBSpline + TrajectoryObservation + Distributions)" begin
         mod = _run_vignette_qmd(
             joinpath(vig_dir, "45_measles_seasonal", "45_measles_seasonal.qmd"),
-            :Vig45Measles)
+            :Vig45Measles
+        )
         @test mod.sol_seasonal isa PSMSolution
         @test mod.sol_const isa PSMSolution
         @test mod.tbl isa ModelComparisonTable
         @test isfinite(mod.sol_seasonal.data_loss)
-        @test mod.rel_rmse < 0.20
-        @test isapprox(mod.β_hat(0.0), mod.β_hat(1.0); atol=1e-10)
+        @test mod.rel_rmse < 0.2
+        @test isapprox(mod.β_hat(0.0), mod.β_hat(1.0); atol = 1.0e-10)
     end
 
     @testset "Vignette 46: Fisheries Surplus Production + DecisionAnalysis (ManagedPSM + EVPI)" begin
         mod = _run_vignette_qmd(
             joinpath(vig_dir, "46_fisheries_surplus_decision", "46_fisheries_surplus_decision.qmd"),
-            :Vig46Fisheries)
+            :Vig46Fisheries
+        )
         @test mod.sol isa PSMSolution
         @test mod.sol.convergence.converged
         @test mod.managed isa ManagedPSM
@@ -99,7 +103,8 @@ end
     @testset "Vignette 47: GAM.jl + DynamicalResilience Ecosystem Bridge" begin
         mod = _run_vignette_qmd(
             joinpath(vig_dir, "47_gam_ecosystem_bridge", "47_gam_ecosystem_bridge.qmd"),
-            :Vig47GAMBridge)
+            :Vig47GAMBridge
+        )
         @test mod.sol_gam isa PSMSolution
         @test isfinite(mod.sol_gam.data_loss)
         @test all(isfinite, mod.eq_pp.u)
@@ -111,7 +116,8 @@ end
     @testset "Vignette 48: Stochastic Predator-Prey with Process Noise (SDEPSMProblem + EKFSolver)" begin
         mod = _run_vignette_qmd(
             joinpath(vig_dir, "48_sde_process_noise", "48_sde_process_noise.qmd"),
-            :Vig48SDE)
+            :Vig48SDE
+        )
         @test mod.sol_sde isa PSMSolution
         @test mod.sol_ode isa PSMSolution
         @test mod.tbl isa ModelComparisonTable

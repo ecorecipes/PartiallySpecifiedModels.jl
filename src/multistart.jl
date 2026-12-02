@@ -114,20 +114,24 @@ struct MultiStart{A}
     alg::A
     n_starts::Int
     rng_seed::Int
-    ode_maxiters::Union{Nothing,Int}
+    ode_maxiters::Union{Nothing, Int}
     parallel::Bool
 end
 
-function MultiStart(alg::LAML; n_starts::Int=8, rng_seed::Integer=1,
-                    ode_maxiters::Union{Nothing,Integer}=10_000,
-                    parallel::Bool=false)
+function MultiStart(
+        alg::LAML; n_starts::Int = 8, rng_seed::Integer = 1,
+        ode_maxiters::Union{Nothing, Integer} = 10_000,
+        parallel::Bool = false
+    )
     n_starts >= 1 ||
         throw(ArgumentError("MultiStart: n_starts must be at least 1 (got $n_starts)"))
     ode_maxiters === nothing || ode_maxiters >= 1 ||
         throw(ArgumentError("MultiStart: ode_maxiters must be at least 1 or nothing (got $ode_maxiters)"))
-    MultiStart{LAML}(alg, n_starts, Int(rng_seed),
-                     ode_maxiters === nothing ? nothing : Int(ode_maxiters),
-                     parallel)
+    return MultiStart{LAML}(
+        alg, n_starts, Int(rng_seed),
+        ode_maxiters === nothing ? nothing : Int(ode_maxiters),
+        parallel
+    )
 end
 MultiStart(alg::LAML, n_starts::Int, rng_seed::Int, ode_maxiters) =
     MultiStart{LAML}(alg, n_starts, rng_seed, ode_maxiters, false)
@@ -138,16 +142,22 @@ MultiStart(alg::LAML, n_starts::Int, rng_seed::Int, ode_maxiters) =
 # is regenerated rather than patched.
 _reseeded(::AbstractApproximator, ::Int) = nothing
 _reseeded(a::NeuralApproximator, seed::Int) =
-    NeuralApproximator(a.name, a.model; penalty_weight=a.penalty_weight,
-                       domain=a.domain, rng_seed=seed)
+    NeuralApproximator(
+    a.name, a.model; penalty_weight = a.penalty_weight,
+    domain = a.domain, rng_seed = seed
+)
 _reseeded(a::COMONetApproximator, seed::Int) =
-    COMONetApproximator(a.name, a.domain, a.hidden_sizes, a.constraint;
-                        penalty_weight=a.penalty_weight,
-                        activation=a.activation, rng_seed=seed)
+    COMONetApproximator(
+    a.name, a.domain, a.hidden_sizes, a.constraint;
+    penalty_weight = a.penalty_weight,
+    activation = a.activation, rng_seed = seed
+)
 _reseeded(a::KANApproximator, seed::Int) =
-    KANApproximator(a.name, a.model; input_domains=a.input_domains,
-                    penalty=a.penalty, nullspace_penalty=a.nullspace_penalty,
-                    rng_seed=seed)
+    KANApproximator(
+    a.name, a.model; input_domains = a.input_domains,
+    penalty = a.penalty, nullspace_penalty = a.nullspace_penalty,
+    rng_seed = seed
+)
 
 _is_random_init(::AbstractApproximator) = false
 _is_random_init(::Union{NeuralApproximator, COMONetApproximator, KANApproximator}) = true
@@ -156,11 +166,13 @@ _is_random_init(::Union{NeuralApproximator, COMONetApproximator, KANApproximator
 # so nothing the keyword constructor resolves from the data (index
 # statistics) is recomputed.
 _with_approximators(prob::PSMProblem, approximators, ode_kwargs) =
-    PSMProblem(prob.dynamics!, prob.u0, prob.tspan, approximators,
-               prob.data_times, prob.data_values, prob.data_weights,
-               prob.obs_to_state, prob.known_params, prob.likelihood,
-               prob.ode_solver, ode_kwargs, prob.discrete, prob.delays,
-               prob.history, prob.obs_fn, prob.estimate_u0)
+    PSMProblem(
+    prob.dynamics!, prob.u0, prob.tspan, approximators,
+    prob.data_times, prob.data_values, prob.data_weights,
+    prob.obs_to_state, prob.known_params, prob.likelihood,
+    prob.ode_solver, ode_kwargs, prob.discrete, prob.delays,
+    prob.history, prob.obs_fn, prob.estimate_u0
+)
 
 # The problem's solver keywords with the MultiStart step cap added, unless
 # the problem already sets `maxiters`. A copy, so `prob` is never mutated.
@@ -168,7 +180,7 @@ function _capped_ode_kwargs(prob::PSMProblem, ms::MultiStart)
     kw = copy(prob.ode_kwargs)
     (ms.ode_maxiters === nothing || haskey(kw, :maxiters)) && return kw
     kw[:maxiters] = ms.ode_maxiters
-    kw
+    return kw
 end
 
 """
@@ -179,22 +191,27 @@ Fit `prob` from `ms.n_starts` initializations and return the best fit. See
 """
 function SciMLBase.solve(prob::PSMProblem, ms::MultiStart{LAML})
     random_idx = findall(_is_random_init, prob.approximators)
-    isempty(random_idx) && throw(ArgumentError(
-        "MultiStart: the problem has no randomly initialized approximator " *
-        "(NeuralApproximator, KANApproximator or COMONetApproximator), so " *
-        "every start would be identical. Use solve(prob, alg) directly."))
+    isempty(random_idx) && throw(
+        ArgumentError(
+            "MultiStart: the problem has no randomly initialized approximator " *
+                "(NeuralApproximator, KANApproximator or COMONetApproximator), so " *
+                "every start would be identical. Use solve(prob, alg) directly."
+        )
+    )
 
     n = ms.n_starts
     rng = Random.Xoshiro(ms.rng_seed)
-    seeds = Vector{Vector{Union{Nothing,Int}}}(undef, n)
-    seeds[1] = Union{Nothing,Int}[prob.approximators[i].rng_seed for i in random_idx]
+    seeds = Vector{Vector{Union{Nothing, Int}}}(undef, n)
+    seeds[1] = Union{Nothing, Int}[prob.approximators[i].rng_seed for i in random_idx]
     for k in 2:n
-        seeds[k] = Union{Nothing,Int}[rand(rng, 1:Int(typemax(Int32)))
-                                      for _ in random_idx]
+        seeds[k] = Union{Nothing, Int}[
+            rand(rng, 1:Int(typemax(Int32)))
+                for _ in random_idx
+        ]
     end
 
     ode_kwargs = _capped_ode_kwargs(prob, ms)
-    sols = Vector{Union{Nothing,PSMSolution}}(nothing, n)
+    sols = Vector{Union{Nothing, PSMSolution}}(nothing, n)
     reasons = Vector{Symbol}(undef, n)
     converged = falses(n)
     errors = Vector{Any}(nothing, n)
@@ -217,7 +234,7 @@ function SciMLBase.solve(prob::PSMProblem, ms::MultiStart{LAML})
         end
         reasons[k] = sol.convergence.reason
         converged[k] = sol.convergence.converged
-        if isfinite(sol.objective)
+        return if isfinite(sol.objective)
             sols[k] = sol
         else
             reasons[k] = :nonfinite_objective
@@ -260,11 +277,15 @@ function SciMLBase.solve(prob::PSMProblem, ms::MultiStart{LAML})
     end
 
     best = sols[chosen]
-    record = (n_starts=n, seeds=seeds, criterion=criterion, values=values,
-              reasons=reasons, converged=collect(converged), chosen=chosen,
-              ode_maxiters=get(ode_kwargs, :maxiters, nothing))
-    PSMSolution(best.parameters, best.objective, best.data_loss, best.edf,
-                best.smoothing_params, best.fitted_values, best.data_values,
-                best.data_times, best.unknown_functions,
-                merge(best.convergence, (multistart=record,)))
+    record = (
+        n_starts = n, seeds = seeds, criterion = criterion, values = values,
+        reasons = reasons, converged = collect(converged), chosen = chosen,
+        ode_maxiters = get(ode_kwargs, :maxiters, nothing),
+    )
+    return PSMSolution(
+        best.parameters, best.objective, best.data_loss, best.edf,
+        best.smoothing_params, best.fitted_values, best.data_values,
+        best.data_times, best.unknown_functions,
+        merge(best.convergence, (multistart = record,))
+    )
 end

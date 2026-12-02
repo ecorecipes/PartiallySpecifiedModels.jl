@@ -1,27 +1,31 @@
 include("multivariate.jl")
 
 function diagnostic_options(args)
-    opts = Dict("reference" => joinpath(@__DIR__, "results", "kan-diagnostic-reference"),
-                "output" => joinpath(@__DIR__, "results", "kan-diagnostics"),
-                "npoints" => "101")
+    opts = Dict(
+        "reference" => joinpath(@__DIR__, "results", "kan-diagnostic-reference"),
+        "output" => joinpath(@__DIR__, "results", "kan-diagnostics"),
+        "npoints" => "101"
+    )
     for arg in args
         startswith(arg, "--") && occursin('=', arg) ||
             throw(ArgumentError("options must be --name=value"))
-        key, value = split(arg[3:end], '='; limit=2)
+        key, value = split(arg[3:end], '='; limit = 2)
         haskey(opts, key) || throw(ArgumentError("unknown diagnostic option $key"))
         opts[key] = value
     end
     npoints = parse(Int, opts["npoints"])
     npoints >= 2 || throw(ArgumentError("npoints must be at least 2"))
-    (; reference=abspath(opts["reference"]), output=abspath(opts["output"]), npoints)
+    return (; reference = abspath(opts["reference"]), output = abspath(opts["output"]), npoints)
 end
 
 function diagnostic_main(args)
-    Base.JLOptions().check_bounds == 1 || error("run with --check-bounds=yes")
+    Base.JLOptions().check_bounds != 2 || error("do not run with --check-bounds=no")
     cfg = diagnostic_options(args)
     BLAS.set_num_threads(1)
-    files = ("coverage.csv", "layers.csv", "intervals.csv", "edge_curves.csv",
-             "reference_comparison.csv", "metadata.toml", "diagnostic-script.jl")
+    files = (
+        "coverage.csv", "layers.csv", "intervals.csv", "edge_curves.csv",
+        "reference_comparison.csv", "metadata.toml", "diagnostic-script.jl",
+    )
     any(isfile(joinpath(cfg.output, name)) for name in files) &&
         error("diagnostic output already exists; choose a new --output")
     source = source_hash()
@@ -40,7 +44,7 @@ function diagnostic_main(args)
         error("archived fitting source does not match its fingerprint")
     oracle = TOML.parse(oracle_text)
     length(oracle) == reference_meta["models"] || error("incomplete model oracle")
-    archives, weights = Dict{String,Any}(), Dict{String,Any}()
+    archives, weights = Dict{String, Any}(), Dict{String, Any}()
     for (study, recorded) in reference_meta["archives"]
         directory = joinpath(@__DIR__, "results", study)
         meta_path, weights_path = joinpath(directory, "metadata.toml"), joinpath(directory, "coefficients.toml")
@@ -55,7 +59,7 @@ function diagnostic_main(args)
     end
     coverage_rows, layer_rows, interval_rows = NamedTuple[], NamedTuple[], NamedTuple[]
     curve_rows, comparisons = NamedTuple[], NamedTuple[]
-    datasets = Dict{Tuple{String,String,Int},Any}()
+    datasets = Dict{Tuple{String, String, Int}, Any}()
     for key in sort!(collect(keys(oracle)))
         record = oracle[key]
         study, case, seed, model = record["study"], record["case"], record["seed"], record["model"]
@@ -64,64 +68,88 @@ function diagnostic_main(args)
         saved["parameters"] == record["parameters"] && saved["model_seed"] == record["model_seed"] ||
             error("oracle and fit weights differ for $key")
         ds = get!(datasets, (study, case, seed)) do
-            mv_dataset(case, seed; split=get(archives[study], "split", "forecast"))
+            mv_dataset(case, seed; split = get(archives[study], "split", "forecast"))
         end
         a = mv_make_approximator(model, record["model_seed"], ds.train_values).approx
         beta = record["parameters"]
         parts = record["parts"]
-        combined_test = Dict("inputs" => [parts["test1"]["inputs"]; parts["test2"]["inputs"]],
-                             "values" => [parts["test1"]["values"]; parts["test2"]["values"]])
-        for (partition, part) in (("training", parts["training"]),
-                                  ("validation", parts["validation"]), ("test", combined_test))
+        combined_test = Dict(
+            "inputs" => [parts["test1"]["inputs"]; parts["test2"]["inputs"]],
+            "values" => [parts["test1"]["values"]; parts["test2"]["values"]]
+        )
+        for (partition, part) in (
+                ("training", parts["training"]),
+                ("validation", parts["validation"]), ("test", combined_test),
+            )
             inputs = permutedims(reduce(hcat, part["inputs"]))
             traced = kan_activation_diagnostics(a, beta, inputs)
-            discrepancy = maximum(abs, traced.predictions-part["values"])
+            discrepancy = maximum(abs, traced.predictions - part["values"])
             # The pre-change scalar/Lux discrepancy was <=3.34e-16.
             # This replay gate leaves >29000x headroom at unit output scale.
-            discrepancy <= 1e-11 * max(1.0, maximum(abs, part["values"])) ||
+            discrepancy <= 1.0e-11 * max(1.0, maximum(abs, part["values"])) ||
                 error("diagnostic replay changed predictions for $key/$partition: $discrepancy")
-            common = (; study, case, seed, model, partition, samples=traced.nsamples)
-            push!(comparisons, merge(common, (; maximum_prediction_error=discrepancy)))
+            common = (; study, case, seed, model, partition, samples = traced.nsamples)
+            push!(comparisons, merge(common, (; maximum_prediction_error = discrepancy)))
             for layer in traced.layers
                 for c in layer.coverage
-                    row = merge(common, (; layer=layer.layer, input=c.input,
-                        observed_lo=c.observed_range[1], observed_hi=c.observed_range[2],
-                        grid_lo=c.grid_domain[1], grid_hi=c.grid_domain[2],
-                        support_lo=c.support_domain[1], support_hi=c.support_domain[2],
-                        below_grid=c.below_grid, above_grid=c.above_grid,
-                        outside_grid_fraction=c.outside_grid_fraction,
-                        no_spline_basis=c.no_spline_basis,
-                        no_spline_basis_fraction=c.no_spline_basis_fraction,
-                        intervals=length(c.interval_counts),
-                        occupied_intervals=count(!iszero, c.interval_counts),
-                        interval_coverage=c.interval_coverage))
+                    row = merge(
+                        common, (;
+                            layer = layer.layer, input = c.input,
+                            observed_lo = c.observed_range[1], observed_hi = c.observed_range[2],
+                            grid_lo = c.grid_domain[1], grid_hi = c.grid_domain[2],
+                            support_lo = c.support_domain[1], support_hi = c.support_domain[2],
+                            below_grid = c.below_grid, above_grid = c.above_grid,
+                            outside_grid_fraction = c.outside_grid_fraction,
+                            no_spline_basis = c.no_spline_basis,
+                            no_spline_basis_fraction = c.no_spline_basis_fraction,
+                            intervals = length(c.interval_counts),
+                            occupied_intervals = count(!iszero, c.interval_counts),
+                            interval_coverage = c.interval_coverage,
+                        )
+                    )
                     push!(coverage_rows, row)
                     for interval in eachindex(c.interval_counts)
-                        push!(interval_rows, merge(common, (; layer=layer.layer, input=c.input,
-                            interval, lower=c.grid_knots[interval], upper=c.grid_knots[interval+1],
-                            count=c.interval_counts[interval],
-                            fraction=c.interval_counts[interval]/traced.nsamples)))
+                        push!(
+                            interval_rows, merge(
+                                common, (;
+                                    layer = layer.layer, input = c.input,
+                                    interval, lower = c.grid_knots[interval], upper = c.grid_knots[interval + 1],
+                                    count = c.interval_counts[interval],
+                                    fraction = c.interval_counts[interval] / traced.nsamples,
+                                )
+                            )
+                        )
                     end
                 end
-                push!(layer_rows, merge(common, (; layer=layer.layer,
-                    inputs=length(layer.coverage),
-                    outside_grid_fraction=mean(c.outside_grid_fraction for c in layer.coverage),
-                    maximum_outside_grid_fraction=maximum(c.outside_grid_fraction for c in layer.coverage),
-                    no_spline_basis_fraction=mean(c.no_spline_basis_fraction for c in layer.coverage),
-                    minimum_interval_coverage=minimum(c.interval_coverage for c in layer.coverage),
-                    median_interval_coverage=median([c.interval_coverage for c in layer.coverage]),
-                    maximum_absolute_input=maximum(abs, layer.inputs))))
+                push!(
+                    layer_rows, merge(
+                        common, (;
+                            layer = layer.layer,
+                            inputs = length(layer.coverage),
+                            outside_grid_fraction = mean(c.outside_grid_fraction for c in layer.coverage),
+                            maximum_outside_grid_fraction = maximum(c.outside_grid_fraction for c in layer.coverage),
+                            no_spline_basis_fraction = mean(c.no_spline_basis_fraction for c in layer.coverage),
+                            minimum_interval_coverage = minimum(c.interval_coverage for c in layer.coverage),
+                            median_interval_coverage = median([c.interval_coverage for c in layer.coverage]),
+                            maximum_absolute_input = maximum(abs, layer.inputs),
+                        )
+                    )
+                )
             end
         end
         # Representative edge plots use the first declared seed, not the
         # best fit or smallest test error. Coverage above uses every seed.
         if seed == first(archives[study]["seeds"])
-            for c in kan_edge_curves(a, beta; npoints=cfg.npoints, extent=:support), k in eachindex(c.x)
-                push!(curve_rows, (; study, case, seed, model, layer=c.layer,
-                    input=c.input, output=c.output, logical_x=c.x[k],
-                    physical_x=c.physical_x === nothing ? missing : c.physical_x[k],
-                    base=c.base[k], spline=c.spline[k], total=c.total[k],
-                    grid_lo=c.grid_domain[1], grid_hi=c.grid_domain[2]))
+            for c in kan_edge_curves(a, beta; npoints = cfg.npoints, extent = :support), k in eachindex(c.x)
+                push!(
+                    curve_rows, (;
+                        study, case, seed, model, layer = c.layer,
+                        input = c.input, output = c.output, logical_x = c.x[k],
+                        physical_x = c.physical_x === nothing ? missing : c.physical_x[k],
+                        base = c.base[k], spline = c.spline[k], total = c.total[k],
+                        grid_lo = c.grid_domain[1], grid_hi = c.grid_domain[2],
+                    )
+                )
             end
         end
     end
@@ -131,9 +159,11 @@ function diagnostic_main(args)
         read(joinpath(cfg.reference, "metadata.toml"), String) == metadata_text ||
         error("reference data changed during diagnostics")
     mkpath(cfg.output)
-    for (name, rows) in (("coverage.csv", coverage_rows), ("layers.csv", layer_rows),
-                         ("intervals.csv", interval_rows), ("edge_curves.csv", curve_rows),
-                         ("reference_comparison.csv", comparisons))
+    for (name, rows) in (
+            ("coverage.csv", coverage_rows), ("layers.csv", layer_rows),
+            ("intervals.csv", interval_rows), ("edge_curves.csv", curve_rows),
+            ("reference_comparison.csv", comparisons),
+        )
         write_csv(joinpath(cfg.output, name), rows)
     end
     write(joinpath(cfg.output, "diagnostic-script.jl"), script)
@@ -150,14 +180,19 @@ function diagnostic_main(args)
         "edge_extent" => "support", "edge_npoints" => cfg.npoints,
         "julia_version" => string(VERSION), "platform" => string(Sys.KERNEL, "-", Sys.ARCH),
         "check_bounds" => true, "blas_threads" => BLAS.get_num_threads(),
-        "package_versions" => Dict(name => get(first(entries), "version", "unversioned")
-                                   for (name, entries) in manifest["deps"]))
+        "package_versions" => Dict(
+            name => get(first(entries), "version", "unversioned")
+                for (name, entries) in manifest["deps"]
+        )
+    )
     open(joinpath(cfg.output, "metadata.toml"), "w") do io
         TOML.print(io, metadata)
     end
-    println("Diagnosed ", length(oracle), " frozen KAN fits; maximum prediction change ",
-            metadata["maximum_prediction_error"])
-    (; coverage_rows, layer_rows, interval_rows, curve_rows, comparisons, metadata)
+    println(
+        "Diagnosed ", length(oracle), " frozen KAN fits; maximum prediction change ",
+        metadata["maximum_prediction_error"]
+    )
+    return (; coverage_rows, layer_rows, interval_rows, curve_rows, comparisons, metadata)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

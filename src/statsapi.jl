@@ -54,7 +54,7 @@ function StatsAPI.nobs(prob::PSMProblem)
     @inbounds for k in eachindex(prob.data_values)
         _usable(prob.data_values[k], prob.data_weights[k]) && (c += 1)
     end
-    c
+    return c
 end
 
 """
@@ -80,7 +80,7 @@ function StatsAPI.aicc(sol::PSMSolution, prob::PSMProblem)
     n = StatsAPI.nobs(prob)
     k = StatsAPI.dof(sol) + (prob.likelihood isa GaussianLikelihood ? 1.0 : 0.0)
     a = StatsAPI.aic(sol, prob)
-    n > k + 1 ? a + (2.0 * k * (k + 1.0)) / (n - k - 1.0) : Inf
+    return n > k + 1 ? a + (2.0 * k * (k + 1.0)) / (n - k - 1.0) : Inf
 end
 
 """
@@ -103,25 +103,28 @@ function StatsAPI.vcov(sol::PSMSolution)
     conv = sol.convergence
     if _conv_has(conv, :V_beta) && _conv_get(conv, :V_beta) !== nothing
         σ² = _conv_has(conv, :sigma2) && _conv_get(conv, :sigma2) !== nothing ?
-             Float64(_conv_get(conv, :sigma2)) : 1.0
+            Float64(_conv_get(conv, :sigma2)) : 1.0
         return Matrix{Float64}(σ² .* _conv_get(conv, :V_beta))
     elseif _conv_has(conv, :posterior_std) && _conv_get(conv, :posterior_std) isa AbstractVector
         return Matrix{Float64}(Diagonal(Float64.(_conv_get(conv, :posterior_std)) .^ 2))
     elseif _conv_has(conv, :sigma) && _conv_get(conv, :sigma) isa AbstractVector
         return Matrix{Float64}(Diagonal(Float64.(_conv_get(conv, :sigma)) .^ 2))
     elseif _conv_has(conv, :ensemble) && _conv_get(conv, :ensemble) isa AbstractMatrix
-        return Matrix{Float64}(cov(_conv_get(conv, :ensemble); dims=2))
+        return Matrix{Float64}(cov(_conv_get(conv, :ensemble); dims = 2))
     elseif _conv_has(conv, :beta_samples) && _conv_get(conv, :beta_samples) isa AbstractMatrix
-        return Matrix{Float64}(cov(_conv_get(conv, :beta_samples); dims=1))
+        return Matrix{Float64}(cov(_conv_get(conv, :beta_samples); dims = 1))
     elseif conv isa MCMCChains.Chains || (_conv_has(conv, :chains) && _conv_get(conv, :chains) isa MCMCChains.Chains)
         ch = conv isa MCMCChains.Chains ? conv : _conv_get(conv, :chains)
         np = length(sol.parameters)
         arr = Array(ch)
-        size(arr, 2) >= np && return Matrix{Float64}(cov(arr[:, 1:np]; dims=1))
+        size(arr, 2) >= np && return Matrix{Float64}(cov(arr[:, 1:np]; dims = 1))
     end
-    throw(ArgumentError(
-        "StatsAPI.vcov: this PSMSolution (convergence::$(typeof(conv))) does not " *
-        "carry a parameter covariance matrix or posterior sample ensemble."))
+    throw(
+        ArgumentError(
+            "StatsAPI.vcov: this PSMSolution (convergence::$(typeof(conv))) does not " *
+                "carry a parameter covariance matrix or posterior sample ensemble."
+        )
+    )
 end
 
 """
@@ -155,10 +158,10 @@ function StatsAPI.loglikelihood(sol::PSMSolution, prob::PSMProblem)
             rss += w_vec[i] * (y_vec[i] - f_vec[i])^2
             sum_log_w += log(w_vec[i])
         end
-        sigma2_mle = max(rss / n, 1e-300)
+        sigma2_mle = max(rss / n, 1.0e-300)
         return -0.5 * n * (log(2π * sigma2_mle) + 1.0) + 0.5 * sum_log_w
     end
-    log_likelihood(prob.likelihood, y_vec, f_vec, w_vec)
+    return log_likelihood(prob.likelihood, y_vec, f_vec, w_vec)
 end
 
 """
@@ -170,7 +173,7 @@ estimated variance parameter σ²).
 """
 function StatsAPI.aic(sol::PSMSolution, prob::PSMProblem)
     k_extra = prob.likelihood isa GaussianLikelihood ? 1.0 : 0.0
-    -2.0 * StatsAPI.loglikelihood(sol, prob) + 2.0 * (StatsAPI.dof(sol) + k_extra)
+    return -2.0 * StatsAPI.loglikelihood(sol, prob) + 2.0 * (StatsAPI.dof(sol) + k_extra)
 end
 
 """
@@ -182,5 +185,5 @@ Bayesian Information Criterion using effective degrees of freedom:
 function StatsAPI.bic(sol::PSMSolution, prob::PSMProblem)
     n = StatsAPI.nobs(prob)
     k_extra = prob.likelihood isa GaussianLikelihood ? 1.0 : 0.0
-    -2.0 * StatsAPI.loglikelihood(sol, prob) + log(max(n, 1)) * (StatsAPI.dof(sol) + k_extra)
+    return -2.0 * StatsAPI.loglikelihood(sol, prob) + log(max(n, 1)) * (StatsAPI.dof(sol) + k_extra)
 end

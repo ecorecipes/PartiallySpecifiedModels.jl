@@ -42,8 +42,10 @@ integration, providing a robust and computationally efficient estimator.
 — see the `IntegralMatchingSolver` docstring for the key taxonomy.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
-    _validate_problem(prob, "IntegralMatchingSolver"; require_continuous=true,
-                      reject_delays=true)
+    _validate_problem(
+        prob, "IntegralMatchingSolver"; require_continuous = true,
+        reject_delays = true
+    )
     _require_gaussian_likelihood(prob, "IntegralMatchingSolver")
     verbose = alg.verbose
 
@@ -54,10 +56,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     n_obs = size(prob.data_values, 2)
 
     # ── Stage 1: Smooth data ─────────────────────────────────────
-    if verbose; println("IntegralMatchingSolver Stage 1: Smoothing data..."); end
+    if verbose
+        println("IntegralMatchingSolver Stage 1: Smoothing data...")
+    end
 
     y_smooth = zeros(n_times, n_vars)
-    t_mid = n_times > 1 ? [0.5 * (times[i] + times[i+1]) for i in 1:(n_times - 1)] : Float64[]
+    t_mid = n_times > 1 ? [0.5 * (times[i] + times[i + 1]) for i in 1:(n_times - 1)] : Float64[]
     y_mid = zeros(max(n_times - 1, 0), n_vars)
     observed_states = Set{Int}()
 
@@ -72,9 +76,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
         # not merely ignored afterwards: one NaN makes every spline
         # coefficient NaN, so `y_smooth` — and hence the integral-matching
         # residual — is NaN everywhere.
-        sval, _ = _smoothing_spline_masked(times,
-                                           Float64.(prob.data_values[:, j]),
-                                           @view(prob.data_weights[:, j]))
+        sval, _ = _smoothing_spline_masked(
+            times,
+            Float64.(prob.data_values[:, j]),
+            @view(prob.data_weights[:, j])
+        )
         for i in 1:n_times
             y_smooth[i, sk] = sval(times[i])
         end
@@ -108,9 +114,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     for k in 1:n_vars
         if k in observed_states
             idx_k = findall(@view match_usable[:, k])
-            isempty(idx_k) && error("IntegralMatchingSolver: state $k has no " *
-                "usable observation (every cell is masked — zero weight or " *
-                "non-finite value); there is nothing to match.")
+            isempty(idx_k) && error(
+                "IntegralMatchingSolver: state $k has no " *
+                    "usable observation (every cell is masked — zero weight or " *
+                    "non-finite value); there is nothing to match."
+            )
             usable_idx[k] = idx_k
         else
             usable_idx[k] = Int[]
@@ -154,8 +162,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     end
 
     lambda_smooth = alg.lambda_smooth
-    im_mat_pens = Tuple{Int,Int,Matrix{Float64}}[]
-    im_l2_pens = Tuple{Int,Int,Float64}[]
+    im_mat_pens = Tuple{Int, Int, Matrix{Float64}}[]
+    im_l2_pens = Tuple{Int, Int, Float64}[]
     let off = 0
         for approx in prob.approximators
             np = nparams(approx)
@@ -185,7 +193,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
                 prob.dynamics!(du, u, p, times[i])
             catch e
                 _is_program_error(e) && rethrow()
-                du .= T_el(1e6)
+                du .= T_el(1.0e6)
             end
             for k in 1:n_vars
                 F[i, k] = du[k]
@@ -198,7 +206,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
                 prob.dynamics!(du, u_m, p, t_mid[i])
             catch e
                 _is_program_error(e) && rethrow()
-                du .= T_el(1e6)
+                du .= T_el(1.0e6)
             end
             for k in 1:n_vars
                 F_mid[i, k] = du[k]
@@ -210,8 +218,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
         I_cum = zeros(T_el, n_times, n_vars)
         for k in 1:n_vars
             for i in 2:n_times
-                I_cum[i, k] = I_cum[i-1, k] +
-                    (F[i-1, k] + 4 * F_mid[i-1, k] + F[i, k]) * dt[i-1] / 6
+                I_cum[i, k] = I_cum[i - 1, k] +
+                    (F[i - 1, k] + 4 * F_mid[i - 1, k] + F[i, k]) * dt[i - 1] / 6
             end
         end
 
@@ -233,20 +241,20 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
 
         # Smoothing penalty (precomputed)
         for (off, np, w_l2) in im_l2_pens
-            pk = @view β_eval[off+1:off+np]
+            pk = @view β_eval[(off + 1):(off + np)]
             loss_val += w_l2 * sum(abs2, pk)
         end
         for (off, np, S) in im_mat_pens
-            pk = @view β_eval[off+1:off+np]
+            pk = @view β_eval[(off + 1):(off + np)]
             loss_val += lambda_smooth * dot(pk, S * pk)
         end
 
-        loss_val
+        return loss_val
     end
 
     # Adam optimizer
     lr = alg.lr
-    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1e-8
+    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1.0e-8
     m_adam = zeros(n_beta)
     v_adam = zeros(n_beta)
     best_beta = copy(beta)
@@ -274,14 +282,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
         lr_t = lr * 0.5 * (1 + cos(π * iter / alg.maxiters))
 
         m_adam .= β1_adam .* m_adam .+ (1 - β1_adam) .* grad
-        v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad.^2
+        v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad .^ 2
         m_hat = m_adam ./ (1 - β1_adam^iter)
         v_hat = v_adam ./ (1 - β2_adam^iter)
         beta .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ eps_adam)
 
         if verbose && (iter <= 5 || iter % 50 == 0 || iter == alg.maxiters)
-            println("  iter $iter: loss=$(round(loss_val, sigdigits=5)) " *
-                    "lr=$(round(lr_t, sigdigits=3))")
+            println(
+                "  iter $iter: loss=$(round(loss_val, sigdigits = 5)) " *
+                    "lr=$(round(lr_t, sigdigits = 3))"
+            )
         end
 
         # Plateau convergence, guarded against the cosine lr schedule
@@ -290,11 +300,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
         # `best_loss < 1e9` is AdamSolver's failure-sentinel guard: the
         # dynamics fall back to `du .= 1e6` when the RHS throws, so a run
         # pinned at that sentinel is a stuck solver, not a converged one.
-        if iter > 60 && best_loss < 1e9 && lr_t > 0.05 * lr
+        if iter > 60 && best_loss < 1.0e9 && lr_t > 0.05 * lr
             recent_min = minimum(loss_window)
             recent_max = maximum(loss_window)
-            if (recent_max - recent_min) / max(abs(recent_min), 1.0) < 1e-6
-                if verbose; println("  Converged at iter $iter (loss plateau)"); end
+            if (recent_max - recent_min) / max(abs(recent_min), 1.0) < 1.0e-6
+                if verbose
+                    println("  Converged at iter $iter (loss plateau)")
+                end
                 final_iter = iter
                 conv_converged = true
                 conv_reason = :plateau
@@ -304,7 +316,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     end
     beta .= best_beta
 
-    if verbose; println("  Best loss: $(round(best_loss, sigdigits=5))"); end
+    if verbose
+        println("  Best loss: $(round(best_loss, sigdigits = 5))")
+    end
 
     # ── Build solution ───────────────────────────────────────────
     # Sentinel accounting at the fitted parameters — see
@@ -317,7 +331,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     n_dyn_fail = _count_dynamics_failures(prob, times, y_smooth, beta)
     conv_converged, conv_reason = _dynamics_failure_verdict(
         "IntegralMatchingSolver", n_dyn_fail, n_times, conv_converged,
-        conv_reason)
+        conv_reason
+    )
 
     # Fitted values: the trajectory the fitted model produces, integrated from
     # `prob.u0` at the fitted beta.
@@ -334,10 +349,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
         _is_program_error(e) && rethrow()
         sim_ok = false
         @warn "IntegralMatchingSolver: integrating the fitted dynamics from " *
-              "u0 failed ($(sprint(showerror, e))). Reporting the stage-1 " *
-              "data smoother as `fitted_values`; `data_loss` therefore " *
-              "measures the SMOOTHER, not the model fit. See " *
-              "`convergence.simulation_failed`."
+            "u0 failed ($(sprint(showerror, e))). Reporting the stage-1 " *
+            "data smoother as `fitted_values`; `data_loss` therefore " *
+            "measures the SMOOTHER, not the model fit. See " *
+            "`convergence.simulation_failed`."
         pr = zeros(n_times, n_obs)
         for j in 1:n_obs
             pr[:, j] .= y_smooth[:, prob.obs_to_state[j]]
@@ -351,7 +366,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta[offset+1:offset+np]
+        params_k = beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -360,18 +375,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::IntegralMatchingSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
 
     edf = Float64(n_beta)
 
-    PSMSolution(params, best_loss, data_loss, edf, Float64[lambda_smooth],
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (converged=conv_converged, iterations=final_iter,
-                 reason=conv_reason, method=:integral_matching,
-                 n_dynamics_failures=n_dyn_fail,
-                 simulation_failed=!sim_ok))
+    return PSMSolution(
+        params, best_loss, data_loss, edf, Float64[lambda_smooth],
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            converged = conv_converged, iterations = final_iter,
+            reason = conv_reason, method = :integral_matching,
+            n_dynamics_failures = n_dyn_fail,
+            simulation_failed = !sim_ok,
+        )
+    )
 end

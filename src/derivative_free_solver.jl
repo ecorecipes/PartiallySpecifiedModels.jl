@@ -34,8 +34,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
     elseif alg.loss in (:mse, :likelihood)
         alg.loss
     else
-        error("DerivativeFreeSolver: unknown loss :$(alg.loss). " *
-              "Supported: :auto, :mse, :likelihood.")
+        error(
+            "DerivativeFreeSolver: unknown loss :$(alg.loss). " *
+                "Supported: :auto, :mse, :likelihood."
+        )
     end
 
     # ── Initialize parameters ──
@@ -43,8 +45,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
     n_p = length(beta0)
 
     n_times = length(prob.data_times)
-    n_obs   = length(prob.obs_to_state)
-    n_data  = n_times * n_obs
+    n_obs = length(prob.obs_to_state)
+    n_data = n_times * n_obs
 
     # Flatten data and weights into vectors (obs-major: obs 1 times, obs 2 times, …),
     # enforcing the package masking convention: a cell is usable only if its
@@ -73,15 +75,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
     # The package-wide count (`solver.jl`), not a re-derived one, so
     # this can never drift from the predicate the flatten applied.
     n_usable_cells = n_usable(prob)
-    n_usable_cells == 0 && error("DerivativeFreeSolver: every observation is " *
-        "masked (every weight is 0 or every value is non-finite); there " *
-        "is nothing to fit.")
+    n_usable_cells == 0 && error(
+        "DerivativeFreeSolver: every observation is " *
+            "masked (every weight is 0 or every value is non-finite); there " *
+            "is nothing to fit."
+    )
 
     # Build penalty matrices for optional regularization
-    S_list   = Matrix{Float64}[]
-    offsets  = Int[]
-    nk_list  = Int[]
-    offset   = 0
+    S_list = Matrix{Float64}[]
+    offsets = Int[]
+    nk_list = Int[]
+    offset = 0
     for approx in prob.approximators
         np = nparams(approx)
         S = penalty_matrix(approx)
@@ -95,8 +99,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
 
     if verbose
         println("DerivativeFreeSolver: $n_p params, $n_data data points")
-        println("  method=$(alg.method), loss=$loss_sym (from $(alg.loss)), " *
-                "maxiters=$(alg.maxiters)")
+        println(
+            "  method=$(alg.method), loss=$loss_sym (from $(alg.loss)), " *
+                "maxiters=$(alg.maxiters)"
+        )
     end
 
     # ── Loss function ──
@@ -106,11 +112,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
             simulate_psm(prob, beta)
         catch e
             _is_program_error(e) && rethrow()
-            return 1e20
+            return 1.0e20
         end
 
         # Check for NaN/Inf in predictions
-        any(x -> !isfinite(x), pred) && return 1e20
+        any(x -> !isfinite(x), pred) && return 1.0e20
 
         # Data loss
         data_loss = if loss_sym == :mse
@@ -134,18 +140,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
             -log_likelihood(prob.likelihood, y_vec, f_vec, w_vec)
         end
 
-        !isfinite(data_loss) && return 1e20
+        !isfinite(data_loss) && return 1.0e20
 
         # Optional smoothing penalty: Σ_j λ_j β_j' S_j β_j
         pen = 0.0
         for l in eachindex(S_list)
             off = offsets[l]
-            nk  = nk_list[l]
-            bk  = @view beta[off+1:off+nk]
+            nk = nk_list[l]
+            bk = @view beta[(off + 1):(off + nk)]
             pen += dot(bk, S_list[l] * bk)
         end
 
-        data_loss + 0.5 * alg.penalty_weight * pen
+        return data_loss + 0.5 * alg.penalty_weight * pen
     end
 
     # ── Choose optimizer ──
@@ -156,30 +162,44 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
         span = max(10.0, 10.0 * maximum(abs, beta0))
         lower = beta0 .- span
         upper = beta0 .+ span
-        optimizer = Optim.ParticleSwarm(; lower=lower, upper=upper,
-                                          n_particles=alg.n_particles)
-        result = Optim.optimize(loss_fn, beta0, optimizer,
-                                Optim.Options(iterations=alg.maxiters,
-                                              show_trace=verbose))
+        optimizer = Optim.ParticleSwarm(;
+            lower = lower, upper = upper,
+            n_particles = alg.n_particles
+        )
+        result = Optim.optimize(
+            loss_fn, beta0, optimizer,
+            Optim.Options(
+                iterations = alg.maxiters,
+                show_trace = verbose
+            )
+        )
     elseif alg.method == :nelder_mead
         optimizer = Optim.NelderMead()
-        result = Optim.optimize(loss_fn, beta0, optimizer,
-                                Optim.Options(iterations=alg.maxiters,
-                                              show_trace=verbose))
+        result = Optim.optimize(
+            loss_fn, beta0, optimizer,
+            Optim.Options(
+                iterations = alg.maxiters,
+                show_trace = verbose
+            )
+        )
     else
-        error("DerivativeFreeSolver: unknown method :$(alg.method). " *
-              "Supported: :nelder_mead, :particle_swarm. (:cmaes is not " *
-              "implemented; it previously fell back to NelderMead silently.)")
+        error(
+            "DerivativeFreeSolver: unknown method :$(alg.method). " *
+                "Supported: :nelder_mead, :particle_swarm. (:cmaes is not " *
+                "implemented; it previously fell back to NelderMead silently.)"
+        )
     end
 
     beta_opt = Optim.minimizer(result)
-    obj_val  = Optim.minimum(result)
-    hit_sentinel = !isfinite(obj_val) || obj_val >= 1e19
+    obj_val = Optim.minimum(result)
+    hit_sentinel = !isfinite(obj_val) || obj_val >= 1.0e19
 
     if verbose
-        println("  Optimization complete: f=$(round(obj_val, sigdigits=6)), " *
+        println(
+            "  Optimization complete: f=$(round(obj_val, sigdigits = 6)), " *
                 "converged=$(Optim.converged(result) && !hit_sentinel), " *
-                "iters=$(Optim.iterations(result))")
+                "iters=$(Optim.iterations(result))"
+        )
     end
 
     # ── Simulate with optimal parameters for fitted values ──
@@ -201,10 +221,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
     # ── Build ComponentArray of fitted parameters ──
     uf_syms = Symbol[a.name for a in prob.approximators]
     uf_vals = Vector{Float64}[]
-    offset  = 0
+    offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(uf_vals, Float64.(beta_opt[offset+1:offset+np]))
+        push!(uf_vals, Float64.(beta_opt[(offset + 1):(offset + np)]))
         offset += np
     end
     params = ComponentArray(NamedTuple{Tuple(uf_syms)}(Tuple(uf_vals)))
@@ -214,14 +234,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_opt[offset+1:offset+np]
+        params_k = beta_opt[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
 
     if verbose
-        println("  data_loss=$(round(data_loss, sigdigits=6)), " *
-                "n_params=$n_p")
+        println(
+            "  data_loss=$(round(data_loss, sigdigits = 6)), " *
+                "n_params=$n_p"
+        )
     end
 
     # EDF = n_p (all parameters are "free"; no penalized smoothing selection)
@@ -229,17 +251,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::DerivativeFreeSolver)
 
     df_converged = Optim.converged(result) && !hit_sentinel && !sim_failed
     df_reason = (hit_sentinel || sim_failed) ? :dynamics_failure :
-                (Optim.converged(result) ? :converged : :maxiters)
+        (Optim.converged(result) ? :converged : :maxiters)
 
-    PSMSolution(params, obj_val, data_loss, edf,
-                Float64[],   # no smoothing parameters selected
-                Float64.(pred), Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (converged=df_converged,
-                 reason=df_reason,
-                 method=alg.method,
-                 iterations=Optim.iterations(result),
-                 f_calls=Optim.f_calls(result),
-                 minimum=Optim.minimum(result),
-                 simulation_failed=sim_failed))
+    return PSMSolution(
+        params, obj_val, data_loss, edf,
+        Float64[],   # no smoothing parameters selected
+        Float64.(pred), Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            converged = df_converged,
+            reason = df_reason,
+            method = alg.method,
+            iterations = Optim.iterations(result),
+            f_calls = Optim.f_calls(result),
+            minimum = Optim.minimum(result),
+            simulation_failed = sim_failed,
+        )
+    )
 end

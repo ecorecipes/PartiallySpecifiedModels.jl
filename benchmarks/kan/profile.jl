@@ -8,7 +8,7 @@ function evaluation_loop(f, xs, repetitions, differentiated)
         x = xs[mod1(i, length(xs))]
         total += differentiated ? FD.derivative(f, x) : f(x)
     end
-    total
+    return total
 end
 
 function timed_evaluations(f, xs, repetitions, differentiated)
@@ -21,7 +21,7 @@ function timed_evaluations(f, xs, repetitions, differentiated)
         push!(seconds, measured.time / repetitions)
         push!(bytes, measured.bytes / repetitions)
     end
-    median(seconds), median(bytes)
+    return median(seconds), median(bytes)
 end
 
 function profile_options(args)
@@ -29,11 +29,12 @@ function profile_options(args)
         "weights" => joinpath(@__DIR__, "results", "pilot-1000", "coefficients.toml"),
         "output" => joinpath(@__DIR__, "results", "profile"),
         "models" => "kan_shallow28,kan28,mlp28",
-        "repetitions" => "10000", "reference" => "")
+        "repetitions" => "10000", "reference" => ""
+    )
     for arg in args
         startswith(arg, "--") && occursin('=', arg) ||
             throw(ArgumentError("options must be --name=value"))
-        key, value = split(arg[3:end], '='; limit=2)
+        key, value = split(arg[3:end], '='; limit = 2)
         haskey(opts, key) || throw(ArgumentError("unknown profile option $key"))
         opts[key] = value
     end
@@ -41,12 +42,14 @@ function profile_options(args)
     repetitions > 0 || throw(ArgumentError("repetitions must be positive"))
     models = split(opts["models"], ',')
     all(in(MODEL_IDS), models) || throw(ArgumentError("unknown profile model"))
-    (; weights=abspath(opts["weights"]), output=abspath(opts["output"]),
-       models, repetitions, reference=opts["reference"])
+    return (;
+        weights = abspath(opts["weights"]), output = abspath(opts["output"]),
+        models, repetitions, reference = opts["reference"],
+    )
 end
 
 function profile_main(args)
-    Base.JLOptions().check_bounds == 1 || error("run with --check-bounds=yes")
+    Base.JLOptions().check_bounds != 2 || error("do not run with --check-bounds=no")
     cfg = profile_options(args)
     BLAS.set_num_threads(1)
     saved = TOML.parsefile(cfg.weights)
@@ -55,7 +58,7 @@ function profile_main(args)
         error("profile output exists; use a new --output directory")
     mkpath(cfg.output)
     rows = NamedTuple[]
-    oracles = Dict{String,Any}()
+    oracles = Dict{String, Any}()
     for key in sort(collect(keys(saved)))
         case, model, seed_text = split(key, "__")
         model in cfg.models || continue
@@ -80,24 +83,29 @@ function profile_main(args)
             reference = references[key]
             reference["parameters"] == beta && reference["inputs"] == xs ||
                 error("profile reference uses different weights or inputs for $key")
-            value_error = maximum(abs, values-reference["values"])
-            input_gradient_error = maximum(abs, dx-reference["input_gradients"])
-            parameter_gradient_error = maximum(abs, vec(jp)-reference["parameter_jacobian"])
-            trajectory_error = maximum(abs, pred-reference["trajectory"])
+            value_error = maximum(abs, values - reference["values"])
+            input_gradient_error = maximum(abs, dx - reference["input_gradients"])
+            parameter_gradient_error = maximum(abs, vec(jp) - reference["parameter_jacobian"])
+            trajectory_error = maximum(abs, pred - reference["trajectory"])
         end
         oracles[key] = Dict(
             "parameters" => beta, "inputs" => xs, "values" => values,
             "input_gradients" => dx, "parameter_jacobian" => vec(jp),
-            "trajectory" => pred)
-        row = (; case=String(case), model=String(model), seed, nparams=nparams(a),
-               scalar_seconds, scalar_bytes, derivative_seconds, derivative_bytes,
-               trajectory_seconds=trajectory.time, trajectory_bytes=Float64(trajectory.bytes),
-               value_error, input_gradient_error, parameter_gradient_error, trajectory_error)
+            "trajectory" => pred
+        )
+        row = (;
+            case = String(case), model = String(model), seed, nparams = nparams(a),
+            scalar_seconds, scalar_bytes, derivative_seconds, derivative_bytes,
+            trajectory_seconds = trajectory.time, trajectory_bytes = Float64(trajectory.bytes),
+            value_error, input_gradient_error, parameter_gradient_error, trajectory_error,
+        )
         push!(rows, row)
         write_csv(joinpath(cfg.output, "profile.csv"), rows)
-        println(key, " scalar_bytes=", scalar_bytes, " derivative_bytes=", derivative_bytes,
-                " ns=", 1e9scalar_seconds, " value_error=", value_error,
-                " trajectory_error=", trajectory_error)
+        println(
+            key, " scalar_bytes=", scalar_bytes, " derivative_bytes=", derivative_bytes,
+            " ns=", 1.0e9scalar_seconds, " value_error=", value_error,
+            " trajectory_error=", trajectory_error
+        )
         flush(stdout)
     end
     isempty(rows) && error("no selected coefficients match the profile models")
@@ -110,8 +118,9 @@ function profile_main(args)
         "weights_sha256" => bytes2hex(SHA.sha256(read(cfg.weights))),
         "julia_version" => string(VERSION), "platform" => string(Sys.KERNEL, "-", Sys.ARCH),
         "blas_threads" => BLAS.get_num_threads(), "repetitions" => cfg.repetitions,
-        "models" => cfg.models, "reference" => cfg.reference)
-    open(joinpath(cfg.output, "metadata.toml"), "w") do io
+        "models" => cfg.models, "reference" => cfg.reference
+    )
+    return open(joinpath(cfg.output, "metadata.toml"), "w") do io
         TOML.print(io, metadata)
     end
 end

@@ -55,51 +55,63 @@ struct SDEPSMProblem{D, G, U}
     estimate_noise::Bool
 end
 
-function SDEPSMProblem(drift!, diffusion, u0, tspan,
-                       approximators::Vector{<:AbstractApproximator};
-                       data_times::AbstractVector,
-                       data_values::AbstractMatrix,
-                       obs_to_state::Vector{Int}=collect(1:size(data_values, 2)),
-                       obs_noise::Union{Real, AbstractVector{<:Real}}=0.1,
-                       P0::Union{Nothing, AbstractMatrix{<:Real}}=nothing,
-                       known_params::NamedTuple=NamedTuple(),
-                       estimate_noise::Bool=true)
+function SDEPSMProblem(
+        drift!, diffusion, u0, tspan,
+        approximators::Vector{<:AbstractApproximator};
+        data_times::AbstractVector,
+        data_values::AbstractMatrix,
+        obs_to_state::Vector{Int} = collect(1:size(data_values, 2)),
+        obs_noise::Union{Real, AbstractVector{<:Real}} = 0.1,
+        P0::Union{Nothing, AbstractMatrix{<:Real}} = nothing,
+        known_params::NamedTuple = NamedTuple(),
+        estimate_noise::Bool = true
+    )
     n_times = length(data_times)
     n_obs = size(data_values, 2)
-    size(data_values, 1) == n_times || throw(ArgumentError(
-        "SDEPSMProblem: data_values rows ($(size(data_values, 1))) != data_times ($n_times)"))
-    length(obs_to_state) == n_obs || throw(ArgumentError(
-        "SDEPSMProblem: obs_to_state length ($(length(obs_to_state))) != data_values cols ($n_obs)"))
+    size(data_values, 1) == n_times || throw(
+        ArgumentError(
+            "SDEPSMProblem: data_values rows ($(size(data_values, 1))) != data_times ($n_times)"
+        )
+    )
+    length(obs_to_state) == n_obs || throw(
+        ArgumentError(
+            "SDEPSMProblem: obs_to_state length ($(length(obs_to_state))) != data_values cols ($n_obs)"
+        )
+    )
     issorted(data_times) || throw(ArgumentError("SDEPSMProblem: data_times must be sorted"))
     isempty(approximators) && throw(ArgumentError("SDEPSMProblem: approximators cannot be empty"))
 
     u0_len = u0 isa Function ? length(u0(build_param_struct_from_approxs(approximators, known_params))) : length(u0)
-    P0_mat = P0 === nothing ? Matrix{Float64}(1e-6 * I, u0_len, u0_len) : Matrix{Float64}(P0)
+    P0_mat = P0 === nothing ? Matrix{Float64}(1.0e-6 * I, u0_len, u0_len) : Matrix{Float64}(P0)
     size(P0_mat) == (u0_len, u0_len) || throw(ArgumentError("SDEPSMProblem: P0 must be $(u0_len)×$(u0_len)"))
 
     obs_sd = obs_noise isa Real ? fill(Float64(obs_noise), n_obs) : Float64.(collect(obs_noise))
     length(obs_sd) == n_obs || throw(ArgumentError("SDEPSMProblem: obs_noise length must equal n_obs ($n_obs)"))
     all(>(0.0), obs_sd) || throw(ArgumentError("SDEPSMProblem: obs_noise must be positive"))
 
-    SDEPSMProblem(drift!, diffusion, u0, P0_mat,
-                  (Float64(tspan[1]), Float64(tspan[2])),
-                  approximators, Float64.(collect(data_times)),
-                  Float64.(Matrix(data_values)), obs_to_state,
-                  obs_sd, known_params, estimate_noise)
+    return SDEPSMProblem(
+        drift!, diffusion, u0, P0_mat,
+        (Float64(tspan[1]), Float64(tspan[2])),
+        approximators, Float64.(collect(data_times)),
+        Float64.(Matrix(data_values)), obs_to_state,
+        obs_sd, known_params, estimate_noise
+    )
 end
 
-function build_param_struct_from_approxs(approximators, known_params,
-                                         beta::Union{Nothing, AbstractVector}=nothing)
+function build_param_struct_from_approxs(
+        approximators, known_params,
+        beta::Union{Nothing, AbstractVector} = nothing
+    )
     b = beta === nothing ? vcat([initial_params(a) for a in approximators]...) : beta
     offset = 0
     uf_entries = Pair{Symbol, Any}[]
     for approx in approximators
         np = nparams(approx)
-        pk = @view b[offset+1:offset+np]
+        pk = @view b[(offset + 1):(offset + np)]
         offset += np
         push!(uf_entries, approx.name => build_evaluator(approx, pk))
     end
-    merge(NamedTuple(uf_entries), known_params)
+    return merge(NamedTuple(uf_entries), known_params)
 end
 
 """
@@ -120,10 +132,12 @@ struct EKFSolver
     verbose::Bool
 end
 
-function EKFSolver(; maxiters::Int=150, n_substeps::Int=8,
-                   lambda_smooth::Union{Nothing, Real, AbstractVector{<:Real}}=nothing,
-                   estimate_laml::Bool=true, n_laml_outer::Int=6,
-                   tol::Float64=1e-6, verbose::Bool=false)
+function EKFSolver(;
+        maxiters::Int = 150, n_substeps::Int = 8,
+        lambda_smooth::Union{Nothing, Real, AbstractVector{<:Real}} = nothing,
+        estimate_laml::Bool = true, n_laml_outer::Int = 6,
+        tol::Float64 = 1.0e-6, verbose::Bool = false
+    )
     ls = if lambda_smooth === nothing
         nothing
     elseif lambda_smooth isa Real
@@ -131,19 +145,27 @@ function EKFSolver(; maxiters::Int=150, n_substeps::Int=8,
     else
         Float64.(collect(lambda_smooth))
     end
-    EKFSolver(maxiters, max(n_substeps, 1), ls, estimate_laml,
-              max(n_laml_outer, 1), Float64(tol), verbose)
+    return EKFSolver(
+        maxiters, max(n_substeps, 1), ls, estimate_laml,
+        max(n_laml_outer, 1), Float64(tol), verbose
+    )
 end
 
-function _sde_diffusion_Q(diff_spec, u::AbstractVector{T}, p, t::Float64,
-                          proc_scale::T, n_vars::Int) where {T}
+function _sde_diffusion_Q(
+        diff_spec, u::AbstractVector{T}, p, t::Float64,
+        proc_scale::T, n_vars::Int
+    ) where {T}
     Q = zeros(T, n_vars, n_vars)
     ps2 = proc_scale * proc_scale
     if diff_spec isa Real
         v = ps2 * T(diff_spec)^2
-        @inbounds for i in 1:n_vars; Q[i, i] = v; end
+        @inbounds for i in 1:n_vars
+            Q[i, i] = v
+        end
     elseif diff_spec isa AbstractVector
-        @inbounds for i in 1:n_vars; Q[i, i] = ps2 * T(diff_spec[i])^2; end
+        @inbounds for i in 1:n_vars
+            Q[i, i] = ps2 * T(diff_spec[i])^2
+        end
     elseif diff_spec isa AbstractMatrix
         G = T.(diff_spec)
         Q .= ps2 .* (G * G')
@@ -151,21 +173,27 @@ function _sde_diffusion_Q(diff_spec, u::AbstractVector{T}, p, t::Float64,
         val = diff_spec(u, p, t)
         if val isa Real
             v = ps2 * val^2
-            @inbounds for i in 1:n_vars; Q[i, i] = v; end
+            @inbounds for i in 1:n_vars
+                Q[i, i] = v
+            end
         elseif val isa AbstractVector
-            @inbounds for i in 1:n_vars; Q[i, i] = ps2 * val[i]^2; end
+            @inbounds for i in 1:n_vars
+                Q[i, i] = ps2 * val[i]^2
+            end
         else
             Q .= ps2 .* (val * val')
         end
     end
-    Q
+    return Q
 end
 
-function _sde_drift_jac_fd(drift!, u::AbstractVector{T}, p, t::Float64,
-                           du_p::Vector{T}, du_m::Vector{T}, u_tmp::Vector{T}) where {T}
+function _sde_drift_jac_fd(
+        drift!, u::AbstractVector{T}, p, t::Float64,
+        du_p::Vector{T}, du_m::Vector{T}, u_tmp::Vector{T}
+    ) where {T}
     n = length(u)
     Fx = Matrix{T}(undef, n, n)
-    h = 1e-6
+    h = 1.0e-6
     @inbounds for j in 1:n
         u_tmp .= u
         u_tmp[j] = u[j] + h
@@ -177,12 +205,14 @@ function _sde_drift_jac_fd(drift!, u::AbstractVector{T}, p, t::Float64,
             Fx[i, j] = (du_p[i] - du_m[i]) * inv2h
         end
     end
-    Fx
+    return Fx
 end
 
-function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
-                      proc_scale::T, obs_sd::AbstractVector{T};
-                      n_substeps::Int=8, store_states::Bool=false) where {T}
+function _cd_ekf_pass(
+        prob::SDEPSMProblem, beta::AbstractVector{T},
+        proc_scale::T, obs_sd::AbstractVector{T};
+        n_substeps::Int = 8, store_states::Bool = false
+    ) where {T}
     p = build_param_struct_from_approxs(prob.approximators, prob.known_params, beta)
     u0_raw = prob.u0 isa Function ? prob.u0(p) : prob.u0
     n_vars = length(u0_raw)
@@ -196,18 +226,20 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
     k1 = Vector{T}(undef, n_vars); k2 = similar(k1); k3 = similar(k1); k4 = similar(k1)
     u_tmp = similar(k1); du_p = similar(k1); du_m = similar(k1)
 
-    m_preds = store_states ? Vector{Vector{Float64}}(undef, n_times) : nothing
-    P_preds = store_states ? Vector{Matrix{Float64}}(undef, n_times) : nothing
-    m_filts = store_states ? Vector{Vector{Float64}}(undef, n_times) : nothing
-    P_filts = store_states ? Vector{Matrix{Float64}}(undef, n_times) : nothing
-    Phi_list = store_states ? Vector{Matrix{Float64}}(undef, n_times) : nothing
+    state_buf = store_states ? (
+            m_preds = Vector{Vector{Float64}}(undef, n_times),
+            P_preds = Vector{Matrix{Float64}}(undef, n_times),
+            m_filts = Vector{Vector{Float64}}(undef, n_times),
+            P_filts = Vector{Matrix{Float64}}(undef, n_times),
+            Phi_list = Vector{Matrix{Float64}}(undef, n_times),
+        ) : nothing
 
     ll = zero(T)
 
     for i in 1:n_times
         t_target = prob.data_times[i]
         dt_total = t_target - t_cur
-        Phi_i = store_states ? Matrix{Float64}(I, n_vars, n_vars) : nothing
+        Phi_i = state_buf !== nothing ? Matrix{Float64}(I, n_vars, n_vars) : nothing
 
         if dt_total > 0.0
             h_step = dt_total / n_substeps
@@ -228,7 +260,7 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
                 F_step = Matrix{T}(I, n_vars, n_vars) .+ h_step .* Fx .+ (0.5 * h_step^2) .* (Fx * Fx)
                 P = F_step * P * F_step' .+ h_step .* Q
                 P = T(0.5) .* (P .+ P')
-                if store_states
+                if Phi_i !== nothing
                     Phi_i = Float64.(ForwardDiff.value.(F_step)) * Phi_i
                 end
 
@@ -237,10 +269,10 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
             t_cur = t_target
         end
 
-        if store_states
-            m_preds[i] = Float64.(ForwardDiff.value.(m))
-            P_preds[i] = Float64.(ForwardDiff.value.(P))
-            Phi_list[i] = Phi_i
+        if state_buf !== nothing && Phi_i !== nothing
+            state_buf.m_preds[i] = Float64.(ForwardDiff.value.(m))
+            state_buf.P_preds[i] = Float64.(ForwardDiff.value.(P))
+            state_buf.Phi_list[i] = Phi_i
         end
 
         # Measurement update on finite (non-NaN) observed columns
@@ -262,14 +294,14 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
                     sb = prob.obs_to_state[vis[b]]
                     S[a, b] = P[sa, sb]
                 end
-                S[a, a] += obs_sd[ja]^2 + T(1e-12)
+                S[a, a] += obs_sd[ja]^2 + T(1.0e-12)
             end
             S = T(0.5) .* (S .+ S')
 
             # Dual-safe Cholesky / logdet & solve (for small nv, direct explicit Cholesky)
             L_S = _dual_safe_chol(S)
             if L_S === nothing
-                return T(-1e12), nothing
+                return T(-1.0e12), nothing
             end
             logdet_S = zero(T)
             @inbounds for a in 1:nv
@@ -301,15 +333,21 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
             P = T(0.5) .* (P .+ P')
         end
 
-        if store_states
-            m_filts[i] = Float64.(ForwardDiff.value.(m))
-            P_filts[i] = Float64.(ForwardDiff.value.(P))
+        if state_buf !== nothing
+            state_buf.m_filts[i] = Float64.(ForwardDiff.value.(m))
+            state_buf.P_filts[i] = Float64.(ForwardDiff.value.(P))
         end
     end
 
-    if !store_states
+    if state_buf === nothing
         return ll, nothing
     end
+
+    m_preds = state_buf.m_preds
+    P_preds = state_buf.P_preds
+    m_filts = state_buf.m_filts
+    P_filts = state_buf.P_filts
+    Phi_list = state_buf.Phi_list
 
     # Backward Rauch-Tung-Striebel (RTS) smoother
     m_smooth = Vector{Vector{Float64}}(undef, n_times)
@@ -317,10 +355,10 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
     m_smooth[n_times] = copy(m_filts[n_times])
     P_smooth[n_times] = copy(P_filts[n_times])
     for i in (n_times - 1):-1:1
-        Pp = Symmetric(P_preds[i + 1] + 1e-10 * I)
-        F_pp = cholesky(Pp; check=false)
+        Pp = Symmetric(P_preds[i + 1] + 1.0e-10 * I)
+        F_pp = cholesky(Pp; check = false)
         Gain = issuccess(F_pp) ? (P_filts[i] * Phi_list[i + 1]') / F_pp :
-                                 (P_filts[i] * Phi_list[i + 1]') * pinv(Matrix(Pp))
+            (P_filts[i] * Phi_list[i + 1]') * pinv(Matrix(Pp))
         m_smooth[i] = m_filts[i] + Gain * (m_smooth[i + 1] - m_preds[i + 1])
         Ps = P_filts[i] + Gain * (P_smooth[i + 1] - P_preds[i + 1]) * Gain'
         P_smooth[i] = 0.5 .* (Ps .+ Ps')
@@ -334,7 +372,7 @@ function _cd_ekf_pass(prob::SDEPSMProblem, beta::AbstractVector{T},
         smooth_mat[i, d] = m_smooth[i][d]
         smooth_sd[i, d] = sqrt(max(P_smooth[i][d, d], 0.0))
     end
-    return ll, (filtered=filt_mat, smoothed=smooth_mat, smoothed_std=smooth_sd)
+    return ll, (filtered = filt_mat, smoothed = smooth_mat, smoothed_std = smooth_sd)
 end
 
 # Tiny Dual-safe lower-triangular Cholesky factorization (handles small n_obs cleanly)
@@ -357,7 +395,7 @@ function _dual_safe_chol(A::Matrix{T}) where {T}
             L[i, j] = s2 * inv_ljj
         end
     end
-    L
+    return L
 end
 
 """
@@ -367,14 +405,18 @@ end
 Evaluate the continuous-discrete Extended Kalman Filter marginal log-likelihood
 `log p(Y | β, σ_proc, σ_obs)` for an [`SDEPSMProblem`](@ref).
 """
-function ekf_loglik(prob::SDEPSMProblem, beta::AbstractVector;
-                    process_scale::Real=1.0,
-                    obs_noise::AbstractVector=prob.obs_noise,
-                    n_substeps::Int=8)
+function ekf_loglik(
+        prob::SDEPSMProblem, beta::AbstractVector;
+        process_scale::Real = 1.0,
+        obs_noise::AbstractVector = prob.obs_noise,
+        n_substeps::Int = 8
+    )
     T = promote_type(eltype(beta), typeof(process_scale), eltype(obs_noise))
-    ll, _ = _cd_ekf_pass(prob, T.(beta), T(process_scale), T.(obs_noise);
-                         n_substeps=n_substeps, store_states=false)
-    ll
+    ll, _ = _cd_ekf_pass(
+        prob, T.(beta), T(process_scale), T.(obs_noise);
+        n_substeps = n_substeps, store_states = false
+    )
+    return ll
 end
 
 """
@@ -385,11 +427,13 @@ end
 Simulate a sample path from an [`SDEPSMProblem`](@ref) via Euler–Maruyama,
 returning `(states_at_data_times, noisy_observations)`.
 """
-function simulate_sde(prob::SDEPSMProblem, beta::AbstractVector;
-                      rng::AbstractRNG=Random.default_rng(),
-                      dt::Float64=0.01,
-                      process_scale::Float64=1.0,
-                      obs_noise::Union{Nothing, AbstractVector{<:Real}}=prob.obs_noise)
+function simulate_sde(
+        prob::SDEPSMProblem, beta::AbstractVector;
+        rng::AbstractRNG = Random.default_rng(),
+        dt::Float64 = 0.01,
+        process_scale::Float64 = 1.0,
+        obs_noise::Union{Nothing, AbstractVector{<:Real}} = prob.obs_noise
+    )
     p = build_param_struct_from_approxs(prob.approximators, prob.known_params, beta)
     u = Float64.(collect(prob.u0 isa Function ? prob.u0(p) : prob.u0))
     n_vars = length(u)
@@ -410,9 +454,9 @@ function simulate_sde(prob::SDEPSMProblem, beta::AbstractVector;
                 ts = t_cur + (s - 1) * h
                 prob.drift!(du, u, p, ts)
                 Q = _sde_diffusion_Q(prob.diffusion, u, p, ts, process_scale, n_vars)
-                F = cholesky(Symmetric(Q + 1e-14 * I); check=false)
+                F = cholesky(Symmetric(Q + 1.0e-14 * I); check = false)
                 noise = issuccess(F) ? (F.L * randn(rng, n_vars)) :
-                                       (sqrt.(max.(diag(Q), 0.0)) .* randn(rng, n_vars))
+                    (sqrt.(max.(diag(Q), 0.0)) .* randn(rng, n_vars))
                 u .= u .+ h .* du .+ sqh .* noise
             end
             t_cur = t_target
@@ -425,7 +469,7 @@ function simulate_sde(prob::SDEPSMProblem, beta::AbstractVector;
         sd = obs_noise === nothing ? 0.0 : Float64(obs_noise[j])
         obs[i, j] = states[i, prob.obs_to_state[j]] + sd * randn(rng)
     end
-    states, obs
+    return states, obs
 end
 
 """
@@ -456,15 +500,18 @@ function SciMLBase.solve(prob::SDEPSMProblem, alg::EKFSolver)
         end
     end
     m = length(S_list)
-    S_ranks = [count(>(1e-10), eigvals(Symmetric(S))) for S in S_list]
+    S_ranks = [count(>(1.0e-10), eigvals(Symmetric(S))) for S in S_list]
 
     theta = if alg.lambda_smooth === nothing
         Float64[tr(S) > 0 ? 1.0 / tr(S) : 1.0 for S in S_list]
     elseif alg.lambda_smooth isa Float64
         fill(alg.lambda_smooth, m)
     else
-        length(alg.lambda_smooth) == m || throw(ArgumentError(
-            "EKFSolver: lambda_smooth length must match penalty blocks ($m)"))
+        length(alg.lambda_smooth) == m || throw(
+            ArgumentError(
+                "EKFSolver: lambda_smooth length must match penalty blocks ($m)"
+            )
+        )
         copy(alg.lambda_smooth)
     end
 
@@ -477,28 +524,34 @@ function SciMLBase.solve(prob::SDEPSMProblem, alg::EKFSolver)
     total_iters = 0
 
     for outer in 1:n_outer
-        B_mat = build_S_lambda(S_list, uf_offsets, uf_nk, log.(max.(theta, 1e-300)), n_beta)
+        B_mat = build_S_lambda(S_list, uf_offsets, uf_nk, log.(max.(theta, 1.0e-300)), n_beta)
 
         function _neg_pen_ll(x::AbstractVector{T}) where {T}
             b_v = @view x[1:n_beta]
             ps_v = prob.estimate_noise ? exp(clamp(x[n_beta + 1], T(-8.0), T(6.0))) : one(T)
             os_v = prob.estimate_noise ?
-                   T[exp(clamp(x[n_beta + 1 + j], T(-8.0), T(6.0))) for j in 1:n_obs] :
-                   T.(prob.obs_noise)
-            ll_val, _ = _cd_ekf_pass(prob, Vector{T}(b_v), ps_v, os_v;
-                                     n_substeps=alg.n_substeps, store_states=false)
-            isfinite(ForwardDiff.value(ll_val)) || return T(1e12)
+                T[exp(clamp(x[n_beta + 1 + j], T(-8.0), T(6.0))) for j in 1:n_obs] :
+                T.(prob.obs_noise)
+            ll_val, _ = _cd_ekf_pass(
+                prob, Vector{T}(b_v), ps_v, os_v;
+                n_substeps = alg.n_substeps, store_states = false
+            )
+            isfinite(ForwardDiff.value(ll_val)) || return T(1.0e12)
             pen = T(0.5) * dot(b_v, B_mat * b_v)
-            -ll_val + pen
+            return -ll_val + pen
         end
 
         x0 = prob.estimate_noise ? vcat(beta, [log_proc], log_obs) : copy(beta)
         g_cfg = ForwardDiff.GradientConfig(_neg_pen_ll, x0)
         _neg_pen_ll_grad! = (g, x) -> ForwardDiff.gradient!(g, _neg_pen_ll, x, g_cfg)
-        res = Optim.optimize(_neg_pen_ll, _neg_pen_ll_grad!, x0, Optim.LBFGS(),
-                             Optim.Options(iterations=alg.maxiters,
-                                           g_tol=alg.tol,
-                                           show_trace=false))
+        res = Optim.optimize(
+            _neg_pen_ll, _neg_pen_ll_grad!, x0, Optim.LBFGS(),
+            Optim.Options(
+                iterations = alg.maxiters,
+                g_tol = alg.tol,
+                show_trace = false
+            )
+        )
         x_opt = Optim.minimizer(res)
         total_iters += Optim.iterations(res)
         conv_converged = Optim.converged(res)
@@ -511,10 +564,12 @@ function SciMLBase.solve(prob::SDEPSMProblem, alg::EKFSolver)
         end
 
         if alg.verbose
-            @printf("EKFSolver outer %d: neg_pen_ll=%.4f proc_scale=%.4g obs_sd=%s λ=%s\n",
-                    outer, Optim.minimum(res), exp(log_proc),
-                    string(round.(exp.(log_obs); sigdigits=3)),
-                    string(round.(theta; sigdigits=3)))
+            @printf(
+                "EKFSolver outer %d: neg_pen_ll=%.4f proc_scale=%.4g obs_sd=%s λ=%s\n",
+                outer, Optim.minimum(res), exp(log_proc),
+                string(round.(exp.(log_obs); sigdigits = 3)),
+                string(round.(theta; sigdigits = 3))
+            )
         end
 
         # Outer Fellner–Schall update on λ using the Laplace Hessian of -ℓ_EKF(β)
@@ -523,9 +578,12 @@ function SciMLBase.solve(prob::SDEPSMProblem, alg::EKFSolver)
             os_fix = prob.estimate_noise ? exp.(log_obs) : prob.obs_noise
             H_data = try
                 H_raw = ForwardDiff.hessian(
-                    b -> -ekf_loglik(prob, b; process_scale=ps_fix, obs_noise=os_fix,
-                                     n_substeps=alg.n_substeps),
-                    beta)
+                    b -> -ekf_loglik(
+                        prob, b; process_scale = ps_fix, obs_noise = os_fix,
+                        n_substeps = alg.n_substeps
+                    ),
+                    beta
+                )
                 0.5 .* (H_raw .+ H_raw')
             catch
                 break
@@ -540,29 +598,34 @@ function SciMLBase.solve(prob::SDEPSMProblem, alg::EKFSolver)
                 rk = (uf_offsets[l] + 1):(uf_offsets[l] + uf_nk[l])
                 bk = @view beta[rk]
                 bSb = dot(bk, S_list[l] * bk)
-                bSb <= 1e-30 && continue
+                bSb <= 1.0e-30 && continue
                 tr_term = theta[l] * tr(@view(Hi[rk, rk]) * S_list[l])
-                num = max(Float64(S_ranks[l]) - tr_term, 1e-8)
+                num = max(Float64(S_ranks[l]) - tr_term, 1.0e-8)
                 lam_new = clamp(num / bSb, exp(RHO_MIN), exp(RHO_MAX))
                 max_rel_d = max(max_rel_d, abs(log(lam_new) - log(theta[l])))
                 theta[l] = lam_new
             end
-            max_rel_d < 1e-2 && break
+            max_rel_d < 1.0e-2 && break
         end
     end
 
     # Final EKF + RTS pass, Laplace covariance V_beta, and EDF
     proc_scale_hat = prob.estimate_noise ? exp(log_proc) : 1.0
     obs_sd_hat = prob.estimate_noise ? exp.(log_obs) : copy(prob.obs_noise)
-    ll_final, state_info = _cd_ekf_pass(prob, beta, proc_scale_hat, obs_sd_hat;
-                                        n_substeps=alg.n_substeps, store_states=true)
+    ll_final, state_info = _cd_ekf_pass(
+        prob, beta, proc_scale_hat, obs_sd_hat;
+        n_substeps = alg.n_substeps, store_states = true
+    )
 
-    B_final = build_S_lambda(S_list, uf_offsets, uf_nk, log.(max.(theta, 1e-300)), n_beta)
+    B_final = build_S_lambda(S_list, uf_offsets, uf_nk, log.(max.(theta, 1.0e-300)), n_beta)
     H_data_final = try
         H_raw = ForwardDiff.hessian(
-            b -> -ekf_loglik(prob, b; process_scale=proc_scale_hat, obs_noise=obs_sd_hat,
-                             n_substeps=alg.n_substeps),
-            beta)
+            b -> -ekf_loglik(
+                prob, b; process_scale = proc_scale_hat, obs_noise = obs_sd_hat,
+                n_substeps = alg.n_substeps
+            ),
+            beta
+        )
         eig_hd = eigen(Symmetric(0.5 .* (H_raw .+ H_raw')))
         eig_hd.vectors * Diagonal(max.(eig_hd.values, 0.0)) * eig_hd.vectors'
     catch
@@ -595,23 +658,27 @@ function SciMLBase.solve(prob::SDEPSMProblem, alg::EKFSolver)
     off = 0
     for approx in prob.approximators
         np = nparams(approx)
-        pk = Float64.(beta[off+1:off+np])
+        pk = Float64.(beta[(off + 1):(off + np)])
         push!(vals, pk)
         uf_evals[approx.name] = build_evaluator(approx, pk)
         off += np
     end
     params = ComponentArray(NamedTuple{Tuple(syms)}(Tuple(vals)))
 
-    conv_info = (converged=conv_converged, iterations=total_iters,
-                 reason=conv_reason, method=:sde_ekf,
-                 loglik=ll_final, process_scale=proc_scale_hat,
-                 obs_noise=obs_sd_hat,
-                 filtered_states=state_info.filtered,
-                 smoothed_states=state_info.smoothed,
-                 smoothed_std=state_info.smoothed_std,
-                 V_beta=V_beta, sigma2=1.0)
+    conv_info = (
+        converged = conv_converged, iterations = total_iters,
+        reason = conv_reason, method = :sde_ekf,
+        loglik = ll_final, process_scale = proc_scale_hat,
+        obs_noise = obs_sd_hat,
+        filtered_states = state_info.filtered,
+        smoothed_states = state_info.smoothed,
+        smoothed_std = state_info.smoothed_std,
+        V_beta = V_beta, sigma2 = 1.0,
+    )
 
-    PSMSolution(params, obj_val, data_loss, edf, copy(theta),
-                pred, copy(prob.data_values), copy(prob.data_times),
-                uf_evals, conv_info)
+    return PSMSolution(
+        params, obj_val, data_loss, edf, copy(theta),
+        pred, copy(prob.data_values), copy(prob.data_times),
+        uf_evals, conv_info
+    )
 end

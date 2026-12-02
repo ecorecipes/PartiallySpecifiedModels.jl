@@ -27,14 +27,17 @@ function _variational_simulate(prob::PSMProblem, beta)
         adam_solve_dde(prob, beta)
     else
         ode_fn = ODEFunction{true, SciMLBase.FullSpecialize}(
-            (du, u, params, t) -> prob.dynamics!(du, u, params, t))
+            (du, u, params, t) -> prob.dynamics!(du, u, params, t)
+        )
         ode_prob = ODEProblem(ode_fn, u0_T, prob.tspan, p)
-        OrdinaryDiffEq.solve(ode_prob, prob.ode_solver;
-                             saveat=prob.data_times,
-                             abstol=get(prob.ode_kwargs, :abstol, 1e-7),
-                             reltol=get(prob.ode_kwargs, :reltol, 1e-7),
-                             maxiters=get(prob.ode_kwargs, :maxiters, 10000),
-                             verbose=_quiet_solve())
+        OrdinaryDiffEq.solve(
+            ode_prob, prob.ode_solver;
+            saveat = prob.data_times,
+            abstol = get(prob.ode_kwargs, :abstol, 1.0e-7),
+            reltol = get(prob.ode_kwargs, :reltol, 1.0e-7),
+            maxiters = get(prob.ode_kwargs, :maxiters, 10000),
+            verbose = _quiet_solve()
+        )
     end
 
     if sol.retcode != :Success && sol.retcode != SciMLBase.ReturnCode.Success
@@ -50,7 +53,7 @@ function _variational_simulate(prob::PSMProblem, beta)
             pred[i, j] = sol[sk, i]
         end
     end
-    pred
+    return pred
 end
 
 """
@@ -74,7 +77,7 @@ function _gaussian_loglik(pred, data, weights, obs_noise_var)
             ll -= w * (pred[i, j] - y)^2 / (2 * obs_noise_var)
         end
     end
-    ll
+    return ll
 end
 
 """
@@ -101,7 +104,7 @@ function _vi_loglik(fam::AbstractLikelihood, pred, data, weights, obs_noise_var)
             ll += w * loglik_pointwise(fam, y, pred[i, j])
         end
     end
-    ll
+    return ll
 end
 
 """
@@ -125,7 +128,7 @@ function _kl_gaussian_penalized(mu, log_sigma, Λ, logdetΛ)
     end
     quad = dot(mu, quad_part)
     logdetΣq = 2 * sum(log_sigma)
-    T(0.5) * (tr_term + quad - k - T(logdetΛ) - logdetΣq)
+    return T(0.5) * (tr_term + quad - k - T(logdetΛ) - logdetΣq)
 end
 
 """
@@ -136,8 +139,10 @@ penalty-induced Gaussian prior (precision `Λ`).
 
     ELBO = (1/S) Σ_s log p(Y|θ_s) - KL(q||p),   θ_s = μ + exp(log_σ) ⊙ ε_s
 """
-function _compute_elbo(prob::PSMProblem, mu, log_sigma, Λ, logdetΛ,
-                       epsilons, obs_noise_var)
+function _compute_elbo(
+        prob::PSMProblem, mu, log_sigma, Λ, logdetΛ,
+        epsilons, obs_noise_var
+    )
     T = promote_type(eltype(mu), eltype(log_sigma))
     n_samples = size(epsilons, 2)
     sigma = exp.(log_sigma)
@@ -160,24 +165,26 @@ function _compute_elbo(prob::PSMProblem, mu, log_sigma, Λ, logdetΛ,
             # Failed simulation draw: penalize when mixed with valid draws,
             # but do NOT increment `n_valid` so an all-failing iteration hits
             # the -1e10 sentinel instead of triggering a false ELBO plateau.
-            avg_ll += T(-1e8)
+            avg_ll += T(-1.0e8)
             n_failed += 1
             continue
         end
 
-        avg_ll += _vi_loglik(prob.likelihood, pred, prob.data_values,
-                             prob.data_weights, obs_noise_var)
+        avg_ll += _vi_loglik(
+            prob.likelihood, pred, prob.data_values,
+            prob.data_weights, obs_noise_var
+        )
         n_valid += 1
     end
 
     if n_valid == 0
-        return T(-1e10)
+        return T(-1.0e10)
     end
     avg_ll /= (n_valid + n_failed)
 
     kl = _kl_gaussian_penalized(mu, log_sigma, Λ, logdetΛ)
 
-    avg_ll - kl
+    return avg_ll - kl
 end
 
 """
@@ -207,13 +214,17 @@ value) enter `W`. Returns `NaN` when the model cannot be simulated at
 `mu_opt` or the linear system is singular — an honest missing value
 rather than a fabricated constant.
 """
-function _vi_edf(prob::PSMProblem, mu_opt::Vector{Float64},
-                 Λ::Matrix{Float64}, obs_noise_var::Float64, n_p::Int)
+function _vi_edf(
+        prob::PSMProblem, mu_opt::Vector{Float64},
+        Λ::Matrix{Float64}, obs_noise_var::Float64, n_p::Int
+    )
     n_t = length(prob.data_times)
     n_obs = size(prob.data_values, 2)
 
-    keep = [(i, j) for j in 1:n_obs for i in 1:n_t
-            if usable_cell(prob, i, j)]
+    keep = [
+        (i, j) for j in 1:n_obs for i in 1:n_t
+            if usable_cell(prob, i, j)
+    ]
     isempty(keep) && return NaN
 
     base = try
@@ -226,7 +237,7 @@ function _vi_edf(prob::PSMProblem, mu_opt::Vector{Float64},
 
     J = zeros(length(keep), n_p)
     for b in 1:n_p
-        step = max(1e-6, abs(mu_opt[b]) * 1e-6)
+        step = max(1.0e-6, abs(mu_opt[b]) * 1.0e-6)
         bp = copy(mu_opt); bp[b] += step
         pert = try
             Float64.(simulate_psm(prob, bp))
@@ -276,7 +287,7 @@ function _vi_edf(prob::PSMProblem, mu_opt::Vector{Float64},
         return NaN
     end
     isfinite(edf) || return NaN
-    clamp(edf, 0.0, Float64(n_p))
+    return clamp(edf, 0.0, Float64(n_p))
 end
 
 # ─── Main variational solver ────────────────────────────────────────
@@ -321,10 +332,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
     _validate_problem(prob, "VariationalSolver")
     gaussian_obs = prob.likelihood isa GaussianLikelihood
     if !gaussian_obs && alg.obs_noise_var !== nothing
-        error("VariationalSolver: obs_noise_var is the Gaussian " *
-              "observation-noise variance, but prob.likelihood is " *
-              "$(typeof(prob.likelihood)), which has no σ² parameter " *
-              "(dispersion parameters are fixed in the family object).")
+        error(
+            "VariationalSolver: obs_noise_var is the Gaussian " *
+                "observation-noise variance, but prob.likelihood is " *
+                "$(typeof(prob.likelihood)), which has no σ² parameter " *
+                "(dispersion parameters are fixed in the family object)."
+        )
     end
     verbose = alg.verbose
 
@@ -352,32 +365,40 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
         n_dd = 0
         if n_t >= 3
             for j in 1:n_obs
-                for i in 2:n_t-1
+                for i in 2:(n_t - 1)
                     # Second differences estimate noise (removes trend)
-                    (usable(i-1, j) && usable(i, j) && usable(i+1, j)) || continue
-                    dd = prob.data_values[i-1, j] - 2*prob.data_values[i, j] + prob.data_values[i+1, j]
+                    (usable(i - 1, j) && usable(i, j) && usable(i + 1, j)) || continue
+                    dd = prob.data_values[i - 1, j] - 2 * prob.data_values[i, j] + prob.data_values[i + 1, j]
                     total_var += dd^2
                     n_dd += 1
                 end
             end
         end
         if n_dd > 0
-            max(total_var / (6 * n_dd), 1e-6)  # Var(Δ²y) = 6σ² for white noise
+            max(total_var / (6 * n_dd), 1.0e-6)  # Var(Δ²y) = 6σ² for white noise
         else
-            vals = [prob.data_values[i, j] for j in 1:n_obs for i in 1:n_t
-                    if usable(i, j)]
+            vals = [
+                prob.data_values[i, j] for j in 1:n_obs for i in 1:n_t
+                    if usable(i, j)
+            ]
             data_range = isempty(vals) ? 0.0 : maximum(vals) - minimum(vals)
-            max((0.05 * data_range)^2, 1e-6)
+            max((0.05 * data_range)^2, 1.0e-6)
         end
     end
 
     if verbose
-        println("VariationalSolver: $n_p params, $(alg.maxiters) max iters, " *
-                "lr=$(alg.lr), S=$(alg.n_elbo_samples)")
-        println("  prior_scale=$(alg.prior_scale)" *
-                (gaussian_obs ?
-                 ", obs_noise_var=$(round(obs_noise_var, sigdigits=3))" :
-                 ", likelihood=$(typeof(prob.likelihood))"))
+        println(
+            "VariationalSolver: $n_p params, $(alg.maxiters) max iters, " *
+                "lr=$(alg.lr), S=$(alg.n_elbo_samples)"
+        )
+        println(
+            "  prior_scale=$(alg.prior_scale)" *
+                (
+                gaussian_obs ?
+                    ", obs_noise_var=$(round(obs_noise_var, sigdigits = 3))" :
+                    ", likelihood=$(typeof(prob.likelihood))"
+            )
+        )
     end
 
     # Prior precision Λ = roughness penalty (λS per smooth term) + broad
@@ -385,10 +406,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
     # into the ELBO (an isotropic prior would drop it entirely).
     Λ = zeros(n_p, n_p)
     ridge = 1.0 / (100.0 * alg.prior_scale)
-    for i in 1:n_p; Λ[i, i] += ridge; end
+    for i in 1:n_p
+        Λ[i, i] += ridge
+    end
     let (pens, offs, _) = _build_penalty_info(prob)
         for (k, S) in enumerate(pens)
-            npk = size(S, 1); idx = (offs[k]+1):(offs[k]+npk)
+            npk = size(S, 1); idx = (offs[k] + 1):(offs[k] + npk)
             Λ[idx, idx] .+= (1.0 / alg.prior_scale) .* S
         end
     end
@@ -400,7 +423,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
 
     # Adam optimizer state
     lr = alg.lr
-    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1e-8
+    β1_adam, β2_adam, eps_adam = 0.9, 0.999, 1.0e-8
     m_adam = zeros(n_phi)
     v_adam = zeros(n_phi)
 
@@ -410,7 +433,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
 
     # rng_seed defaults to 42 (historical hard-coded stream); nothing = fresh.
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
 
     # Pre-allocated buffers and n_p-dimensional ForwardDiff config for the
     # chain-rule reparameterization gradient (n_p partials instead of 2*n_p).
@@ -423,12 +446,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
             nothing
         end
         pred === nothing && return eltype(theta_s)(NaN)
-        _vi_loglik(prob.likelihood, pred, prob.data_values,
-                   prob.data_weights, obs_noise_var)
+        _vi_loglik(
+            prob.likelihood, pred, prob.data_values,
+            prob.data_weights, obs_noise_var
+        )
     end
     vi_diff_res = DiffResults.MutableDiffResult(0.0, (zeros(n_p),))
-    vi_grad_cfg = ForwardDiff.GradientConfig(sample_ll_fn, zeros(n_p),
-                                             ForwardDiff.Chunk(n_p))
+    vi_grad_cfg = ForwardDiff.GradientConfig(
+        sample_ll_fn, zeros(n_p),
+        ForwardDiff.Chunk(n_p)
+    )
     theta_buf = Vector{Float64}(undef, n_p)
     grad_buf = Vector{Float64}(undef, n_phi)
     g_mu_acc = Vector{Float64}(undef, n_p)
@@ -438,7 +465,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
         # Draw shared noise samples (fixed across gradient computation)
         epsilons = randn(rng, n_p, alg.n_elbo_samples)
         mu_v = @view phi[1:n_p]
-        ls_v = @view phi[n_p+1:end]
+        ls_v = @view phi[(n_p + 1):end]
         sigma_v = exp.(ls_v)
 
         # Compute ELBO and gradient via exact chain rule over n_p partials:
@@ -463,7 +490,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
                 ll_s = DiffResults.value(vi_diff_res)
                 g_s = DiffResults.gradient(vi_diff_res)
                 if !isfinite(ll_s) || !all(isfinite, g_s)
-                    avg_ll += -1e8
+                    avg_ll += -1.0e8
                     n_failed += 1
                     continue
                 end
@@ -485,7 +512,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
                 elbo_val = avg_ll - kl_val
                 Λmu = Λ * mu_v
                 @inbounds for j in 1:n_p
-                    grad_buf[j]       = -g_mu_acc[j] * inv_S + Λmu[j]
+                    grad_buf[j] = -g_mu_acc[j] * inv_S + Λmu[j]
                     grad_buf[n_p + j] = -g_ls_acc[j] * inv_S + (dΛ[j] * sigma_v[j]^2 - 1.0)
                 end
             end
@@ -521,14 +548,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
         end
         # Adam update (minimize negative ELBO)
         m_adam .= β1_adam .* m_adam .+ (1 - β1_adam) .* grad
-        v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad.^2
+        v_adam .= β2_adam .* v_adam .+ (1 - β2_adam) .* grad .^ 2
         m_hat = m_adam ./ (1 - β1_adam^iter)
         v_hat = v_adam ./ (1 - β2_adam^iter)
         phi .-= lr_t .* m_hat ./ (sqrt.(v_hat) .+ eps_adam)
 
         if verbose && (iter <= 5 || iter % 100 == 0 || iter == alg.maxiters)
-            @printf("  iter %d: ELBO=%.4f  lr=%.5f  |∇|=%.3f\n",
-                    iter, elbo_val, lr_t, grad_norm)
+            @printf(
+                "  iter %d: ELBO=%.4f  lr=%.5f  |∇|=%.3f\n",
+                iter, elbo_val, lr_t, grad_norm
+            )
         end
 
         # Convergence check: ELBO plateau over last 50 iterations, guarded
@@ -541,12 +570,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
         # cannot be evaluated, and a run pinned at that sentinel is a stuck
         # solver, not a converged one — it must keep iterating rather than
         # stop early on the flat sentinel.
-        if iter > 100 && isfinite(best_elbo) && best_elbo > -1e9 &&
-           lr_t > 0.05 * lr
+        if iter > 100 && isfinite(best_elbo) && best_elbo > -1.0e9 &&
+                lr_t > 0.05 * lr
             window = max(1, length(elbo_history) - 49):length(elbo_history)
             recent = elbo_history[window]
             recent_range = maximum(recent) - minimum(recent)
-            if recent_range / max(abs(mean(recent)), 1.0) < 1e-4
+            if recent_range / max(abs(mean(recent)), 1.0) < 1.0e-4
                 if verbose
                     println("  Converged at iter $iter (ELBO plateau)")
                 end
@@ -560,26 +589,30 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
     # would present the initial guess as a fit. Fail loudly instead.
     if !isfinite(best_elbo)
         n_nan = count(!isfinite, elbo_history)
-        error("VariationalSolver: the ELBO was non-finite at every one of " *
-              "$(length(elbo_history)) iterations ($n_nan non-finite), so " *
-              "the returned variational parameters would be the untouched " *
-              "initialization rather than a fit. Common causes: NaN or Inf " *
-              "in data_values at cells with nonzero data_weights, a " *
-              "likelihood undefined at the initial predictions, or dynamics " *
-              "that produce NaN. Mask unusable observations by setting " *
-              "their data_weights entry to 0.")
+        error(
+            "VariationalSolver: the ELBO was non-finite at every one of " *
+                "$(length(elbo_history)) iterations ($n_nan non-finite), so " *
+                "the returned variational parameters would be the untouched " *
+                "initialization rather than a fit. Common causes: NaN or Inf " *
+                "in data_values at cells with nonzero data_weights, a " *
+                "likelihood undefined at the initial predictions, or dynamics " *
+                "that produce NaN. Mask unusable observations by setting " *
+                "their data_weights entry to 0."
+        )
     end
 
     # Recover best variational parameters
     phi .= best_phi
     mu_opt = phi[1:n_p]
-    log_sigma_opt = phi[n_p+1:end]
+    log_sigma_opt = phi[(n_p + 1):end]
     sigma_opt = exp.(log_sigma_opt)
 
     if verbose
-        println("  Best ELBO: $(round(best_elbo, sigdigits=5))")
-        println("  Posterior std range: [$(round(minimum(sigma_opt), sigdigits=3)), " *
-                "$(round(maximum(sigma_opt), sigdigits=3))]")
+        println("  Best ELBO: $(round(best_elbo, sigdigits = 5))")
+        println(
+            "  Posterior std range: [$(round(minimum(sigma_opt), sigdigits = 3)), " *
+                "$(round(maximum(sigma_opt), sigdigits = 3))]"
+        )
     end
 
     # Build solution using posterior mean
@@ -627,7 +660,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = mu_opt[offset+1:offset+np]
+        params_k = mu_opt[(offset + 1):(offset + np)]
         offset += np
 
         uf_evals[approx.name] = build_evaluator(approx, params_k)
@@ -638,22 +671,24 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => mu_opt[offset+1:offset+np])
+        push!(ca_entries, approx.name => mu_opt[(offset + 1):(offset + np)])
         offset += np
     end
     params_ca = ComponentArray(NamedTuple(ca_entries))
 
     plateau_converged = false
     # Check if the loop exited early via plateau:
-    if length(elbo_history) < alg.maxiters && isfinite(best_elbo) && best_elbo > -1e9
+    if length(elbo_history) < alg.maxiters && isfinite(best_elbo) && best_elbo > -1.0e9
         plateau_converged = true
     end
 
     convergence = Dict{Symbol, Any}(
         :method => :variational,
         :converged => plateau_converged,
-        :reason => (best_elbo <= -1e9 ? :dynamics_failure :
-                    (plateau_converged ? :elbo_plateau : :maxiters)),
+        :reason => (
+            best_elbo <= -1.0e9 ? :dynamics_failure :
+                (plateau_converged ? :elbo_plateau : :maxiters)
+        ),
         :iterations => length(elbo_history),
         :elbo_history => elbo_history,
         :final_elbo => best_elbo,
@@ -663,9 +698,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::VariationalSolver)
         :n_iters => length(elbo_history),
     )
 
-    PSMSolution(params_ca, -best_elbo, data_loss, edf,
-                [alg.prior_scale],
-                pred, Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                convergence)
+    return PSMSolution(
+        params_ca, -best_elbo, data_loss, edf,
+        [alg.prior_scale],
+        pred, Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        convergence
+    )
 end

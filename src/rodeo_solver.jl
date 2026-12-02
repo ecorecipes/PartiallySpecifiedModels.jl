@@ -57,9 +57,11 @@ masking-capable solvers (`LAML`, `GCVSolver`, `CollocationLAML`,
 `ProfileLikelihoodSolver`).
 """
 function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
-    _validate_problem(prob, "RodeoSolver"; require_continuous=true,
-                      reject_delays=true, delay_reason=
-                      "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t).")
+    _validate_problem(
+        prob, "RodeoSolver"; require_continuous = true,
+        reject_delays = true, delay_reason =
+            "It builds a probabilistic ODE / GP state-space manifold from the 4-argument ODE signature f!(du, u, p, t)."
+    )
     _require_gaussian_likelihood(prob, "RodeoSolver")
     _reject_masked_data(prob, "RodeoSolver")
     verbose = alg.verbose
@@ -69,8 +71,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
     n_t = length(prob.data_times)
 
     if verbose
-        println("RodeoSolver: n_steps=$(alg.n_steps), n_deriv=$(alg.n_deriv), " *
-                "method=$(alg.method), interrogate=$(alg.interrogate)")
+        println(
+            "RodeoSolver: n_steps=$(alg.n_steps), n_deriv=$(alg.n_deriv), " *
+                "method=$(alg.method), interrogate=$(alg.interrogate)"
+        )
     end
 
     # Initialize parameters
@@ -89,7 +93,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
             obs_idx = findfirst(j -> prob.obs_to_state[j] == k, 1:n_obs)
             if obs_idx !== nothing
                 data_range = maximum(prob.data_values[:, obs_idx]) -
-                             minimum(prob.data_values[:, obs_idx])
+                    minimum(prob.data_values[:, obs_idx])
                 push!(sig, max(data_range * 0.01, 0.01))
             else
                 push!(sig, 1.0)
@@ -107,14 +111,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
         for j in 1:n_obs
             total_var += var(prob.data_values[:, j])
         end
-        max(total_var / n_obs * 0.01, 1e-4)
+        max(total_var / n_obs * 0.01, 1.0e-4)
     else
         alg.obs_var
     end
 
     if verbose
-        println("  σ (IBM scale): $(round.(sigma, sigdigits=3))")
-        println("  obs_var: $(round(obs_var, sigdigits=3))")
+        println("  σ (IBM scale): $(round.(sigma, sigdigits = 3))")
+        println("  obs_var: $(round(obs_var, sigdigits = 3))")
         println("  $(n_beta) approximator params")
     end
 
@@ -128,8 +132,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
     for approx in prob.approximators
         np = nparams(approx)
         if approx isa BSplineApproximator
-            knots_x = collect(range(approx.domain[1], approx.domain[2],
-                                    length=approx.nknots))
+            knots_x = collect(
+                range(
+                    approx.domain[1], approx.domain[2],
+                    length = approx.nknots
+                )
+            )
             S = spline_penalty_matrix(knots_x)
             push!(smooth_mats, S)
             push!(smooth_offsets, offset_acc)
@@ -183,33 +191,37 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
         u0_cur = Float64.(_resolve_u0(prob, p_))
 
         function ode_rhs!(du, u, p_unused, t)
-            prob.dynamics!(du, u, p_, t)
+            return prob.dynamics!(du, u, p_, t)
         end
 
         try
-            ll = loglik_fn(ode_rhs!, nothing, u0_cur, prob.tspan,
-                           alg.n_steps, alg.n_deriv, sigma,
-                           Float64.(prob.data_values), Float64.(prob.data_times),
-                           prob.obs_to_state, obs_var;
-                           interrogate=alg.interrogate,
-                           sqrt_filter=alg.sqrt_filter)
+            ll = loglik_fn(
+                ode_rhs!, nothing, u0_cur, prob.tspan,
+                alg.n_steps, alg.n_deriv, sigma,
+                Float64.(prob.data_values), Float64.(prob.data_times),
+                prob.obs_to_state, obs_var;
+                interrogate = alg.interrogate,
+                sqrt_filter = alg.sqrt_filter
+            )
 
             # Add smoothing penalty for B-splines
             penalty = 0.0
             for (k, (S, off)) in enumerate(zip(smooth_mats, smooth_offsets))
                 np = size(S, 1)
-                β_k = β_[off+1:off+np]
+                β_k = β_[(off + 1):(off + np)]
                 penalty += smooth_lambdas[k] * dot(β_k, S * β_k)
             end
 
             return -ll + penalty
         catch e
             _is_program_error(e) && rethrow()
-            return 1e10
+            return 1.0e10
         end
     end
 
-    if verbose; println("\nStage 1: Nelder-Mead (derivative-free)..."); end
+    if verbose
+        println("\nStage 1: Nelder-Mead (derivative-free)...")
+    end
 
     # Stage 1: Nelder-Mead for robust initial exploration
     result_nm = Optim.optimize(
@@ -217,16 +229,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
         beta,
         Optim.NelderMead(),
         Optim.Options(
-            iterations=alg.maxiters,
-            show_trace=verbose,
-            show_every=max(1, alg.maxiters ÷ 5),
-            f_reltol=1e-8,
+            iterations = alg.maxiters,
+            show_trace = verbose,
+            show_every = max(1, alg.maxiters ÷ 5),
+            f_reltol = 1.0e-8,
         )
     )
     beta_nm = Optim.minimizer(result_nm)
 
     if verbose
-        println("  NM loss: $(round(Optim.minimum(result_nm), sigdigits=5))")
+        println("  NM loss: $(round(Optim.minimum(result_nm), sigdigits = 5))")
         println("\nStage 2: L-BFGS refinement...")
     end
 
@@ -234,7 +246,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
     # Use central finite differences for gradient
     function fd_gradient(β_)
         g = zeros(length(β_))
-        ε = 1e-5
+        ε = 1.0e-5
         for i in eachindex(β_)
             β_p = copy(β_); β_p[i] += ε
             β_m = copy(β_); β_m[i] -= ε
@@ -247,32 +259,32 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
             end
         end
         gnorm = norm(g)
-        if gnorm > 1e6
-            g .*= 1e6 / gnorm
+        if gnorm > 1.0e6
+            g .*= 1.0e6 / gnorm
         end
-        g
+        return g
     end
 
     result = Optim.optimize(
         neg_loglik,
         fd_gradient,
         beta_nm,
-        Optim.LBFGS(linesearch=LineSearches.BackTracking()),
+        Optim.LBFGS(linesearch = LineSearches.BackTracking()),
         Optim.Options(
-            iterations=alg.maxiters,
-            show_trace=verbose,
-            show_every=max(1, alg.maxiters ÷ 10),
-            g_tol=1e-6,
-            f_reltol=1e-10,
+            iterations = alg.maxiters,
+            show_trace = verbose,
+            show_every = max(1, alg.maxiters ÷ 10),
+            g_tol = 1.0e-6,
+            f_reltol = 1.0e-10,
         );
-        inplace=false
+        inplace = false
     )
     beta_opt = Optim.minimizer(result)
     final_neg_loglik = Optim.minimum(result)
 
     if verbose
         println("  Converged: $(Optim.converged(result))")
-        println("  Final -loglik: $(round(Optim.minimum(result), sigdigits=5))")
+        println("  Final -loglik: $(round(Optim.minimum(result), sigdigits = 5))")
     end
 
     # ── Fellner-Schall λ refinement ──────────────────────────────
@@ -286,12 +298,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
                 p_ = build_autodiff_param_struct(prob, β_)
                 u0_ = prob.u0 isa Function ? prob.u0(p_) : prob.u0
                 ode_fn = ODEFunction{true, SciMLBase.FullSpecialize}(
-                    (du, u, params, t) -> prob.dynamics!(du, u, p_, t))
+                    (du, u, params, t) -> prob.dynamics!(du, u, p_, t)
+                )
                 sol_ad = OrdinaryDiffEq.solve(
                     ODEProblem(ode_fn, eltype(β_).(u0_), prob.tspan, nothing),
                     prob.ode_solver;
-                    saveat=prob.data_times, abstol=1e-7, reltol=1e-7,
-                    maxiters=100000, verbose=_quiet_solve())
+                    saveat = prob.data_times, abstol = 1.0e-7, reltol = 1.0e-7,
+                    maxiters = 100000, verbose = _quiet_solve()
+                )
                 pred = eltype(β_)[]
                 for j in 1:n_obs
                     sk = prob.obs_to_state[j]
@@ -299,7 +313,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
                         push!(pred, i <= length(sol_ad.t) ? sol_ad[sk, i] : eltype(β_)(0))
                     end
                 end
-                pred
+                return pred
             end
 
             J_ad = try
@@ -309,7 +323,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
                 pred_base = pred_vec(beta_opt)
                 n_data = length(pred_base)
                 J_fd = zeros(n_data, n_beta)
-                eps_fd = 1e-6
+                eps_fd = 1.0e-6
                 for j in 1:n_beta
                     bp = copy(beta_opt); bp[j] += eps_fd
                     J_fd[:, j] .= (pred_vec(bp) .- pred_base) ./ eps_fd
@@ -328,28 +342,28 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
             # -ll + ∑ λ_k β_k' S_k β_k has data Hessian J'J/obs_var and penalty
             # Hessian 2λ_k S_k, making λ_k dimensionless and scale-invariant.
             JWJ_ll = (J_ad' * J_ad) ./ obs_var
-            σ²_hat = sum((y_vec .- mu_vec).^2) / max(n_data - sum(s -> size(s,1), smooth_mats), 1.0)
+            σ²_hat = sum((y_vec .- mu_vec) .^ 2) / max(n_data - sum(s -> size(s, 1), smooth_mats), 1.0)
             disp_ratio = σ²_hat / obs_var
 
             for (k, (S, off)) in enumerate(zip(smooth_mats, smooth_offsets))
                 np_k = size(S, 1)
-                β_k = beta_opt[off+1:off+np_k]
+                β_k = beta_opt[(off + 1):(off + np_k)]
                 bSb = dot(β_k, S * β_k)
 
                 S_full = zeros(n_beta, n_beta)
                 for (kk, (Sk, offk)) in enumerate(zip(smooth_mats, smooth_offsets))
                     npk = size(Sk, 1)
-                    idx = (offk+1):(offk+npk)
+                    idx = (offk + 1):(offk + npk)
                     S_full[idx, idx] .+= (2.0 * smooth_lambdas[kk]) .* Sk
                 end
                 H_hat = JWJ_ll + S_full
                 H_inv = _safe_inv(H_hat)
 
-                idx_k = (off+1):(off+np_k)
+                idx_k = (off + 1):(off + np_k)
                 r_k = _rank_penalty(S)
                 trHS = tr(H_inv[idx_k, idx_k] * S)
                 edf_k = r_k - (2.0 * smooth_lambdas[k]) * trHS
-                lam_new = if bSb > 1e-30
+                lam_new = if bSb > 1.0e-30
                     if edf_k > 0
                         lf = 0.5 * disp_ratio * edf_k / bSb
                         isfinite(lf) ? lf : smooth_lambdas[k]
@@ -364,23 +378,26 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
             end
 
             if verbose
-                println("  FS cycle $fs_cycle: λ = $(round.(smooth_lambdas, sigdigits=3))")
+                println("  FS cycle $fs_cycle: λ = $(round.(smooth_lambdas, sigdigits = 3))")
             end
 
             # Re-optimize β with updated λ
             result_re = Optim.optimize(
                 neg_loglik, fd_gradient, beta_opt,
-                Optim.LBFGS(linesearch=LineSearches.BackTracking()),
-                Optim.Options(iterations=alg.maxiters ÷ 2, g_tol=1e-6,
-                              f_reltol=1e-10, show_trace=false);
-                inplace=false)
+                Optim.LBFGS(linesearch = LineSearches.BackTracking()),
+                Optim.Options(
+                    iterations = alg.maxiters ÷ 2, g_tol = 1.0e-6,
+                    f_reltol = 1.0e-10, show_trace = false
+                );
+                inplace = false
+            )
             result = result_re
             beta_opt = Optim.minimizer(result_re)
             final_neg_loglik = Optim.minimum(result_re)
         end
 
         if verbose
-            println("  Final λ after FS: $(round.(smooth_lambdas, sigdigits=3))")
+            println("  Final λ after FS: $(round.(smooth_lambdas, sigdigits = 3))")
         end
     end
 
@@ -389,14 +406,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
 
     # Run probabilistic solver at optimal parameters for solution + uncertainty
     function ode_rhs_opt!(du, u, p_unused, t)
-        prob.dynamics!(du, u, p_opt, t)
+        return prob.dynamics!(du, u, p_opt, t)
     end
 
     u0_opt = Float64.(_resolve_u0(prob, p_opt))
-    μ_smooth, Σ_smooth, times = probsolve(ode_rhs_opt!, nothing, u0_opt,
-                                           prob.tspan, alg.n_steps, alg.n_deriv, sigma;
-                                           interrogate=alg.interrogate,
-                                           sqrt_filter=alg.sqrt_filter)
+    μ_smooth, Σ_smooth, times = probsolve(
+        ode_rhs_opt!, nothing, u0_opt,
+        prob.tspan, alg.n_steps, alg.n_deriv, sigma;
+        interrogate = alg.interrogate,
+        sqrt_filter = alg.sqrt_filter
+    )
 
     # Extract solution at data times and compute data loss
     pred = zeros(n_t, n_obs)
@@ -415,7 +434,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_opt[offset+1:offset+np]
+        params_k = beta_opt[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -427,7 +446,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => beta_opt[offset+1:offset+np])
+        push!(ca_entries, approx.name => beta_opt[(offset + 1):(offset + np)])
         offset += np
     end
     params = ComponentArray(NamedTuple(ca_entries))
@@ -443,11 +462,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
     end
 
     if verbose
-        println("\nFinal: data_SS=$(round(data_loss, sigdigits=5)) " *
-                "-loglik=$(round(Optim.minimum(result), sigdigits=5))")
+        println(
+            "\nFinal: data_SS=$(round(data_loss, sigdigits = 5)) " *
+                "-loglik=$(round(Optim.minimum(result), sigdigits = 5))"
+        )
     end
 
-    PSMSolution(
+    return PSMSolution(
         params,                           # parameters
         final_neg_loglik,                 # penalized negative loglik at returned β
         data_loss,                        # data_loss
@@ -458,13 +479,13 @@ function SciMLBase.solve(prob::PSMProblem, alg::RodeoSolver)
         Float64.(prob.data_times),        # data_times
         uf_evals,                         # unknown_functions
         (                                 # convergence
-            converged=Optim.converged(result),
-            iterations=Optim.iterations(result),
-            neg_loglik=final_neg_loglik,
-            method=alg.method,
-            obs_var=obs_var,
-            sigma=sigma,
-            sol_variance=sol_var,
+            converged = Optim.converged(result),
+            iterations = Optim.iterations(result),
+            neg_loglik = final_neg_loglik,
+            method = alg.method,
+            obs_var = obs_var,
+            sigma = sigma,
+            sol_variance = sol_var,
         )
     )
 end

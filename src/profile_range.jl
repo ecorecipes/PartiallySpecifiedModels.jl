@@ -7,14 +7,18 @@ Non-SPDE approximators are returned unchanged.
 with_range_param(a::AbstractApproximator, ::Float64) = a
 
 function with_range_param(a::SPDEApproximator, range_param::Float64)
-    SPDEApproximator(a.name, a.domain, a.n_basis;
-        nu=a.nu, range_param=range_param, initial=a.initial_func)
+    return SPDEApproximator(
+        a.name, a.domain, a.n_basis;
+        nu = a.nu, range_param = range_param, initial = a.initial_func
+    )
 end
 
 function with_range_param(a::ShapeConstrainedSPDEApproximator, range_param::Float64)
-    ShapeConstrainedSPDEApproximator(a.name, a.domain, a.n_basis, a.constraint;
-        nu=a.nu, range_param=range_param, initial=a.initial_func,
-        penalty=a.penalty)
+    return ShapeConstrainedSPDEApproximator(
+        a.name, a.domain, a.n_basis, a.constraint;
+        nu = a.nu, range_param = range_param, initial = a.initial_func,
+        penalty = a.penalty
+    )
 end
 
 """
@@ -40,11 +44,13 @@ A `NamedTuple` with fields:
 - `gcv_scores::Vector{Float64}` — GCV score at each grid point (`Inf` if failed)
 - `range_values::Vector{Float64}` — range parameter values tried
 """
-function optimize_spde_range(prob::PSMProblem, alg;
-    range_multipliers::Union{Nothing, AbstractVector}=nothing,
-    n_grid::Int=10,
-    parallel::Bool=false,
-    verbose::Bool=false)
+function optimize_spde_range(
+        prob::PSMProblem, alg;
+        range_multipliers::Union{Nothing, AbstractVector} = nothing,
+        n_grid::Int = 10,
+        parallel::Bool = false,
+        verbose::Bool = false
+    )
 
     # Identify SPDE approximators and their default ranges
     spde_indices = Int[]
@@ -61,11 +67,13 @@ function optimize_spde_range(prob::PSMProblem, alg;
     mults = if range_multipliers !== nothing
         collect(Float64, range_multipliers)
     else
-        exp.(range(log(0.1), log(10.0), length=n_grid))
+        exp.(range(log(0.1), log(10.0), length = n_grid))
     end
 
-    n_data = count(i -> _usable(prob.data_values[i], prob.data_weights[i]),
-                   eachindex(prob.data_values))
+    n_data = count(
+        i -> _usable(prob.data_values[i], prob.data_weights[i]),
+        eachindex(prob.data_values)
+    )
     n_data = max(n_data, 1)
 
     n_m = length(mults)
@@ -83,29 +91,33 @@ function optimize_spde_range(prob::PSMProblem, alg;
             else
                 deepcopy(prob.approximators[i])
             end
-            for i in eachindex(prob.approximators)
+                for i in eachindex(prob.approximators)
         ]
-        new_prob = PSMProblem(prob.dynamics!, prob.u0, prob.tspan, new_approxs;
-            data_times=prob.data_times,
-            data_values=prob.data_values,
-            data_weights=prob.data_weights,
-            obs_to_state=prob.obs_to_state,
-            known_params=prob.known_params,
-            likelihood=prob.likelihood,
-            solver=prob.ode_solver,
-            discrete=prob.discrete,
-            delays=prob.delays,
-            history=prob.history,
-            obs_fn=prob.obs_fn,
-            estimate_u0=prob.estimate_u0,
-            prob.ode_kwargs...)
+        new_prob = PSMProblem(
+            prob.dynamics!, prob.u0, prob.tspan, new_approxs;
+            data_times = prob.data_times,
+            data_values = prob.data_values,
+            data_weights = prob.data_weights,
+            obs_to_state = prob.obs_to_state,
+            known_params = prob.known_params,
+            likelihood = prob.likelihood,
+            solver = prob.ode_solver,
+            discrete = prob.discrete,
+            delays = prob.delays,
+            history = prob.history,
+            obs_fn = prob.obs_fn,
+            estimate_u0 = prob.estimate_u0,
+            prob.ode_kwargs...
+        )
 
         sol = try
             solve(new_prob, alg)
         catch e
             _is_program_error(e) && rethrow()
-            verbose && @printf("  range=%6.3f (×%.2f): FAILED (%s)\n",
-                range_val, mult, sprint(showerror, e))
+            verbose && @printf(
+                "  range=%6.3f (×%.2f): FAILED (%s)\n",
+                range_val, mult, sprint(showerror, e)
+            )
             return
         end
 
@@ -121,9 +133,11 @@ function optimize_spde_range(prob::PSMProblem, alg;
         end
         gcv_scores[mi] = gcv
         sol_list[mi] = sol
-        if verbose
-            @printf("  range=%6.3f (×%.2f): GCV=%.4f, loss=%.4f, edf=%.1f\n",
-                range_val, mult, gcv, sol.data_loss, sol.edf)
+        return if verbose
+            @printf(
+                "  range=%6.3f (×%.2f): GCV=%.4f, loss=%.4f, edf=%.1f\n",
+                range_val, mult, gcv, sol.data_loss, sol.edf
+            )
         end
     end
 
@@ -147,6 +161,8 @@ function optimize_spde_range(prob::PSMProblem, alg;
         @printf("Best range=%.3f, GCV=%.4f\n", best_range, best_gcv)
     end
 
-    (solution=best_sol, range_param=best_range,
-     gcv_scores=gcv_scores, range_values=range_values)
+    return (
+        solution = best_sol, range_param = best_range,
+        gcv_scores = gcv_scores, range_values = range_values,
+    )
 end

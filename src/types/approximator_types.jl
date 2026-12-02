@@ -17,9 +17,12 @@ abstract type AbstractApproximator end
 # knot/mesh grids downstream; a degenerate one (lo == hi) produced NaNs
 # (e.g. COMONet divides by the domain width when normalizing inputs).
 function _validate_domain(ctor::AbstractString, domain::Tuple{Float64, Float64})
-    (isfinite(domain[1]) && isfinite(domain[2]) && domain[2] > domain[1]) || throw(ArgumentError(
-        "$ctor: domain must be finite and satisfy hi > lo, got ($(domain[1]), $(domain[2]))"))
-    nothing
+    (isfinite(domain[1]) && isfinite(domain[2]) && domain[2] > domain[1]) || throw(
+        ArgumentError(
+            "$ctor: domain must be finite and satisfy hi > lo, got ($(domain[1]), $(domain[2]))"
+        )
+    )
+    return nothing
 end
 
 """
@@ -36,18 +39,23 @@ struct BSplineApproximator <: AbstractApproximator
     initial_func::Function
 end
 
-function BSplineApproximator(name::Union{Symbol,String},
-                             domain::Tuple{Real,Real},
-                             nknots::Int;
-                             initial=nothing)
+function BSplineApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{Real, Real},
+        nknots::Int;
+        initial = nothing
+    )
     name = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("BSplineApproximator", d)
     # CubicSpline interpolation needs at least 3 knots; fewer used to fail
     # much later with a raw BoundsError from inside DataInterpolations.
-    nknots >= 3 || throw(ArgumentError(
-        "BSplineApproximator needs nknots ≥ 3 for cubic spline " *
-        "interpolation (got $nknots)"))
+    nknots >= 3 || throw(
+        ArgumentError(
+            "BSplineApproximator needs nknots ≥ 3 for cubic spline " *
+                "interpolation (got $nknots)"
+        )
+    )
     init_func = if initial === nothing
         x -> 0.0
     elseif initial isa Function
@@ -55,7 +63,7 @@ function BSplineApproximator(name::Union{Symbol,String},
     else
         x -> Float64(initial)
     end
-    BSplineApproximator(name, d, nknots, init_func)
+    return BSplineApproximator(name, d, nknots, init_func)
 end
 
 """
@@ -81,16 +89,21 @@ struct CyclicBSplineApproximator <: AbstractApproximator
     initial_func::Function
 end
 
-function CyclicBSplineApproximator(name::Union{Symbol,String},
-                                   domain::Tuple{Real,Real},
-                                   nknots::Int;
-                                   initial=nothing)
+function CyclicBSplineApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{Real, Real},
+        nknots::Int;
+        initial = nothing
+    )
     name = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("CyclicBSplineApproximator", d)
-    nknots >= 4 || throw(ArgumentError(
-        "CyclicBSplineApproximator needs nknots ≥ 4 for periodic cubic spline " *
-        "interpolation (got $nknots)"))
+    nknots >= 4 || throw(
+        ArgumentError(
+            "CyclicBSplineApproximator needs nknots ≥ 4 for periodic cubic spline " *
+                "interpolation (got $nknots)"
+        )
+    )
     init_func = if initial === nothing
         x -> 0.0
     elseif initial isa Function
@@ -98,7 +111,7 @@ function CyclicBSplineApproximator(name::Union{Symbol,String},
     else
         x -> Float64(initial)
     end
-    CyclicBSplineApproximator(name, d, nknots, init_func)
+    return CyclicBSplineApproximator(name, d, nknots, init_func)
 end
 
 nparams(a::CyclicBSplineApproximator) = a.nknots
@@ -106,7 +119,7 @@ nparams(a::CyclicBSplineApproximator) = a.nknots
 function initial_params(a::CyclicBSplineApproximator)
     lo, hi = a.domain
     h = (hi - lo) / a.nknots
-    Float64[a.initial_func(lo + (k - 1) * h) for k in 1:a.nknots]
+    return Float64[a.initial_func(lo + (k - 1) * h) for k in 1:a.nknots]
 end
 
 """
@@ -125,11 +138,16 @@ struct RandomEffectApproximator <: AbstractApproximator
     initial_val::Float64
 end
 
-function RandomEffectApproximator(name::Union{Symbol,String}, n_groups::Int;
-                                  initial::Real=0.0)
-    n_groups >= 1 || throw(ArgumentError(
-        "RandomEffectApproximator: n_groups must be ≥ 1 (got $n_groups)"))
-    RandomEffectApproximator(Symbol(name), n_groups, Float64(initial))
+function RandomEffectApproximator(
+        name::Union{Symbol, String}, n_groups::Int;
+        initial::Real = 0.0
+    )
+    n_groups >= 1 || throw(
+        ArgumentError(
+            "RandomEffectApproximator: n_groups must be ≥ 1 (got $n_groups)"
+        )
+    )
+    return RandomEffectApproximator(Symbol(name), n_groups, Float64(initial))
 end
 
 nparams(a::RandomEffectApproximator) = a.n_groups
@@ -188,33 +206,47 @@ struct TensorBSplineApproximator <: AbstractApproximator
     initial_func::Function
 end
 
-function TensorBSplineApproximator(name::Union{Symbol,String},
-                                   domain_x::Tuple{Real,Real},
-                                   domain_y::Tuple{Real,Real},
-                                   nknots_x::Int,
-                                   nknots_y::Int;
-                                   anisotropy::Union{Real,Symbol}=1.0,
-                                   initial=nothing)
+function TensorBSplineApproximator(
+        name::Union{Symbol, String},
+        domain_x::Tuple{Real, Real},
+        domain_y::Tuple{Real, Real},
+        nknots_x::Int,
+        nknots_y::Int;
+        anisotropy::Union{Real, Symbol} = 1.0,
+        initial = nothing
+    )
     name = Symbol(name)
     dx = (Float64(domain_x[1]), Float64(domain_x[2]))
     dy = (Float64(domain_y[1]), Float64(domain_y[2]))
     _validate_domain("TensorBSplineApproximator (x margin)", dx)
     _validate_domain("TensorBSplineApproximator (y margin)", dy)
-    nknots_x >= 3 || throw(ArgumentError(
-        "TensorBSplineApproximator needs nknots_x ≥ 3 for cubic spline " *
-        "interpolation (got $nknots_x)"))
-    nknots_y >= 3 || throw(ArgumentError(
-        "TensorBSplineApproximator needs nknots_y ≥ 3 for cubic spline " *
-        "interpolation (got $nknots_y)"))
+    nknots_x >= 3 || throw(
+        ArgumentError(
+            "TensorBSplineApproximator needs nknots_x ≥ 3 for cubic spline " *
+                "interpolation (got $nknots_x)"
+        )
+    )
+    nknots_y >= 3 || throw(
+        ArgumentError(
+            "TensorBSplineApproximator needs nknots_y ≥ 3 for cubic spline " *
+                "interpolation (got $nknots_y)"
+        )
+    )
     aniso = if anisotropy isa Symbol
-        anisotropy === :estimate || throw(ArgumentError(
-            "TensorBSplineApproximator: symbol anisotropy must be :estimate, got :$anisotropy"))
+        anisotropy === :estimate || throw(
+            ArgumentError(
+                "TensorBSplineApproximator: symbol anisotropy must be :estimate, got :$anisotropy"
+            )
+        )
         :estimate
     else
         v = Float64(anisotropy)
-        (isfinite(v) && v > 0.0) || throw(ArgumentError(
-            "TensorBSplineApproximator: anisotropy must be positive and finite (or :estimate), " *
-            "got $anisotropy"))
+        (isfinite(v) && v > 0.0) || throw(
+            ArgumentError(
+                "TensorBSplineApproximator: anisotropy must be positive and finite (or :estimate), " *
+                    "got $anisotropy"
+            )
+        )
         v
     end
     init_func = if initial === nothing
@@ -224,15 +256,17 @@ function TensorBSplineApproximator(name::Union{Symbol,String},
     else
         (x, y) -> Float64(initial)
     end
-    TensorBSplineApproximator(name, dx, dy, nknots_x, nknots_y, aniso,
-                              init_func)
+    return TensorBSplineApproximator(
+        name, dx, dy, nknots_x, nknots_y, aniso,
+        init_func
+    )
 end
 
 nparams(a::TensorBSplineApproximator) = a.nknots_x * a.nknots_y
 
 function initial_params(a::TensorBSplineApproximator)
-    xs = range(a.domain_x[1], a.domain_x[2], length=a.nknots_x)
-    ys = range(a.domain_y[1], a.domain_y[2], length=a.nknots_y)
+    xs = range(a.domain_x[1], a.domain_x[2], length = a.nknots_x)
+    ys = range(a.domain_y[1], a.domain_y[2], length = a.nknots_y)
     # Column-major vec of the (nknots_x × nknots_y) value grid — x index
     # fastest, matching build_tensor_bspline_evaluator's reshape.
     c0 = vec(Float64[a.initial_func(x, y) for x in xs, y in ys])
@@ -240,7 +274,7 @@ function initial_params(a::TensorBSplineApproximator)
         Q, _ = _tensor_t2_decomp(a.nknots_x, a.nknots_y)
         return Q' * c0
     end
-    c0
+    return c0
 end
 
 """
@@ -273,15 +307,20 @@ struct NeuralApproximator <: AbstractApproximator
     rng_seed::Union{Nothing, Int}
 end
 
-function NeuralApproximator(name::Union{Symbol,String}, model;
-                            penalty_weight::Float64=0.0,
-                            domain::Union{Nothing, Tuple{<:Real, <:Real}}=nothing,
-                            rng_seed::Union{Nothing, Int}=nothing)
-    (isfinite(penalty_weight) && penalty_weight >= 0.0) || throw(ArgumentError(
-        "NeuralApproximator: penalty_weight must be finite and ≥ 0, got $penalty_weight"))
+function NeuralApproximator(
+        name::Union{Symbol, String}, model;
+        penalty_weight::Float64 = 0.0,
+        domain::Union{Nothing, Tuple{<:Real, <:Real}} = nothing,
+        rng_seed::Union{Nothing, Int} = nothing
+    )
+    (isfinite(penalty_weight) && penalty_weight >= 0.0) || throw(
+        ArgumentError(
+            "NeuralApproximator: penalty_weight must be finite and ≥ 0, got $penalty_weight"
+        )
+    )
     d = domain === nothing ? nothing : (Float64(domain[1]), Float64(domain[2]))
     d === nothing || _validate_domain("NeuralApproximator", d)
-    NeuralApproximator(Symbol(name), model, penalty_weight, d, rng_seed)
+    return NeuralApproximator(Symbol(name), model, penalty_weight, d, rng_seed)
 end
 
 """
@@ -341,20 +380,20 @@ interpretability, joint-state support, or uncertainty coverage.
 - Backend: FluxKAN.jl (`LuxKANLinear`), https://github.com/cometscome/FluxKAN.jl —
   loaded through the `PartiallySpecifiedModelsFluxKANExt` package extension.
 """
-struct KANApproximator{M,S,A,L,D} <: AbstractApproximator
+struct KANApproximator{M, S, A, L, D} <: AbstractApproximator
     name::Symbol
     model::M
     state::S
     param_axes::A
     layers::L
     input_domains::D
-    logical_domain::Tuple{Float64,Float64}
+    logical_domain::Tuple{Float64, Float64}
     input_dim::Int
     initial_parameters::Vector{Float64}
     penalty::Symbol
     nullspace_penalty::Float64
-    curvature_blocks::Vector{Tuple{Matrix{Float64},UnitRange{Int}}}
-    rng_seed::Union{Nothing,Int}
+    curvature_blocks::Vector{Tuple{Matrix{Float64}, UnitRange{Int}}}
+    rng_seed::Union{Nothing, Int}
 end
 
 """
@@ -371,8 +410,8 @@ nparams(a::NeuralApproximator) = Lux.parameterlength(a.model)
 Return a vector of initial parameter values for the given approximator.
 """
 function initial_params(a::BSplineApproximator)
-    xs = range(a.domain[1], a.domain[2], length=a.nknots)
-    Float64[a.initial_func(x) for x in xs]
+    xs = range(a.domain[1], a.domain[2], length = a.nknots)
+    return Float64[a.initial_func(x) for x in xs]
 end
 
 function initial_params(a::NeuralApproximator)
@@ -452,10 +491,12 @@ correlation (~0.6) regardless of kernel type. SqExp at h gives
 exp(-0.5) ≈ 0.607; Matérn kernels need longer ℓ to achieve the same
 correlation due to their heavier tails.
 """
-function _gp_default_lengthscale(kernel::Symbol, d::Tuple{Float64, Float64},
-                                 n_inducing::Int)
+function _gp_default_lengthscale(
+        kernel::Symbol, d::Tuple{Float64, Float64},
+        n_inducing::Int
+    )
     h = Float64((d[2] - d[1]) / max(n_inducing - 1, 1))
-    if kernel == :matern32
+    return if kernel == :matern32
         2.0 * h     # (1+√3·h/(2h))·exp(-√3·h/(2h)) ≈ 0.60
     elseif kernel == :matern52
         1.9 * h     # (1+√5·h/(1.9h)+5/(3·1.9²))·exp(-√5·h/(1.9h)) ≈ 0.61
@@ -474,31 +515,35 @@ explicit inv() produced large oscillatory weights K⁻¹f between inducing
 points. Scale the jitter to the kernel magnitude and escalate until the
 Cholesky succeeds.
 """
-function _gp_kernel_matrices(kernel::Symbol, ℓ::Float64, σ²::Float64,
-                             x_ind::Vector{Float64})
+function _gp_kernel_matrices(
+        kernel::Symbol, ℓ::Float64, σ²::Float64,
+        x_ind::Vector{Float64}
+    )
     kfunc = _kernel_func(kernel, ℓ, σ²)
     K = _build_kernel_matrix(kfunc, x_ind)
     scale = max(maximum(abs, K), 1.0)
     K_inv = nothing
-    for jit in (1e-8, 1e-6, 1e-4)
-        F = cholesky(Symmetric(K + jit * scale * I), check=false)
+    for jit in (1.0e-8, 1.0e-6, 1.0e-4)
+        F = cholesky(Symmetric(K + jit * scale * I), check = false)
         if issuccess(F)
             K_inv = Matrix(inv(F))
             break
         end
     end
-    K_inv === nothing && (K_inv = pinv(K + 1e-4 * scale * I))
+    K_inv === nothing && (K_inv = pinv(K + 1.0e-4 * scale * I))
     K_inv = 0.5 * (K_inv + K_inv')  # symmetrize
-    K, K_inv
+    return K, K_inv
 end
 
-function GPApproximator(name::Union{Symbol,String},
-                        domain::Tuple{<:Real, <:Real},
-                        n_inducing::Int;
-                        kernel::Symbol=:sqexp,
-                        lengthscale::Union{Nothing, Real}=nothing,
-                        variance::Real=1.0,
-                        initial=nothing)
+function GPApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{<:Real, <:Real},
+        n_inducing::Int;
+        kernel::Symbol = :sqexp,
+        lengthscale::Union{Nothing, Real} = nothing,
+        variance::Real = 1.0,
+        initial = nothing
+    )
     name_s = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("GPApproximator", d)
@@ -509,7 +554,7 @@ function GPApproximator(name::Union{Symbol,String},
     # Inducing points uniformly spaced in domain
     n_inducing >= 2 ||
         throw(ArgumentError("GPApproximator needs n_inducing ≥ 2 (got $n_inducing)"))
-    x_ind = collect(range(d[1], d[2], length=n_inducing))
+    x_ind = collect(range(d[1], d[2], length = n_inducing))
 
     # Kernel matrix and jittered inverse
     K, K_inv = _gp_kernel_matrices(kernel, ℓ, σ², x_ind)
@@ -522,14 +567,16 @@ function GPApproximator(name::Union{Symbol,String},
         x -> Float64(initial)
     end
 
-    GPApproximator(name_s, d, n_inducing, x_ind, kernel, ℓ, σ², init_func,
-                   K, K_inv, lengthscale === nothing)
+    return GPApproximator(
+        name_s, d, n_inducing, x_ind, kernel, ℓ, σ², init_func,
+        K, K_inv, lengthscale === nothing
+    )
 end
 
 nparams(a::GPApproximator) = a.n_inducing
 
 function initial_params(a::GPApproximator)
-    Float64[a.initial_func(x) for x in a.inducing_points]
+    return Float64[a.initial_func(x) for x in a.inducing_points]
 end
 
 # ─── SPDE (Matérn) approximator ───────────────────────────────────
@@ -581,12 +628,14 @@ end
 """Supported Matérn smoothness values for SPDE approximator."""
 const SPDE_SMOOTHNESS = (0.5, 1.5, 2.5)
 
-function SPDEApproximator(name::Union{Symbol,String},
-                          domain::Tuple{<:Real, <:Real},
-                          n_basis::Int;
-                          nu::Real=1.5,
-                          range_param::Union{Nothing, Real}=nothing,
-                          initial=nothing)
+function SPDEApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{<:Real, <:Real},
+        n_basis::Int;
+        nu::Real = 1.5,
+        range_param::Union{Nothing, Real} = nothing,
+        initial = nothing
+    )
     name_s = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("SPDEApproximator", d)
@@ -603,7 +652,7 @@ function SPDEApproximator(name::Union{Symbol,String},
     ρ > 0 || error("range_param must be positive, got $ρ")
     κ = sqrt(8.0 * ν) / ρ
 
-    mesh = collect(range(d[1], d[2], length=n_basis))
+    mesh = collect(range(d[1], d[2], length = n_basis))
 
     init_func = if initial === nothing
         x -> 0.0
@@ -613,13 +662,13 @@ function SPDEApproximator(name::Union{Symbol,String},
         x -> Float64(initial)
     end
 
-    SPDEApproximator(name_s, d, n_basis, ν, κ, ρ, mesh, init_func)
+    return SPDEApproximator(name_s, d, n_basis, ν, κ, ρ, mesh, init_func)
 end
 
 nparams(a::SPDEApproximator) = a.n_basis
 
 function initial_params(a::SPDEApproximator)
-    Float64[a.initial_func(x) for x in a.mesh_points]
+    return Float64[a.initial_func(x) for x in a.mesh_points]
 end
 
 # ─── Shape-constrained SPDE approximator ──────────────────────────
@@ -690,24 +739,32 @@ struct ShapeConstrainedSPDEApproximator <: AbstractApproximator
     penalty::Symbol
 end
 
-function ShapeConstrainedSPDEApproximator(name::Union{Symbol,String},
-                                          domain::Tuple{<:Real, <:Real},
-                                          n_basis::Int,
-                                          constraint::Symbol;
-                                          nu::Real=1.5,
-                                          range_param::Union{Nothing, Real}=nothing,
-                                          initial=nothing,
-                                          penalty::Symbol=:gamma_matern)
+function ShapeConstrainedSPDEApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{<:Real, <:Real},
+        n_basis::Int,
+        constraint::Symbol;
+        nu::Real = 1.5,
+        range_param::Union{Nothing, Real} = nothing,
+        initial = nothing,
+        penalty::Symbol = :gamma_matern
+    )
     name_s = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("ShapeConstrainedSPDEApproximator", d)
     ν = Float64(nu)
     ν ∈ SPDE_SMOOTHNESS || error("nu must be one of $SPDE_SMOOTHNESS, got $ν")
     n_basis >= 4 || error("n_basis must be ≥ 4 for shape-constrained SPDE, got $n_basis")
-    constraint in SHAPE_CONSTRAINTS || throw(ArgumentError(
-        "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"))
-    penalty in (:gamma_matern, :difference) || throw(ArgumentError(
-        "Unknown penalty :$penalty. Must be :gamma_matern or :difference"))
+    constraint in SHAPE_CONSTRAINTS || throw(
+        ArgumentError(
+            "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"
+        )
+    )
+    penalty in (:gamma_matern, :difference) || throw(
+        ArgumentError(
+            "Unknown penalty :$penalty. Must be :gamma_matern or :difference"
+        )
+    )
 
     ρ = if range_param === nothing
         (d[2] - d[1]) / 3.0
@@ -717,7 +774,7 @@ function ShapeConstrainedSPDEApproximator(name::Union{Symbol,String},
     ρ > 0 || error("range_param must be positive, got $ρ")
     κ = sqrt(8.0 * ν) / ρ
 
-    mesh = collect(range(d[1], d[2], length=n_basis))
+    mesh = collect(range(d[1], d[2], length = n_basis))
     Sig = _build_sigma_matrix(constraint, n_basis)
 
     init_func = if initial === nothing
@@ -728,12 +785,14 @@ function ShapeConstrainedSPDEApproximator(name::Union{Symbol,String},
         x -> Float64(initial)
     end
 
-    ShapeConstrainedSPDEApproximator(name_s, d, n_basis, ν, κ, ρ, mesh,
-                                     constraint, Sig, init_func, penalty)
+    return ShapeConstrainedSPDEApproximator(
+        name_s, d, n_basis, ν, κ, ρ, mesh,
+        constraint, Sig, init_func, penalty
+    )
 end
 
 function nparams(a::ShapeConstrainedSPDEApproximator)
-    a.constraint in _ZERO_ENDPOINT_CONSTRAINTS ? a.n_basis - 1 : a.n_basis
+    return a.constraint in _ZERO_ENDPOINT_CONSTRAINTS ? a.n_basis - 1 : a.n_basis
 end
 
 function initial_params(a::ShapeConstrainedSPDEApproximator)
@@ -743,9 +802,11 @@ function initial_params(a::ShapeConstrainedSPDEApproximator)
     # Free (linear) components pass through; nonnegative ones get a small
     # positive floor (large floors visibly distorted flat initial functions
     # into ramps) and are inverted through softplus.
-    return [i in lin ? d[i] :
-            (v = max(d[i], 1e-4); v > 20.0 ? v : log(exp(v) - 1.0))
-            for i in eachindex(d)]
+    return [
+        i in lin ? d[i] :
+            (v = max(d[i], 1.0e-4); v > 20.0 ? v : log(exp(v) - 1.0))
+            for i in eachindex(d)
+    ]
 end
 
 # ─── Shape-constrained B-spline approximator ──────────────────────
@@ -838,16 +899,21 @@ struct ShapeConstrainedBSplineApproximator <: AbstractApproximator
     initial_func::Function
 end
 
-function ShapeConstrainedBSplineApproximator(name::Union{Symbol,String},
-                                             domain::Tuple{<:Real, <:Real},
-                                             nknots::Int,
-                                             constraint::Symbol;
-                                             initial=nothing)
+function ShapeConstrainedBSplineApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{<:Real, <:Real},
+        nknots::Int,
+        constraint::Symbol;
+        initial = nothing
+    )
     name = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("ShapeConstrainedBSplineApproximator", d)
-    constraint in SHAPE_CONSTRAINTS || throw(ArgumentError(
-        "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"))
+    constraint in SHAPE_CONSTRAINTS || throw(
+        ArgumentError(
+            "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"
+        )
+    )
     nknots >= 4 || throw(ArgumentError("Need nknots ≥ 4, got $nknots"))
 
     Sig = _build_sigma_matrix(constraint, nknots)
@@ -859,11 +925,11 @@ function ShapeConstrainedBSplineApproximator(name::Union{Symbol,String},
     else
         x -> Float64(initial)
     end
-    ShapeConstrainedBSplineApproximator(name, d, nknots, constraint, Sig, init_func)
+    return ShapeConstrainedBSplineApproximator(name, d, nknots, constraint, Sig, init_func)
 end
 
 function nparams(a::ShapeConstrainedBSplineApproximator)
-    a.constraint in _ZERO_ENDPOINT_CONSTRAINTS ? a.nknots - 1 : a.nknots
+    return a.constraint in _ZERO_ENDPOINT_CONSTRAINTS ? a.nknots - 1 : a.nknots
 end
 
 function initial_params(a::ShapeConstrainedBSplineApproximator)
@@ -873,7 +939,7 @@ function initial_params(a::ShapeConstrainedBSplineApproximator)
     # domain grid — a uniform grid reproduced even a linear target with
     # O(slope·spacing) error.
     xk = _scam_knot_vector(a.domain, a.nknots)
-    xs = [(xk[i+1] + xk[i+2] + xk[i+3]) / 3 for i in 1:a.nknots]
+    xs = [(xk[i + 1] + xk[i + 2] + xk[i + 3]) / 3 for i in 1:a.nknots]
     # Evaluate at the UNCLAMPED Greville points: the boundary abscissae lie
     # slightly outside the domain, and clamping them there broke the exact
     # linear reproduction this initialization is built on (max error 0.067
@@ -881,7 +947,7 @@ function initial_params(a::ShapeConstrainedBSplineApproximator)
     # domain do we fall back, per point, to the clamped value extrapolated
     # linearly with a one-sided finite-difference slope.
     lo, hi = a.domain
-    h = 1e-6 * (hi - lo)
+    h = 1.0e-6 * (hi - lo)
     beta_target = Vector{Float64}(undef, a.nknots)
     for (i, x) in enumerate(xs)
         beta_target[i] = if lo <= x <= hi
@@ -897,10 +963,12 @@ function initial_params(a::ShapeConstrainedBSplineApproximator)
                 # fabricated values. Rethrow those, and say out loud when
                 # the fallback does fire.
                 _is_program_error(e) && rethrow()
-                @warn("initial_func threw at the Greville abscissa " *
-                      "x=$x, just outside the domain $(a.domain); " *
-                      "falling back to a linear extrapolation from the " *
-                      "clamped point.", exception = e, maxlog = 1)
+                @warn(
+                    "initial_func threw at the Greville abscissa " *
+                        "x=$x, just outside the domain $(a.domain); " *
+                        "falling back to a linear extrapolation from the " *
+                        "clamped point.", exception = e, maxlog = 1
+                )
                 xc = clamp(x, lo, hi)
                 slope = x < lo ?
                     (a.initial_func(xc + h) - a.initial_func(xc)) / h :
@@ -916,9 +984,11 @@ function initial_params(a::ShapeConstrainedBSplineApproximator)
     # Linear (free) components pass through unchanged; nonnegative components
     # get a small positive floor (a large floor turned flat initial functions
     # into visible ramps) and are inverted through softplus.
-    return [i in lin ? d[i] :
-            (v = max(d[i], 1e-4); v > 20.0 ? v : log(exp(v) - 1.0))
-            for i in eachindex(d)]
+    return [
+        i in lin ? d[i] :
+            (v = max(d[i], 1.0e-4); v > 20.0 ? v : log(exp(v) - 1.0))
+            for i in eachindex(d)
+    ]
 end
 
 # ─── Shape-constrained GP approximator ────────────────────────────
@@ -1017,26 +1087,34 @@ mutable struct ShapeConstrainedGPApproximator <: AbstractApproximator
     const adapt::Bool
 end
 
-function ShapeConstrainedGPApproximator(name::Union{Symbol,String},
-                                        domain::Tuple{<:Real, <:Real},
-                                        n_inducing::Int,
-                                        constraint::Symbol;
-                                        kernel::Symbol=:sqexp,
-                                        lengthscale::Union{Nothing, Real}=nothing,
-                                        variance::Real=1.0,
-                                        initial=nothing)
+function ShapeConstrainedGPApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{<:Real, <:Real},
+        n_inducing::Int,
+        constraint::Symbol;
+        kernel::Symbol = :sqexp,
+        lengthscale::Union{Nothing, Real} = nothing,
+        variance::Real = 1.0,
+        initial = nothing
+    )
     name_s = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("ShapeConstrainedGPApproximator", d)
-    constraint in SHAPE_CONSTRAINTS || throw(ArgumentError(
-        "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"))
-    n_inducing >= 4 || throw(ArgumentError(
-        "ShapeConstrainedGPApproximator needs n_inducing ≥ 4 (got $n_inducing)"))
+    constraint in SHAPE_CONSTRAINTS || throw(
+        ArgumentError(
+            "Unknown constraint :$constraint. Must be one of $SHAPE_CONSTRAINTS"
+        )
+    )
+    n_inducing >= 4 || throw(
+        ArgumentError(
+            "ShapeConstrainedGPApproximator needs n_inducing ≥ 4 (got $n_inducing)"
+        )
+    )
     σ² = Float64(variance)
     ℓ = lengthscale === nothing ? _gp_default_lengthscale(kernel, d, n_inducing) :
         Float64(lengthscale)
 
-    x_ind = collect(range(d[1], d[2], length=n_inducing))
+    x_ind = collect(range(d[1], d[2], length = n_inducing))
     K, K_inv = _gp_kernel_matrices(kernel, ℓ, σ², x_ind)
     Sig = _build_sigma_matrix(constraint, n_inducing)
 
@@ -1048,13 +1126,15 @@ function ShapeConstrainedGPApproximator(name::Union{Symbol,String},
         x -> Float64(initial)
     end
 
-    ShapeConstrainedGPApproximator(name_s, d, n_inducing, x_ind, kernel, ℓ, σ²,
-                                   constraint, Sig, init_func, K, K_inv,
-                                   lengthscale === nothing)
+    return ShapeConstrainedGPApproximator(
+        name_s, d, n_inducing, x_ind, kernel, ℓ, σ²,
+        constraint, Sig, init_func, K, K_inv,
+        lengthscale === nothing
+    )
 end
 
 function nparams(a::ShapeConstrainedGPApproximator)
-    a.constraint in _ZERO_ENDPOINT_CONSTRAINTS ? a.n_inducing - 1 : a.n_inducing
+    return a.constraint in _ZERO_ENDPOINT_CONSTRAINTS ? a.n_inducing - 1 : a.n_inducing
 end
 
 function initial_params(a::ShapeConstrainedGPApproximator)
@@ -1064,9 +1144,11 @@ function initial_params(a::ShapeConstrainedGPApproximator)
     # Free (linear) components pass through; nonnegative ones get a small
     # positive floor (large floors visibly distorted flat initial functions
     # into ramps) and are inverted through softplus.
-    return [i in lin ? d[i] :
-            (v = max(d[i], 1e-4); v > 20.0 ? v : log(exp(v) - 1.0))
-            for i in eachindex(d)]
+    return [
+        i in lin ? d[i] :
+            (v = max(d[i], 1.0e-4); v > 20.0 ? v : log(exp(v) - 1.0))
+            for i in eachindex(d)
+    ]
 end
 
 # ─── COMONet shape-constrained neural network approximator ────────
@@ -1167,27 +1249,40 @@ struct COMONetApproximator <: AbstractApproximator
     rng_seed::Union{Nothing, Int}
 end
 
-function COMONetApproximator(name::Union{Symbol,String},
-                             domain::Tuple{<:Real, <:Real},
-                             hidden_sizes::Union{Tuple{Vararg{Int}}, Vector{Int}},
-                             constraint::Symbol;
-                             penalty_weight::Float64=0.01,
-                             activation::Symbol=:relu,
-                             rng_seed::Union{Nothing, Int}=nothing)
+function COMONetApproximator(
+        name::Union{Symbol, String},
+        domain::Tuple{<:Real, <:Real},
+        hidden_sizes::Union{Tuple{Vararg{Int}}, Vector{Int}},
+        constraint::Symbol;
+        penalty_weight::Float64 = 0.01,
+        activation::Symbol = :relu,
+        rng_seed::Union{Nothing, Int} = nothing
+    )
     name = Symbol(name)
     d = (Float64(domain[1]), Float64(domain[2]))
     _validate_domain("COMONetApproximator", d)
-    constraint in COMONET_CONSTRAINTS || throw(ArgumentError(
-        "Unknown constraint :$constraint. Must be one of $COMONET_CONSTRAINTS"))
-    activation in COMONET_ACTIVATIONS || throw(ArgumentError(
-        "Unknown activation :$activation. Must be one of $COMONET_ACTIVATIONS"))
+    constraint in COMONET_CONSTRAINTS || throw(
+        ArgumentError(
+            "Unknown constraint :$constraint. Must be one of $COMONET_CONSTRAINTS"
+        )
+    )
+    activation in COMONET_ACTIVATIONS || throw(
+        ArgumentError(
+            "Unknown activation :$activation. Must be one of $COMONET_ACTIVATIONS"
+        )
+    )
     hs = hidden_sizes isa Vector ? Tuple(hidden_sizes) : hidden_sizes
     length(hs) >= 1 || throw(ArgumentError("Need at least 1 hidden layer"))
     all(>(0), hs) || throw(ArgumentError("COMONetApproximator: hidden_sizes must all be > 0, got $hs"))
-    (isfinite(penalty_weight) && penalty_weight >= 0.0) || throw(ArgumentError(
-        "COMONetApproximator: penalty_weight must be finite and ≥ 0, got $penalty_weight"))
-    COMONetApproximator(name, d, hs, constraint, penalty_weight, activation,
-                        rng_seed)
+    (isfinite(penalty_weight) && penalty_weight >= 0.0) || throw(
+        ArgumentError(
+            "COMONetApproximator: penalty_weight must be finite and ≥ 0, got $penalty_weight"
+        )
+    )
+    return COMONetApproximator(
+        name, d, hs, constraint, penalty_weight, activation,
+        rng_seed
+    )
 end
 
 function _comonet_nparams_single(hidden_sizes)
@@ -1197,18 +1292,18 @@ function _comonet_nparams_single(hidden_sizes)
         np += prev * h + h  # W (prev×h) + b (h)
         prev = h
     end
-    np + prev + 1  # output layer: W (prev×1) + b (1)
+    return np + prev + 1  # output layer: W (prev×1) + b (1)
 end
 
 function nparams(a::COMONetApproximator)
     n1 = _comonet_nparams_single(a.hidden_sizes)
     # Two-branch input-convex constraints carry a pair of networks
-    a.constraint in (:convex, :concave) ? 2 * n1 : n1
+    return a.constraint in (:convex, :concave) ? 2 * n1 : n1
 end
 
 function initial_params(a::COMONetApproximator)
     rng = a.rng_seed === nothing ? Random.default_rng() :
-                                   Random.Xoshiro(a.rng_seed)
+        Random.Xoshiro(a.rng_seed)
     np = nparams(a)
     # W̃ ≈ 0 corresponds to fan-in-scaled unit-gain weights exp(0)/fanin
     # (see _comonet_branch), so a small-scale init starts near a tame,
@@ -1224,11 +1319,11 @@ function initial_params(a::COMONetApproximator)
         prev = 1
         for h in a.hidden_sizes
             idx += prev * h                      # skip weights
-            θ[idx:idx+h-1] .= bias_mean .+ 0.1 .* randn(rng, h)
+            θ[idx:(idx + h - 1)] .= bias_mean .+ 0.1 .* randn(rng, h)
             idx += h
             prev = h
         end
-        idx + prev                                # start of output bias block
+        return idx + prev                                # start of output bias block
     end
     if a.constraint in (:inc_concave, :dec_concave)
         # -relu(-z) needs z < 0 to be active: negative biases
@@ -1398,7 +1493,7 @@ end
 Fasiolo, M. et al. Nested effects for generalized additive models.
 arXiv:2511.19234.
 """
-struct SingleIndexApproximator{O<:AbstractApproximator} <: AbstractApproximator
+struct SingleIndexApproximator{O <: AbstractApproximator} <: AbstractApproximator
     name::Symbol
     p::Int
     nknots::Int
@@ -1428,108 +1523,168 @@ positive semi-definite, and with strictly positive trace (a zero Σ̂ would
 make every standardized index infinite).
 """
 function _si_validate_index_stats(name::Symbol, p::Int, index_stats)
-    (index_stats isa Tuple && length(index_stats) == 2) || throw(ArgumentError(
-        "SingleIndexApproximator(:$name): index_stats must be a tuple " *
-        "(mu::Vector, Sigma::Matrix), got $(typeof(index_stats))"))
+    (index_stats isa Tuple && length(index_stats) == 2) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name): index_stats must be a tuple " *
+                "(mu::Vector, Sigma::Matrix), got $(typeof(index_stats))"
+        )
+    )
     mu = Float64.(collect(index_stats[1]))
     Sig = Matrix{Float64}(index_stats[2])
-    length(mu) == p || throw(ArgumentError(
-        "SingleIndexApproximator(:$name): index_stats mu has length " *
-        "$(length(mu)) but p = $p"))
-    size(Sig) == (p, p) || throw(ArgumentError(
-        "SingleIndexApproximator(:$name): index_stats Sigma is " *
-        "$(size(Sig, 1))×$(size(Sig, 2)) but p = $p"))
+    length(mu) == p || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name): index_stats mu has length " *
+                "$(length(mu)) but p = $p"
+        )
+    )
+    size(Sig) == (p, p) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name): index_stats Sigma is " *
+                "$(size(Sig, 1))×$(size(Sig, 2)) but p = $p"
+        )
+    )
     scale = max(maximum(abs, Sig), 1.0)
-    maximum(abs.(Sig .- Sig')) <= 1e-8 * scale || throw(ArgumentError(
-        "SingleIndexApproximator(:$name): index_stats Sigma is not symmetric"))
+    maximum(abs.(Sig .- Sig')) <= 1.0e-8 * scale || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name): index_stats Sigma is not symmetric"
+        )
+    )
     Sig = (Sig .+ Sig') ./ 2
-    minimum(eigvals(Symmetric(Sig))) >= -1e-8 * scale || throw(ArgumentError(
-        "SingleIndexApproximator(:$name): index_stats Sigma is not positive " *
-        "semi-definite"))
-    tr(Sig) > 0 || throw(ArgumentError(
-        "SingleIndexApproximator(:$name): index_stats Sigma has zero trace; " *
-        "the standardized index would be undefined"))
-    mu, Sig
+    minimum(eigvals(Symmetric(Sig))) >= -1.0e-8 * scale || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name): index_stats Sigma is not positive " *
+                "semi-definite"
+        )
+    )
+    tr(Sig) > 0 || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name): index_stats Sigma has zero trace; " *
+                "the standardized index would be undefined"
+        )
+    )
+    return mu, Sig
 end
 
-function SingleIndexApproximator(name::Union{Symbol,String},
-                                 p::Int,
-                                 nknots::Int;
-                                 anchor::Union{Int,Nothing}=1,
-                                 constraint::Symbol=:none,
-                                 xi::Real=2.0,
-                                 index_stats=nothing,
-                                 inner_ridge::Real=1e-4,
-                                 states::Union{Nothing,AbstractVector{<:Integer}}=nothing,
-                                 initial=nothing,
-                                 initial_loadings::Union{Nothing,AbstractVector{<:Real}}=nothing)
+function SingleIndexApproximator(
+        name::Union{Symbol, String},
+        p::Int,
+        nknots::Int;
+        anchor::Union{Int, Nothing} = 1,
+        constraint::Symbol = :none,
+        xi::Real = 2.0,
+        index_stats = nothing,
+        inner_ridge::Real = 1.0e-4,
+        states::Union{Nothing, AbstractVector{<:Integer}} = nothing,
+        initial = nothing,
+        initial_loadings::Union{Nothing, AbstractVector{<:Real}} = nothing
+    )
     name_s = Symbol(name)
-    p >= 2 || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s) needs p ≥ 2 index arguments " *
-        "(got $p); a single-argument unknown function is an ordinary " *
-        "BSplineApproximator"))
-    constraint == :none || constraint in SHAPE_CONSTRAINTS || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s): unknown constraint :$constraint. " *
-        "Must be :none or one of $SHAPE_CONSTRAINTS"))
-    nknots >= 3 || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s) needs nknots ≥ 3 for the outer " *
-        "cubic smooth (got $nknots)"))
-    constraint == :none || nknots >= 4 || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s) needs nknots ≥ 4 for a " *
-        "shape-constrained outer smooth (got $nknots)"))
+    p >= 2 || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s) needs p ≥ 2 index arguments " *
+                "(got $p); a single-argument unknown function is an ordinary " *
+                "BSplineApproximator"
+        )
+    )
+    constraint == :none || constraint in SHAPE_CONSTRAINTS || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s): unknown constraint :$constraint. " *
+                "Must be :none or one of $SHAPE_CONSTRAINTS"
+        )
+    )
+    nknots >= 3 || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s) needs nknots ≥ 3 for the outer " *
+                "cubic smooth (got $nknots)"
+        )
+    )
+    constraint == :none || nknots >= 4 || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s) needs nknots ≥ 4 for a " *
+                "shape-constrained outer smooth (got $nknots)"
+        )
+    )
     ξ = Float64(xi)
-    (isfinite(ξ) && ξ > 0) || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s): xi must be positive and finite, " *
-        "got $xi"))
-    anchor === nothing || (1 <= anchor <= p) || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s): anchor must lie in 1:$p or be " *
-        "nothing, got $anchor"))
+    (isfinite(ξ) && ξ > 0) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s): xi must be positive and finite, " *
+                "got $xi"
+        )
+    )
+    anchor === nothing || (1 <= anchor <= p) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s): anchor must lie in 1:$p or be " *
+                "nothing, got $anchor"
+        )
+    )
     ridge = Float64(inner_ridge)
-    (isfinite(ridge) && ridge >= 0) || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s): inner_ridge must be finite and " *
-        "non-negative, got $inner_ridge"))
+    (isfinite(ridge) && ridge >= 0) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s): inner_ridge must be finite and " *
+                "non-negative, got $inner_ridge"
+        )
+    )
     st = states === nothing ? collect(1:p) : Int.(collect(states))
-    length(st) == p || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s): states has $(length(st)) entries " *
-        "but p = $p"))
-    (all(>=(1), st) && allunique(st)) || throw(ArgumentError(
-        "SingleIndexApproximator(:$name_s): states must be distinct positive " *
-        "state indices, got $st"))
+    length(st) == p || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s): states has $(length(st)) entries " *
+                "but p = $p"
+        )
+    )
+    (all(>=(1), st) && allunique(st)) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$name_s): states must be distinct positive " *
+                "state indices, got $st"
+        )
+    )
 
     dom = (-ξ, ξ)
     outer = if constraint == :none
-        BSplineApproximator(name_s, dom, nknots; initial=initial)
+        BSplineApproximator(name_s, dom, nknots; initial = initial)
     else
-        ShapeConstrainedBSplineApproximator(name_s, dom, nknots, constraint;
-                                            initial=initial)
+        ShapeConstrainedBSplineApproximator(
+            name_s, dom, nknots, constraint;
+            initial = initial
+        )
     end
 
     mu, Sig = index_stats === nothing ? (nothing, nothing) :
-              _si_validate_index_stats(name_s, p, index_stats)
+        _si_validate_index_stats(name_s, p, index_stats)
 
     lo = if initial_loadings === nothing
         nothing
     else
         v = Float64.(collect(initial_loadings))
-        length(v) == p || throw(ArgumentError(
-            "SingleIndexApproximator(:$name_s): initial_loadings has " *
-            "$(length(v)) entries but p = $p"))
-        all(isfinite, v) || throw(ArgumentError(
-            "SingleIndexApproximator(:$name_s): initial_loadings must be finite"))
+        length(v) == p || throw(
+            ArgumentError(
+                "SingleIndexApproximator(:$name_s): initial_loadings has " *
+                    "$(length(v)) entries but p = $p"
+            )
+        )
+        all(isfinite, v) || throw(
+            ArgumentError(
+                "SingleIndexApproximator(:$name_s): initial_loadings must be finite"
+            )
+        )
         if anchor === nothing
             v
         else
-            v[anchor] != 0 || throw(ArgumentError(
-                "SingleIndexApproximator(:$name_s): initial_loadings[$anchor] " *
-                "is zero, but the anchored parameterization fixes " *
-                "a[$anchor] = 1 and rescales the direction by it"))
+            v[anchor] != 0 || throw(
+                ArgumentError(
+                    "SingleIndexApproximator(:$name_s): initial_loadings[$anchor] " *
+                        "is zero, but the anchored parameterization fixes " *
+                        "a[$anchor] = 1 and rescales the direction by it"
+                )
+            )
             v = v ./ v[anchor]
             [v[i] for i in 1:p if i != anchor]
         end
     end
 
-    SingleIndexApproximator(name_s, p, nknots, anchor, constraint, ξ, ridge,
-                            dom, st, outer, mu, Sig, lo)
+    return SingleIndexApproximator(
+        name_s, p, nknots, anchor, constraint, ξ, ridge,
+        dom, st, outer, mu, Sig, lo
+    )
 end
 
 """Number of FREE inner loadings: `p − 1` when anchored, `p` otherwise."""
@@ -1543,7 +1698,7 @@ function initial_params(a::SingleIndexApproximator)
     # the user supplied `initial_loadings`. See the constructor docstring for
     # why the data-driven average-derivative seed is NOT the default.
     inner = a.loadings_init === nothing ? ones(ni) : copy(a.loadings_init)
-    vcat(inner, initial_params(a.outer))
+    return vcat(inner, initial_params(a.outer))
 end
 
 # ─── Resolving the fixed index statistics at problem construction ──
@@ -1559,70 +1714,89 @@ is replaced by a RESOLVED COPY carrying `(μ̂, Σ̂)` derived from the data.
 Already-resolved approximators are returned unchanged, so re-wrapping a
 problem (as `bootstrap` does) is idempotent.
 """
-_resolve_index_stats(approx::AbstractApproximator, u0, data_times,
-                     data_values, data_weights, obs_to_state) = approx
+_resolve_index_stats(
+    approx::AbstractApproximator, u0, data_times,
+    data_values, data_weights, obs_to_state
+) = approx
 
-function _resolve_index_stats(a::SingleIndexApproximator, u0,
-                              data_times::Vector{Float64},
-                              data_values::Matrix{Float64},
-                              data_weights::Matrix{Float64},
-                              obs_to_state::Vector{Int})
+function _resolve_index_stats(
+        a::SingleIndexApproximator, u0,
+        data_times::Vector{Float64},
+        data_values::Matrix{Float64},
+        data_weights::Matrix{Float64},
+        obs_to_state::Vector{Int}
+    )
     a.mu === nothing || return a          # user-supplied: never overwritten
 
     p = a.p
     u0v = u0 isa AbstractVector ? Float64.(collect(u0)) : nothing
-    K = max(maximum(obs_to_state), maximum(a.states),
-            u0v === nothing ? 0 : length(u0v))
+    K = max(
+        maximum(obs_to_state), maximum(a.states),
+        u0v === nothing ? 0 : length(u0v)
+    )
     observed = Set(obs_to_state)
     # An index state outside the model's state vector would silently index
     # past u0 below; name it here instead.
-    u0v === nothing || maximum(a.states) <= length(u0v) || throw(ArgumentError(
-        "SingleIndexApproximator(:$(a.name)): states $(a.states) reference " *
-        "a state index beyond the $(length(u0v))-element u0"))
-    any(s -> s in observed, a.states) || u0v !== nothing || throw(ArgumentError(
-        "SingleIndexApproximator(:$(a.name)): none of the index states " *
-        "$(a.states) is observed and u0 is a function, so the reference " *
-        "statistics (μ̂, Σ̂) cannot be derived. Pass index_stats=(mu, Sigma)."))
+    u0v === nothing || maximum(a.states) <= length(u0v) || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$(a.name)): states $(a.states) reference " *
+                "a state index beyond the $(length(u0v))-element u0"
+        )
+    )
+    any(s -> s in observed, a.states) || u0v !== nothing || throw(
+        ArgumentError(
+            "SingleIndexApproximator(:$(a.name)): none of the index states " *
+                "$(a.states) is observed and u0 is a function, so the reference " *
+                "statistics (μ̂, Σ̂) cannot be derived. Pass index_stats=(mu, Sigma)."
+        )
+    )
 
     # Smooth the observed columns once — the same GCV smoothing spline the
     # gradient-matching solvers use. Noise in the raw data would inflate Σ̂
     # and shrink every standardized index toward zero.
     ys, _ = try
-        smooth_and_differentiate(data_times, data_values, obs_to_state, K;
-                                 weights=data_weights)
+        smooth_and_differentiate(
+            data_times, data_values, obs_to_state, K;
+            weights = data_weights
+        )
     catch e
         _is_program_error(e) && rethrow()
-        @warn("SingleIndexApproximator(:$(a.name)): could not smooth the data " *
-              "to derive the reference statistics (μ̂, Σ̂); falling back to " *
-              "u0-centred diffuse statistics. Pass index_stats=(mu, Sigma) " *
-              "to control them.", exception = e, maxlog = 1)
+        @warn(
+            "SingleIndexApproximator(:$(a.name)): could not smooth the data " *
+                "to derive the reference statistics (μ̂, Σ̂); falling back to " *
+                "u0-centred diffuse statistics. Pass index_stats=(mu, Sigma) " *
+                "to control them.", exception = e, maxlog = 1
+        )
         nothing, nothing
     end
 
     mu = zeros(p)
-    M = ys === nothing ? nothing : Matrix{Float64}(undef, size(ys, 1), p)
-    for j in 1:p
-        s = a.states[j]
-        if ys !== nothing && s in observed
-            M[:, j] = ys[:, s]
-            mu[j] = mean(@view M[:, j])
-        else
-            v = u0v === nothing ? 0.0 : u0v[s]
-            mu[j] = v
-            M === nothing || (M[:, j] .= v)
+    if ys !== nothing
+        M = Matrix{Float64}(undef, size(ys, 1), p)
+        for j in 1:p
+            s = a.states[j]
+            if s in observed
+                M[:, j] = ys[:, s]
+                mu[j] = mean(@view M[:, j])
+            else
+                v = u0v === nothing ? 0.0 : u0v[s]
+                mu[j] = v
+                M[:, j] .= v
+            end
         end
-    end
-
-    Sig = if M !== nothing && size(M, 1) >= 2
-        Matrix(cov(M))
+        Sig = size(M, 1) >= 2 ? Matrix(cov(M)) : zeros(p, p)
     else
-        zeros(p, p)
+        for j in 1:p
+            s = a.states[j]
+            mu[j] = u0v === nothing ? 0.0 : u0v[s]
+        end
+        Sig = zeros(p, p)
     end
     # Any index coordinate with no (or degenerate) empirical spread gets a
     # diffuse scale and no cross-covariance: an unobserved state must not
     # make Σ̂ singular in its direction.
     for j in 1:p
-        if !(isfinite(Sig[j, j])) || Sig[j, j] <= 1e-12 * max(abs(mu[j])^2, 1.0)
+        if !(isfinite(Sig[j, j])) || Sig[j, j] <= 1.0e-12 * max(abs(mu[j])^2, 1.0)
             Sig[j, :] .= 0.0
             Sig[:, j] .= 0.0
             Sig[j, j] = max(abs(mu[j]), 1.0)^2
@@ -1631,9 +1805,11 @@ function _resolve_index_stats(a::SingleIndexApproximator, u0,
     all(isfinite, Sig) || (Sig = Matrix(Diagonal([max(abs(m), 1.0)^2 for m in mu])))
     Sig = (Sig .+ Sig') ./ 2
 
-    SingleIndexApproximator(a.name, a.p, a.nknots, a.anchor, a.constraint,
-                            a.xi, a.inner_ridge, a.domain, a.states, a.outer,
-                            mu, Sig, a.loadings_init)
+    return SingleIndexApproximator(
+        a.name, a.p, a.nknots, a.anchor, a.constraint,
+        a.xi, a.inner_ridge, a.domain, a.states, a.outer,
+        mu, Sig, a.loadings_init
+    )
 end
 
 # ─── Transformed-covariate approximator ────────────────────────────
@@ -1671,7 +1847,7 @@ function _tc_linterp(ts::AbstractVector{Float64}, vals::AbstractVector, t)
     i = searchsortedlast(ts, t)
     i >= n && return vals[n] * one(t)
     w = (t - ts[i]) / (ts[i + 1] - ts[i])
-    vals[i] + w * (vals[i + 1] - vals[i])
+    return vals[i] + w * (vals[i + 1] - vals[i])
 end
 
 """
@@ -1863,7 +2039,7 @@ uf_β  = TransformedCovariateApproximator(:beta, collect(0.0:120.0), temp;
 Fasiolo, M. et al. Nested effects for generalized additive models.
 arXiv:2511.19234.
 """
-struct TransformedCovariateApproximator{O<:AbstractApproximator} <: AbstractApproximator
+struct TransformedCovariateApproximator{O <: AbstractApproximator} <: AbstractApproximator
     name::Symbol
     trans::Symbol
     times::Vector{Float64}
@@ -1889,65 +2065,109 @@ end
 
 const _TC_TRANSFORMS = (:expsm, :lagindex)
 
-function TransformedCovariateApproximator(name::Union{Symbol,String},
-                                          times::AbstractVector,
-                                          X::AbstractMatrix;
-                                          trans::Symbol,
-                                          nknots::Int=8,
-                                          lags::Int=0,
-                                          anchor::Int=1,
-                                          constraint::Symbol=:none,
-                                          xi::Real=2.0,
-                                          inner_ridge::Real=1e-4,
-                                          initial=nothing)
+function TransformedCovariateApproximator(
+        name::Union{Symbol, String},
+        times::AbstractVector,
+        X::AbstractMatrix;
+        trans::Symbol,
+        nknots::Int = 8,
+        lags::Int = 0,
+        anchor::Int = 1,
+        constraint::Symbol = :none,
+        xi::Real = 2.0,
+        inner_ridge::Real = 1.0e-4,
+        initial = nothing
+    )
     name_s = Symbol(name)
     pre = "TransformedCovariateApproximator(:$name_s)"
-    trans in _TC_TRANSFORMS || throw(ArgumentError(
-        "$pre: unknown trans :$trans. Must be one of $_TC_TRANSFORMS"))
-    constraint == :none || constraint in SHAPE_CONSTRAINTS || throw(ArgumentError(
-        "$pre: unknown constraint :$constraint. Must be :none or one of " *
-        "$SHAPE_CONSTRAINTS"))
-    nknots >= 3 || throw(ArgumentError(
-        "$pre needs nknots ≥ 3 for the outer cubic smooth (got $nknots)"))
-    constraint == :none || nknots >= 4 || throw(ArgumentError(
-        "$pre needs nknots ≥ 4 for a shape-constrained outer smooth " *
-        "(got $nknots)"))
+    trans in _TC_TRANSFORMS || throw(
+        ArgumentError(
+            "$pre: unknown trans :$trans. Must be one of $_TC_TRANSFORMS"
+        )
+    )
+    constraint == :none || constraint in SHAPE_CONSTRAINTS || throw(
+        ArgumentError(
+            "$pre: unknown constraint :$constraint. Must be :none or one of " *
+                "$SHAPE_CONSTRAINTS"
+        )
+    )
+    nknots >= 3 || throw(
+        ArgumentError(
+            "$pre needs nknots ≥ 3 for the outer cubic smooth (got $nknots)"
+        )
+    )
+    constraint == :none || nknots >= 4 || throw(
+        ArgumentError(
+            "$pre needs nknots ≥ 4 for a shape-constrained outer smooth " *
+                "(got $nknots)"
+        )
+    )
     ξ = Float64(xi)
-    (isfinite(ξ) && ξ > 0) || throw(ArgumentError(
-        "$pre: xi must be positive and finite, got $xi"))
+    (isfinite(ξ) && ξ > 0) || throw(
+        ArgumentError(
+            "$pre: xi must be positive and finite, got $xi"
+        )
+    )
     ridge = Float64(inner_ridge)
-    (isfinite(ridge) && ridge >= 0) || throw(ArgumentError(
-        "$pre: inner_ridge must be finite and non-negative, got $inner_ridge"))
+    (isfinite(ridge) && ridge >= 0) || throw(
+        ArgumentError(
+            "$pre: inner_ridge must be finite and non-negative, got $inner_ridge"
+        )
+    )
 
     ts = Float64.(collect(times))
     Xm = Matrix{Float64}(X)
     n = length(ts)
-    n >= 3 || throw(ArgumentError(
-        "$pre needs at least 3 covariate sample times (got $n)"))
-    size(Xm, 1) == n || throw(ArgumentError(
-        "$pre: X has $(size(Xm, 1)) rows but times has $n entries; the " *
-        "covariate must be aligned to the sample times"))
-    size(Xm, 2) >= 1 || throw(ArgumentError(
-        "$pre: X needs at least one column (the driver covariate)"))
+    n >= 3 || throw(
+        ArgumentError(
+            "$pre needs at least 3 covariate sample times (got $n)"
+        )
+    )
+    size(Xm, 1) == n || throw(
+        ArgumentError(
+            "$pre: X has $(size(Xm, 1)) rows but times has $n entries; the " *
+                "covariate must be aligned to the sample times"
+        )
+    )
+    size(Xm, 2) >= 1 || throw(
+        ArgumentError(
+            "$pre: X needs at least one column (the driver covariate)"
+        )
+    )
     all(isfinite, ts) || throw(ArgumentError("$pre: times must be finite"))
     all(isfinite, Xm) || throw(ArgumentError("$pre: X must be finite"))
-    all(>(0), diff(ts)) || throw(ArgumentError(
-        "$pre: times must be strictly increasing"))
+    all(>(0), diff(ts)) || throw(
+        ArgumentError(
+            "$pre: times must be strictly increasing"
+        )
+    )
 
     # Per-transformation structure. `inner_design` is fixed data in both
     # cases — the simplification the exogenous covariate buys us.
     inner_design, lags_out, anchor_out = if trans === :lagindex
-        lags >= 1 || throw(ArgumentError(
-            "$pre: trans=:lagindex needs lags ≥ 1 (got $lags)"))
-        lags <= n || throw(ArgumentError(
-            "$pre: lags = $lags exceeds the $n covariate samples; the lag " *
-            "window cannot be longer than the record"))
-        size(Xm, 2) == 1 || throw(ArgumentError(
-            "$pre: trans=:lagindex takes a single covariate column (got " *
-            "$(size(Xm, 2))); auxiliary columns are only meaningful for " *
-            "trans=:expsm, where they modulate the inertia"))
-        (1 <= anchor <= lags) || throw(ArgumentError(
-            "$pre: anchor must lie in 1:$lags (lag 0 is index 1), got $anchor"))
+        lags >= 1 || throw(
+            ArgumentError(
+                "$pre: trans=:lagindex needs lags ≥ 1 (got $lags)"
+            )
+        )
+        lags <= n || throw(
+            ArgumentError(
+                "$pre: lags = $lags exceeds the $n covariate samples; the lag " *
+                    "window cannot be longer than the record"
+            )
+        )
+        size(Xm, 2) == 1 || throw(
+            ArgumentError(
+                "$pre: trans=:lagindex takes a single covariate column (got " *
+                    "$(size(Xm, 2))); auxiliary columns are only meaningful for " *
+                    "trans=:expsm, where they modulate the inertia"
+            )
+        )
+        (1 <= anchor <= lags) || throw(
+            ArgumentError(
+                "$pre: anchor must lie in 1:$lags (lag 0 is index 1), got $anchor"
+            )
+        )
         Δ = (ts[n] - ts[1]) / (n - 1)
         L = Matrix{Float64}(undef, n, lags)
         x1 = @view Xm[:, 1]
@@ -1956,42 +2176,56 @@ function TransformedCovariateApproximator(name::Union{Symbol,String},
         end
         L, lags, anchor
     else
-        lags == 0 || throw(ArgumentError(
-            "$pre: lags is a :lagindex setting; leave it at 0 for " *
-            "trans=:expsm, whose window length is set by the learned " *
-            "inertia ω (got lags = $lags)"))
+        lags == 0 || throw(
+            ArgumentError(
+                "$pre: lags is a :lagindex setting; leave it at 0 for " *
+                    "trans=:expsm, whose window length is set by the learned " *
+                    "inertia ω (got lags = $lags)"
+            )
+        )
         # Same reasoning for `anchor`: :expsm has no scale-invariant
         # direction to pin (its inertia enters through a logistic link), so
         # silently dropping a user-supplied anchor would hide a modelling
         # misunderstanding.
-        anchor == 1 || throw(ArgumentError(
-            "$pre: anchor is a :lagindex setting; leave it at its default " *
-            "for trans=:expsm, which has no scale-invariant loading " *
-            "direction to anchor (got anchor = $anchor)"))
+        anchor == 1 || throw(
+            ArgumentError(
+                "$pre: anchor is a :lagindex setting; leave it at its default " *
+                    "for trans=:expsm, which has no scale-invariant loading " *
+                    "direction to anchor (got anchor = $anchor)"
+            )
+        )
         hcat(ones(n), Xm[:, 2:end]), 0, nothing
     end
 
     dom = (-ξ, ξ)
     outer = if constraint == :none
-        BSplineApproximator(name_s, dom, nknots; initial=initial)
+        BSplineApproximator(name_s, dom, nknots; initial = initial)
     else
-        ShapeConstrainedBSplineApproximator(name_s, dom, nknots, constraint;
-                                            initial=initial)
+        ShapeConstrainedBSplineApproximator(
+            name_s, dom, nknots, constraint;
+            initial = initial
+        )
     end
 
-    var_floor = 1e-10 * max(maximum(abs, @view Xm[:, 1]), 1.0)^2
+    var_floor = 1.0e-10 * max(maximum(abs, @view Xm[:, 1]), 1.0)^2
 
-    TransformedCovariateApproximator(name_s, trans, ts, Xm, nknots, lags_out,
-                                     anchor_out, constraint, ξ, ridge, dom,
-                                     outer, inner_design, var_floor)
+    return TransformedCovariateApproximator(
+        name_s, trans, ts, Xm, nknots, lags_out,
+        anchor_out, constraint, ξ, ridge, dom,
+        outer, inner_design, var_floor
+    )
 end
 
-TransformedCovariateApproximator(name::Union{Symbol,String},
-                                 times::AbstractVector,
-                                 x::AbstractVector; kwargs...) =
-    TransformedCovariateApproximator(name, times,
-                                     reshape(Float64.(collect(x)), :, 1);
-                                     kwargs...)
+TransformedCovariateApproximator(
+    name::Union{Symbol, String},
+    times::AbstractVector,
+    x::AbstractVector; kwargs...
+) =
+    TransformedCovariateApproximator(
+    name, times,
+    reshape(Float64.(collect(x)), :, 1);
+    kwargs...
+)
 
 """
 Number of FREE inner parameters: the inertia linear predictor's width for
@@ -2009,6 +2243,5 @@ function initial_params(a::TransformedCovariateApproximator)
     # equal weights (a = 1 everywhere including the anchor), matching the
     # equal-weight start SingleIndexApproximator uses for its loadings.
     inner = a.trans === :lagindex ? ones(ni) : zeros(ni)
-    vcat(inner, initial_params(a.outer))
+    return vcat(inner, initial_params(a.outer))
 end
-

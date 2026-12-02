@@ -44,7 +44,7 @@ A partially specified model fitting problem.
 - `obs_fn`: optional observation operator `obs_fn(u, p, t)` or [`TrajectoryObservation`](@ref)
 - `estimate_u0`: state indices whose initial values are estimated jointly with β
 """
-struct PSMProblem{D, U, L<:AbstractLikelihood, S}
+struct PSMProblem{D, U, L <: AbstractLikelihood, S}
     dynamics!::D
     u0::U
     tspan::Tuple{Float64, Float64}
@@ -65,52 +65,75 @@ struct PSMProblem{D, U, L<:AbstractLikelihood, S}
 end
 
 # Backward-compatible 15-argument positional constructor
-PSMProblem(dynamics!, u0, tspan, approximators, data_times, data_values,
-           data_weights, obs_to_state, known_params, likelihood, ode_solver,
-           ode_kwargs, discrete, delays, history) =
-    PSMProblem(dynamics!, u0, tspan, approximators, data_times, data_values,
-               data_weights, obs_to_state, known_params, likelihood, ode_solver,
-               ode_kwargs, discrete, delays, history, nothing, Int[])
+PSMProblem(
+    dynamics!, u0, tspan, approximators, data_times, data_values,
+    data_weights, obs_to_state, known_params, likelihood, ode_solver,
+    ode_kwargs, discrete, delays, history
+) =
+    PSMProblem(
+    dynamics!, u0, tspan, approximators, data_times, data_values,
+    data_weights, obs_to_state, known_params, likelihood, ode_solver,
+    ode_kwargs, discrete, delays, history, nothing, Int[]
+)
 
-function PSMProblem(dynamics!, u0, tspan,
-                    approximators::Vector{<:AbstractApproximator};
-                    data_times::AbstractVector,
-                    data_values::AbstractMatrix,
-                    data_weights::Union{Nothing, AbstractMatrix}=nothing,
-                    obs_to_state::Vector{Int}=collect(1:size(data_values, 2)),
-                    known_params::NamedTuple=NamedTuple(),
-                    likelihood=GaussianLikelihood(),
-                    solver=Tsit5(),
-                    discrete::Bool=false,
-                    delays::Vector{Float64}=Float64[],
-                    history::Union{Nothing, Function}=nothing,
-                    obs_fn::Union{Nothing, Function, TrajectoryObservation}=nothing,
-                    estimate_u0::Union{Bool, AbstractVector{<:Integer}}=false,
-                    solver_kwargs...)
+function PSMProblem(
+        dynamics!, u0, tspan,
+        approximators::Vector{<:AbstractApproximator};
+        data_times::AbstractVector,
+        data_values::AbstractMatrix,
+        data_weights::Union{Nothing, AbstractMatrix} = nothing,
+        obs_to_state::Vector{Int} = collect(1:size(data_values, 2)),
+        known_params::NamedTuple = NamedTuple(),
+        likelihood = GaussianLikelihood(),
+        solver = Tsit5(),
+        discrete::Bool = false,
+        delays::Vector{Float64} = Float64[],
+        history::Union{Nothing, Function} = nothing,
+        obs_fn::Union{Nothing, Function, TrajectoryObservation} = nothing,
+        estimate_u0::Union{Bool, AbstractVector{<:Integer}} = false,
+        solver_kwargs...
+    )
     lik = _coerce_likelihood(likelihood)
     n_times = length(data_times)
     n_obs = size(data_values, 2)
     size(data_values, 1) == n_times ||
-        throw(ArgumentError("data_values has $(size(data_values, 1)) rows " *
-                            "but data_times has $n_times entries"))
+        throw(
+        ArgumentError(
+            "data_values has $(size(data_values, 1)) rows " *
+                "but data_times has $n_times entries"
+        )
+    )
     if obs_fn === nothing
         length(obs_to_state) == n_obs ||
-            throw(ArgumentError("obs_to_state has $(length(obs_to_state)) " *
-                                "entries but data_values has $n_obs columns"))
+            throw(
+            ArgumentError(
+                "obs_to_state has $(length(obs_to_state)) " *
+                    "entries but data_values has $n_obs columns"
+            )
+        )
     end
     est_u0 = if estimate_u0 === false
         Int[]
     elseif estimate_u0 === true
-        u0 isa Function && throw(ArgumentError(
-            "PSMProblem: estimate_u0=true cannot be combined with a function u0(p)"))
+        u0 isa Function && throw(
+            ArgumentError(
+                "PSMProblem: estimate_u0=true cannot be combined with a function u0(p)"
+            )
+        )
         collect(1:length(u0))
     else
-        u0 isa Function && throw(ArgumentError(
-            "PSMProblem: estimate_u0 cannot be combined with a function u0(p)"))
+        u0 isa Function && throw(
+            ArgumentError(
+                "PSMProblem: estimate_u0 cannot be combined with a function u0(p)"
+            )
+        )
         idxs = Int.(collect(estimate_u0))
         allunique(idxs) || throw(ArgumentError("PSMProblem: estimate_u0 indices must be unique"))
-        all(i -> 1 <= i <= length(u0), idxs) || throw(ArgumentError(
-            "PSMProblem: estimate_u0 indices must lie in 1:$(length(u0)), got $idxs"))
+        all(i -> 1 <= i <= length(u0), idxs) || throw(
+            ArgumentError(
+                "PSMProblem: estimate_u0 indices must lie in 1:$(length(u0)), got $idxs"
+            )
+        )
         idxs
     end
     all(τ -> isfinite(τ) && τ > 0.0, delays) ||
@@ -120,9 +143,13 @@ function PSMProblem(dynamics!, u0, tspan,
     # (later entries win in merge), producing baffling non-fits.
     for approx in approximators
         haskey(known_params, approx.name) &&
-            throw(ArgumentError("known_params has an entry :$(approx.name) " *
-                                "that collides with an approximator of the " *
-                                "same name; rename one of them"))
+            throw(
+            ArgumentError(
+                "known_params has an entry :$(approx.name) " *
+                    "that collides with an approximator of the " *
+                    "same name; rename one of them"
+            )
+        )
         !isempty(est_u0) && approx.name === :u0 &&
             throw(ArgumentError("PSMProblem: approximator name :u0 collides with estimate_u0"))
     end
@@ -132,18 +159,26 @@ function PSMProblem(dynamics!, u0, tspan,
     approx_names = Symbol[approx.name for approx in approximators]
     if !allunique(approx_names)
         dups = unique(n for n in approx_names if count(==(n), approx_names) > 1)
-        throw(ArgumentError("duplicate approximator name(s) $(dups); " *
-                            "each approximator needs a unique name — " *
-                            "rename the duplicates"))
+        throw(
+            ArgumentError(
+                "duplicate approximator name(s) $(dups); " *
+                    "each approximator needs a unique name — " *
+                    "rename the duplicates"
+            )
+        )
     end
 
     w = if data_weights === nothing
         ones(Float64, n_times, n_obs)
     else
         size(data_weights) == size(data_values) ||
-            throw(ArgumentError("data_weights has size $(size(data_weights)) " *
-                                "but data_values has size $(size(data_values)); " *
-                                "they must match"))
+            throw(
+            ArgumentError(
+                "data_weights has size $(size(data_weights)) " *
+                    "but data_values has size $(size(data_values)); " *
+                    "they must match"
+            )
+        )
         Float64.(data_weights)
     end
 
@@ -158,28 +193,32 @@ function PSMProblem(dynamics!, u0, tspan,
     # untouched by the hook, so the approximator vector — and its element
     # type — is unchanged for all existing models.
     approximators = if any(a -> a isa SingleIndexApproximator, approximators)
-        [_resolve_index_stats(a, u0, t_f, y_f, w, obs_to_state)
-         for a in approximators]
+        [
+            _resolve_index_stats(a, u0, t_f, y_f, w, obs_to_state)
+                for a in approximators
+        ]
     else
         approximators
     end
 
-    PSMProblem(dynamics!, u0,
-               (Float64(tspan[1]), Float64(tspan[2])),
-               approximators,
-               t_f,
-               y_f,
-               w,
-               obs_to_state,
-               known_params,
-               lik,
-               solver,
-               kwargs,
-               discrete,
-               delays,
-               history,
-               obs_fn,
-               est_u0)
+    return PSMProblem(
+        dynamics!, u0,
+        (Float64(tspan[1]), Float64(tspan[2])),
+        approximators,
+        t_f,
+        y_f,
+        w,
+        obs_to_state,
+        known_params,
+        lik,
+        solver,
+        kwargs,
+        discrete,
+        delays,
+        history,
+        obs_fn,
+        est_u0
+    )
 end
 
 # ─── Constructors from SciML problem types ───────────────────────
@@ -187,7 +226,7 @@ end
 # Wrap an out-of-place dynamics function f(u, p, t) -> result
 # into the in-place form f!(out, u, p, t) expected by PSM solvers.
 function _wrap_oop(f)
-    (out, u, p, t) -> (out .= f(u, p, t); nothing)
+    return (out, u, p, t) -> (out .= f(u, p, t); nothing)
 end
 
 """
@@ -212,17 +251,21 @@ psm = PSMProblem(ode, [BSplineApproximator(:r, (0.0, 10.0), 8)];
                  data_times=..., data_values=...)
 ```
 """
-function PSMProblem(prob::SciMLBase.AbstractODEProblem,
-                    approximators::Vector{<:AbstractApproximator};
-                    solver=Tsit5(),
-                    kwargs...)
+function PSMProblem(
+        prob::SciMLBase.AbstractODEProblem,
+        approximators::Vector{<:AbstractApproximator};
+        solver = Tsit5(),
+        kwargs...
+    )
     dynamics! = if SciMLBase.isinplace(prob)
         prob.f.f
     else
         _wrap_oop(prob.f.f)
     end
-    PSMProblem(dynamics!, prob.u0, prob.tspan, approximators;
-               solver=solver, discrete=false, kwargs...)
+    return PSMProblem(
+        dynamics!, prob.u0, prob.tspan, approximators;
+        solver = solver, discrete = false, kwargs...
+    )
 end
 
 """
@@ -247,17 +290,21 @@ psm = PSMProblem(disc, [BSplineApproximator(:g, (0.0, 150.0), 10)];
                  data_times=..., data_values=...)
 ```
 """
-function PSMProblem(prob::SciMLBase.AbstractDiscreteProblem,
-                    approximators::Vector{<:AbstractApproximator};
-                    solver=nothing,
-                    kwargs...)
+function PSMProblem(
+        prob::SciMLBase.AbstractDiscreteProblem,
+        approximators::Vector{<:AbstractApproximator};
+        solver = nothing,
+        kwargs...
+    )
     dynamics! = if SciMLBase.isinplace(prob)
         prob.f.f
     else
         _wrap_oop(prob.f.f)
     end
-    PSMProblem(dynamics!, prob.u0, prob.tspan, approximators;
-               solver=solver, discrete=true, kwargs...)
+    return PSMProblem(
+        dynamics!, prob.u0, prob.tspan, approximators;
+        solver = solver, discrete = true, kwargs...
+    )
 end
 
 """

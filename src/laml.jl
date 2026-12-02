@@ -19,23 +19,23 @@ const RHO_MAX = 40.0   # exp(40) ≈ 2.4e17
 _variance_function(::GaussianLikelihood, mu) = 1.0
 _variance_function(::PoissonLikelihood, mu) = mu
 _variance_function(fam::NegativeBinomialLikelihood, mu) = mu + mu^2 / fam.theta
-_variance_function(fam::GammaLikelihood, mu) = fam.phi * max(abs(mu), 1e-6)^2
+_variance_function(fam::GammaLikelihood, mu) = fam.phi * max(abs(mu), 1.0e-6)^2
 function _variance_function(fam::LogNormalLikelihood, mu)
     s2 = fam.sigma^2
-    m = max(abs(mu), 1e-6)
-    (exp(s2) - 1.0) * exp(s2) * m^2
+    m = max(abs(mu), 1.0e-6)
+    return (exp(s2) - 1.0) * exp(s2) * m^2
 end
 function _variance_function(fam::BinomialLikelihood, mu)
-    p = clamp(mu, 1e-6, 1.0 - 1e-6)
-    fam.n_trials * p * (1.0 - p)
+    p = clamp(mu, 1.0e-6, 1.0 - 1.0e-6)
+    return fam.n_trials * p * (1.0 - p)
 end
 function _variance_function(fam::StudentTLikelihood, mu)
     ν = fam.df; s2 = fam.sigma^2
-    ν > 2.0 ? s2 * ν / (ν - 2.0) : s2 * (ν + 1.0) / ν
+    return ν > 2.0 ? s2 * ν / (ν - 2.0) : s2 * (ν + 1.0) / ν
 end
 function _variance_function(fam::TruncatedNormalLikelihood, mu)
     _, variance = _truncated_normal_moments(fam, mu)
-    fam.sigma^2 * variance
+    return fam.sigma^2 * variance
 end
 # Mean of the RESPONSE, E[Y | μ] — the centre the Pearson dispersion must
 # subtract.
@@ -58,13 +58,13 @@ end
 _family_mean(::GaussianLikelihood, mu) = mu
 _family_mean(::PoissonLikelihood, mu) = mu
 _family_mean(::NegativeBinomialLikelihood, mu) = mu
-_family_mean(::GammaLikelihood, mu) = max(abs(mu), 1e-6)
-_family_mean(fam::LogNormalLikelihood, mu) = max(abs(mu), 1e-6) * exp(0.5 * fam.sigma^2)
-_family_mean(fam::BinomialLikelihood, mu) = fam.n_trials * clamp(mu, 1e-6, 1.0 - 1e-6)
+_family_mean(::GammaLikelihood, mu) = max(abs(mu), 1.0e-6)
+_family_mean(fam::LogNormalLikelihood, mu) = max(abs(mu), 1.0e-6) * exp(0.5 * fam.sigma^2)
+_family_mean(fam::BinomialLikelihood, mu) = fam.n_trials * clamp(mu, 1.0e-6, 1.0 - 1.0e-6)
 _family_mean(::StudentTLikelihood, mu) = mu
 _family_mean(::CustomLikelihood, mu) = mu
 function _family_mean(fam::TruncatedNormalLikelihood, mu)
-    first(_truncated_normal_moments(fam, mu))
+    return first(_truncated_normal_moments(fam, mu))
 end
 
 function _variance_function(fam::CustomLikelihood, mu)
@@ -73,8 +73,9 @@ function _variance_function(fam::CustomLikelihood, mu)
     # kernels (e.g. Poisson: -∂²ℓ|_{y=μ} = 1/μ ⇒ V = μ); the old fixed
     # y = 0 gave y-dependent curvatures a wrong or degenerate answer.
     neg_d2l = -ForwardDiff.derivative(
-        μ -> ForwardDiff.derivative(μ2 -> fam.loglik_scalar(mu, μ2), μ), mu)
-    clamp(1.0 / max(neg_d2l, 1e-20), 1e-10, 1e10)
+        μ -> ForwardDiff.derivative(μ2 -> fam.loglik_scalar(mu, μ2), μ), mu
+    )
+    return clamp(1.0 / max(neg_d2l, 1.0e-20), 1.0e-10, 1.0e10)
 end
 
 # A truncated-normal location can legitimately be negative; reflecting it
@@ -91,9 +92,11 @@ _pearson_variance(fam::StudentTLikelihood, mu) = _variance_function(fam, mu)
 
 Build total penalty S^λ = Σ_k exp(ρ_k) S_k embedded in n_p × n_p.
 """
-function build_S_lambda(S_list::Vector{Matrix{Float64}},
-                        offsets::Vector{Int}, nknots_list::Vector{Int},
-                        rho::AbstractVector, n_p::Int)
+function build_S_lambda(
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        rho::AbstractVector, n_p::Int
+    )
     lambda = exp.(rho)
     S_lambda = zeros(n_p, n_p)
     for l in eachindex(rho)
@@ -103,7 +106,7 @@ function build_S_lambda(S_list::Vector{Matrix{Float64}},
             S_lambda[off + i, off + j] += lambda[l] * S_list[l][i, j]
         end
     end
-    S_lambda
+    return S_lambda
 end
 
 # ─── LAML objective ───────────────────────────────────────────────
@@ -131,13 +134,15 @@ exact derivative of this objective. Pure-spline problems are unaffected.
 
 Returns `(V, H, S_lambda, sigma2)`.
 """
-function laml_objective(family::AbstractLikelihood,
-                        beta::AbstractVector, J::AbstractMatrix,
-                        W_irls::AbstractVector, w_data::AbstractVector,
-                        y::AbstractVector, mu::AbstractVector,
-                        S_list::Vector{Matrix{Float64}},
-                        offsets::Vector{Int}, nknots_list::Vector{Int},
-                        rho::AbstractVector, n_p::Int)
+function laml_objective(
+        family::AbstractLikelihood,
+        beta::AbstractVector, J::AbstractMatrix,
+        W_irls::AbstractVector, w_data::AbstractVector,
+        y::AbstractVector, mu::AbstractVector,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        rho::AbstractVector, n_p::Int
+    )
     # n is the REML sample size and must count USABLE cells only (positive
     # weight, non-NaN datum) — masked cells carry no information, so
     # counting them inflates n_eff = n − Mp and biases σ̂² = (RSS+pen)/n_eff
@@ -165,7 +170,7 @@ function laml_objective(family::AbstractLikelihood,
     log_det_S_plus = 0.0
     for l in eachindex(S_list)
         log_det_S_plus += _rank_penalty(S_list[l]) * rho[l] +
-                          _log_det_plus(S_list[l])
+            _log_det_plus(S_list[l])
     end
     log_det_H = _log_det_pd(H)
 
@@ -233,7 +238,7 @@ function laml_objective(family::AbstractLikelihood,
         # exact only when the two coincide) silently became wrong by their
         # ratio.
         n_eff = max(n - Mp_eff, 1.0)
-        sigma2 = max((RSS + pen) / n_eff, 1e-30)
+        sigma2 = max((RSS + pen) / n_eff, 1.0e-30)
         V = -0.5 * n_eff * log(sigma2) + 0.5 * log_det_S_plus - 0.5 * log_det_H
     else
         ll = log_likelihood(family, y, mu, w_data)
@@ -241,7 +246,7 @@ function laml_objective(family::AbstractLikelihood,
         V = ll - 0.5 * pen + 0.5 * log_det_S_plus - 0.5 * log_det_H + 0.5 * Mp * log(2π)
     end
 
-    V, H, S_lambda, sigma2
+    return V, H, S_lambda, sigma2
 end
 
 # ─── LAML gradient ────────────────────────────────────────────────
@@ -255,17 +260,19 @@ Gradient ∂V/∂ρ_k.
 For Gaussian:  ∂V/∂ρ_k = -½ λ_k β̂'S_k β̂/σ̂² + ½ rank(S_k) - ½ tr(H⁻¹ λ_k S_k)
 For others:    ∂V/∂ρ_k = -½ λ_k β̂'S_k β̂ + ½ rank(S_k) - ½ tr(H⁻¹ λ_k S_k)
 """
-function _laml_objective_precomputed(family::AbstractLikelihood,
-                                     beta::AbstractVector,
-                                     JWJ::AbstractMatrix,
-                                     S_list::Vector{Matrix{Float64}},
-                                     offsets::Vector{Int},
-                                     nknots_list::Vector{Int},
-                                     ranks::Vector{Int},
-                                     log_det_plus_k::Vector{Float64},
-                                     rho::AbstractVector, n_p::Int,
-                                     n_eff::Float64, Mp::Int,
-                                     data_term::Float64)
+function _laml_objective_precomputed(
+        family::AbstractLikelihood,
+        beta::AbstractVector,
+        JWJ::AbstractMatrix,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int},
+        nknots_list::Vector{Int},
+        ranks::Vector{Int},
+        log_det_plus_k::Vector{Float64},
+        rho::AbstractVector, n_p::Int,
+        n_eff::Float64, Mp::Int,
+        data_term::Float64
+    )
     S_lambda = build_S_lambda(S_list, offsets, nknots_list, rho, n_p)
     H = JWJ + S_lambda
     pen = dot(beta, S_lambda * beta)
@@ -277,23 +284,25 @@ function _laml_objective_precomputed(family::AbstractLikelihood,
     log_det_H = _log_det_pd(H)
 
     if family isa GaussianLikelihood
-        sigma2 = max((data_term + pen) / n_eff, 1e-30)
+        sigma2 = max((data_term + pen) / n_eff, 1.0e-30)
         V = -0.5 * n_eff * log(sigma2) + 0.5 * log_det_S_plus - 0.5 * log_det_H
     else
         sigma2 = 1.0
         V = data_term - 0.5 * pen + 0.5 * log_det_S_plus - 0.5 * log_det_H + 0.5 * Mp * log(2π)
     end
-    V, H, S_lambda, sigma2
+    return V, H, S_lambda, sigma2
 end
 
-function laml_gradient(family::AbstractLikelihood,
-                       beta::AbstractVector,
-                       S_list::Vector{Matrix{Float64}},
-                       offsets::Vector{Int}, nknots_list::Vector{Int},
-                       rho::AbstractVector, n_p::Int,
-                       H::AbstractMatrix, sigma2::Float64;
-                       H_inv::Union{Nothing,AbstractMatrix}=nothing,
-                       ranks::Union{Nothing,Vector{Int}}=nothing)
+function laml_gradient(
+        family::AbstractLikelihood,
+        beta::AbstractVector,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        rho::AbstractVector, n_p::Int,
+        H::AbstractMatrix, sigma2::Float64;
+        H_inv::Union{Nothing, AbstractMatrix} = nothing,
+        ranks::Union{Nothing, Vector{Int}} = nothing
+    )
     m = length(rho)
     lambda = exp.(rho)
     grad = zeros(m)
@@ -303,7 +312,7 @@ function laml_gradient(family::AbstractLikelihood,
         nk = nknots_list[k]
         off = offsets[k]
 
-        beta_k = @view beta[off+1:off+nk]
+        beta_k = @view beta[(off + 1):(off + nk)]
         bSb = dot(beta_k, S_list[k] * beta_k)
         rk = ranks === nothing ? _rank_penalty(S_list[k]) : ranks[k]
 
@@ -321,7 +330,7 @@ function laml_gradient(family::AbstractLikelihood,
             grad[k] = -0.5 * lambda[k] * bSb + 0.5 * rk - 0.5 * tr_val
         end
     end
-    grad
+    return grad
 end
 
 # ─── LAML Hessian ─────────────────────────────────────────────────
@@ -334,13 +343,15 @@ Expected Hessian ∂²V/∂ρ_j∂ρ_k (Wood et al. approximation).
 Evaluated block-sparsely using O(m² nk³) active sub-blocks of `H⁻¹` instead
 of materializing dense `n_p × n_p` penalty blocks.
 """
-function laml_hessian(family::AbstractLikelihood,
-                      beta::AbstractVector,
-                      S_list::Vector{Matrix{Float64}},
-                      offsets::Vector{Int}, nknots_list::Vector{Int},
-                      rho::AbstractVector, n_p::Int,
-                      H::AbstractMatrix, sigma2::Float64;
-                      H_inv::Union{Nothing,AbstractMatrix}=nothing)
+function laml_hessian(
+        family::AbstractLikelihood,
+        beta::AbstractVector,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        rho::AbstractVector, n_p::Int,
+        H::AbstractMatrix, sigma2::Float64;
+        H_inv::Union{Nothing, AbstractMatrix} = nothing
+    )
     m = length(rho)
     lambda = exp.(rho)
     hess = zeros(m, m)
@@ -386,7 +397,7 @@ function laml_hessian(family::AbstractLikelihood,
             end
         end
     end
-    hess
+    return hess
 end
 
 # ─── Fellner-Schall + Newton solver ──────────────────────────────
@@ -419,17 +430,21 @@ Returns `(lambda, edf)` where lambda[k] are the smoothing parameters.
 # Exact implicit-derivative Newton Hessian (Wood 2011, Theorem 1) when β̂(ρ)
 # is re-solved at each ρ: adds the ∂β̂/∂ρ = −H⁻¹(λ_j S_j β̂) and (for Gaussian)
 # profiled ∂σ̂²/∂ρ_j = (λ_j β̂'S_j β̂)/n_eff curvature terms to the frozen-β Hessian.
-function _laml_newton_hessian(family::AbstractLikelihood,
-                              beta::AbstractVector,
-                              S_list::Vector{Matrix{Float64}},
-                              offsets::Vector{Int}, nknots_list::Vector{Int},
-                              rho::AbstractVector, n_p::Int,
-                              H::AbstractMatrix, sigma2::Float64,
-                              n_eff::Float64;
-                              H_inv::Union{Nothing,AbstractMatrix}=nothing)
+function _laml_newton_hessian(
+        family::AbstractLikelihood,
+        beta::AbstractVector,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        rho::AbstractVector, n_p::Int,
+        H::AbstractMatrix, sigma2::Float64,
+        n_eff::Float64;
+        H_inv::Union{Nothing, AbstractMatrix} = nothing
+    )
     Hi = H_inv === nothing ? _safe_inv(H) : H_inv
-    hess = laml_hessian(family, beta, S_list, offsets, nknots_list, rho, n_p,
-                        H, sigma2; H_inv=Hi)
+    hess = laml_hessian(
+        family, beta, S_list, offsets, nknots_list, rho, n_p,
+        H, sigma2; H_inv = Hi
+    )
     m = length(rho)
     lambda = exp.(rho)
     # g_k = λ_k S_k β̂ (embedded in ℝ^{n_p}, nonzero only on block k)
@@ -452,30 +467,32 @@ function _laml_newton_hessian(family::AbstractLikelihood,
             # Implicit ∂β̂/∂ρ term: + (1/σ̂²) g_jᵀ H⁻¹[rj, rk] g_k
             imp_beta = scale_inv * dot(g_vecs[j], @view(Hi[rj, rk]) * g_vecs[k])
             imp_sig = family isa GaussianLikelihood ?
-                      (0.5 / (n_eff * sigma2^2)) * lam_bSb[j] * lam_bSb[k] : 0.0
+                (0.5 / (n_eff * sigma2^2)) * lam_bSb[j] * lam_bSb[k] : 0.0
             hess[j, k] += imp_beta + imp_sig
             if j != k
                 hess[k, j] = hess[j, k]
             end
         end
     end
-    hess
+    return hess
 end
 
-function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
-                                   w_data::AbstractVector,
-                                   y::AbstractVector, mu::AbstractVector,
-                                   beta::AbstractVector,
-                                   S_list::Vector{Matrix{Float64}},
-                                   offsets::Vector{Int}, nknots_list::Vector{Int},
-                                   n_p::Int;
-                                   family::AbstractLikelihood=GaussianLikelihood(),
-                                   rho_init::Union{Nothing,Vector{Float64}}=nothing,
-                                   sigma2_max::Float64=Inf,
-                                   maxiter::Int=50, tol::Float64=1e-6,
-                                   criterion::Symbol=:working,
-                                   fixed_mask::Union{Nothing,AbstractVector{Bool}}=nothing,
-                                   verbose::Bool=false)
+function estimate_smoothing_params(
+        J::AbstractMatrix, W_irls::AbstractVector,
+        w_data::AbstractVector,
+        y::AbstractVector, mu::AbstractVector,
+        beta::AbstractVector,
+        S_list::Vector{Matrix{Float64}},
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        n_p::Int;
+        family::AbstractLikelihood = GaussianLikelihood(),
+        rho_init::Union{Nothing, Vector{Float64}} = nothing,
+        sigma2_max::Float64 = Inf,
+        maxiter::Int = 50, tol::Float64 = 1.0e-6,
+        criterion::Symbol = :working,
+        fixed_mask::Union{Nothing, AbstractVector{Bool}} = nothing,
+        verbose::Bool = false
+    )
     m = length(S_list)
     # USABLE-cell count, not `length(y)` — see the note in `laml_objective`.
     # The two functions must agree exactly: `laml_objective` computes the
@@ -508,7 +525,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
     end
 
     if verbose
-        println("LAML init: ρ = ", round.(rho, digits=3))
+        println("LAML init: ρ = ", round.(rho, digits = 3))
     end
 
     ranks = [_rank_penalty(S_list[k]) for k in 1:m]
@@ -529,12 +546,12 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
     # message about an unidentified σ̂².
     if family isa GaussianLikelihood && Mp_eff >= n
         @warn "LAML: the unpenalized (fixed-effect) part of the model has " *
-              "rank $(Mp_eff) ≥ n = $n data points, so the restricted " *
-              "residual degrees of freedom are exhausted and the REML " *
-              "scale denominator is held at its floor of 1. σ̂² is NOT " *
-              "identified here and the resulting smoothing parameters are " *
-              "not trustworthy; reduce the number of unpenalized " *
-              "parameters, add data, or set penalty_weight > 0." maxlog=1
+            "rank $(Mp_eff) ≥ n = $n data points, so the restricted " *
+            "residual degrees of freedom are exhausted and the REML " *
+            "scale denominator is held at its floor of 1. σ̂² is NOT " *
+            "identified here and the resulting smoothing parameters are " *
+            "not trustworthy; reduce the number of unpenalized " *
+            "parameters, add data, or set penalty_weight > 0." maxlog = 1
     end
 
     # ─── Phase 1: Fellner-Schall ────────────────────────────────
@@ -600,7 +617,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
             pen = dot(beta_fs, S_lambda * beta_fs)
             # Restricted dof n − Mp_eff, the SAME constant the Newton-phase
             # objective uses (see `laml_objective`).
-            profiled = max((RSS + pen) / n_eff, 1e-30)   # REML scale
+            profiled = max((RSS + pen) / n_eff, 1.0e-30)   # REML scale
             min(profiled, sigma2_max)
         elseif criterion === :laplace
             min(1.0, sigma2_max)
@@ -613,7 +630,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
                 # MEAN. Identity for every family but `TruncatedNormal`
                 # (see `_family_mean`), where μ is the latent location.
                 pearson += w_data[i] * (y[i] - _family_mean(family, mu[i]))^2 /
-                           max(_pearson_variance(family, mu[i]), 1e-10)
+                    max(_pearson_variance(family, mu[i]), 1.0e-10)
             end
             phi = max(pearson / max(n - sum(ranks), 1), 1.0)
             min(phi, sigma2_max)
@@ -626,7 +643,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
             end
             nk = nknots_list[k]
             off = offsets[k]
-            beta_k = @view beta_fs[off+1:off+nk]
+            beta_k = @view beta_fs[(off + 1):(off + nk)]
             bSb = dot(beta_k, S_list[k] * beta_k)
 
             # τ_k = λ_k tr(H⁻¹ S_k)
@@ -785,7 +802,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
             # ...)`, `r <- a/pmax(tiny, bSb)` — and so also declines the 0/∞
             # step, and Wood left `## NOTE: double check scaling here` on
             # `efsudr`'s φ line.
-            lambda_new = if bSb > 1e-30
+            lambda_new = if bSb > 1.0e-30
                 if edf_k > 0
                     lam_fs = sigma2 * edf_k / bSb
                     # mgcv's `r[!is.finite(r)] <- 1e6` guards the same hole
@@ -802,7 +819,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
             end
             lambda_new = clamp(lambda_new, exp(RHO_MIN), exp(RHO_MAX))
 
-            if abs(log(lambda_new) - log(max(lambda[k], 1e-30))) > tol
+            if abs(log(lambda_new) - log(max(lambda[k], 1.0e-30))) > tol
                 all_converged = false
             end
             lambda[k] = lambda_new
@@ -810,12 +827,16 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
 
         if verbose && (fs_iter <= 5 || fs_iter % 10 == 0 || all_converged)
             sigma_str = family isa GaussianLikelihood ? @sprintf(" σ̂²=%.3e", sigma2) : ""
-            println("LAML-FS iter $fs_iter:$sigma_str λ = ",
-                    [round(l, sigdigits=4) for l in lambda])
+            println(
+                "LAML-FS iter $fs_iter:$sigma_str λ = ",
+                [round(l, sigdigits = 4) for l in lambda]
+            )
         end
 
         if all_converged
-            if verbose; println("LAML-FS converged at iteration $fs_iter"); end
+            if verbose
+                println("LAML-FS converged at iteration $fs_iter")
+            end
             break
         end
     end
@@ -834,7 +855,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
     MAX_STEP = 5.0
     V_prev = -Inf
     n_newton = (family isa GaussianLikelihood || criterion === :laplace) ?
-               max(0, maxiter - n_fs) : 0
+        max(0, maxiter - n_fs) : 0
 
     # The objective must be evaluated at the SAME coefficients β̂_fs as its
     # penalty term: passing the stale outer-loop μ paired the data term at
@@ -863,7 +884,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
         ef = eigen(Symmetric(S_list[k]))
         Q[rk, rk] .= ef.vectors
         dmax = maximum(abs, ef.values)
-        dtol = max(1e-10 * dmax, 1e-14)
+        dtol = max(1.0e-10 * dmax, 1.0e-14)
         dk = Float64[v > dtol ? v : 0.0 for v in ef.values]
         d_blocks[k] = dk
         s_ld = 0.0
@@ -891,9 +912,9 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
         @inbounds for i in 1:n_p
             H_Q[i, i] += w_lam[i]
         end
-        Hs, d_sqrt = _equilibrate_pd(H_Q; rel_ridge=0.0)
+        Hs, d_sqrt = _equilibrate_pd(H_Q; rel_ridge = 0.0)
         log_scale = 2.0 * sum(log, d_sqrt)
-        C = cholesky(Symmetric(Hs), check=false)
+        C = cholesky(Symmetric(Hs), check = false)
         Hs_inv = nothing
         ld_s = 0.0
         if issuccess(C)
@@ -902,7 +923,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
         else
             ef_h = eigen(Symmetric(Hs))
             emax = maximum(abs, ef_h.values)
-            etol = max(1e-10 * emax, 1e-12)
+            etol = max(1.0e-10 * emax, 1.0e-12)
             pos = filter(e -> e > etol, ef_h.values)
             ld_s = isempty(pos) ? 0.0 : sum(log, pos)
             inv_vals = Float64[v > etol ? 1.0 / v : 0.0 for v in ef_h.values]
@@ -955,20 +976,22 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
                 lds += ranks[l] * rho_cand[l] + log_det_plus_k[l]
             end
             if family isa GaussianLikelihood
-                sig2_c = max((dt_c + pen_c) / n_eff, 1e-30)
+                sig2_c = max((dt_c + pen_c) / n_eff, 1.0e-30)
                 V_c = -0.5 * n_eff * log(sig2_c) + 0.5 * lds - 0.5 * ldH
             else
                 sig2_c = 1.0
                 V_c = dt_c - 0.5 * pen_c + 0.5 * lds - 0.5 * ldH + 0.5 * Mp_raw * log(2π)
             end
-            V_c, HQi, w_lam, beta_Q, pen_blocks, sig2_c
+            return V_c, HQi, w_lam, beta_Q, pen_blocks, sig2_c
         end
 
         for iter in 1:min(n_newton, 20)
             isempty(free_idx) && break
             V, HQi, w_lam, beta_Q, pen_blocks, sigma2 = _eval_working_V(rho)
             if !isfinite(V)
-                if verbose; println("LAML-Newton: non-finite V, stopping"); end
+                if verbose
+                    println("LAML-Newton: non-finite V, stopping")
+                end
                 break
             end
 
@@ -1032,20 +1055,28 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
             hess = hess_full[free_idx, free_idx]
 
             if verbose
-                println("LAML-Newton iter $iter: V=$(@sprintf("%.6e", V)) " *
-                        "|grad|=$(@sprintf("%.3e", norm(grad)))")
+                println(
+                    "LAML-Newton iter $iter: V=$(@sprintf("%.6e", V)) " *
+                        "|grad|=$(@sprintf("%.3e", norm(grad)))"
+                )
             end
 
-            if norm(grad) < tol; break; end
-            if iter > 1 && abs(V - V_prev) < tol * max(1.0, abs(V)); break; end
+            if norm(grad) < tol
+                break
+            end
+            if iter > 1 && abs(V - V_prev) < tol * max(1.0, abs(V))
+                break
+            end
             V_prev = V
 
             # Regularized Newton step on free coordinates
             neg_hess = -hess
             min_eig = minimum(eigvals(Symmetric(neg_hess)))
-            if min_eig < 1e-8
-                ridge = max(1e-8 - min_eig, 1e-6 * norm(neg_hess))
-                for i in eachindex(free_idx); neg_hess[i, i] += ridge; end
+            if min_eig < 1.0e-8
+                ridge = max(1.0e-8 - min_eig, 1.0e-6 * norm(neg_hess))
+                for i in eachindex(free_idx)
+                    neg_hess[i, i] += ridge
+                end
             end
 
             delta_free = try
@@ -1062,16 +1093,28 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
             # Line search with re-solved working β̂(ρ_new)
             step = 1.0
             rho_new = clamp.(rho .+ step .* delta, RHO_MIN, RHO_MAX)
-            V_new = try; first(_eval_working_V(rho_new)); catch; -Inf end
-
-            for _ in 1:20
-                if isfinite(V_new) && V_new >= V; break; end
-                step *= 0.5
-                rho_new = clamp.(rho .+ step .* delta, RHO_MIN, RHO_MAX)
-                V_new = try; first(_eval_working_V(rho_new)); catch; -Inf end
+            V_new = try
+                first(_eval_working_V(rho_new))
+            catch
+                -Inf
             end
 
-            if !isfinite(V_new) || V_new < V; break; end
+            for _ in 1:20
+                if isfinite(V_new) && V_new >= V
+                    break
+                end
+                step *= 0.5
+                rho_new = clamp.(rho .+ step .* delta, RHO_MIN, RHO_MAX)
+                V_new = try
+                    first(_eval_working_V(rho_new))
+                catch
+                    -Inf
+                end
+            end
+
+            if !isfinite(V_new) || V_new < V
+                break
+            end
             rho .= rho_new
         end
     end
@@ -1085,7 +1128,7 @@ function estimate_smoothing_params(J::AbstractMatrix, W_irls::AbstractVector,
         edf += HQi_final[i, j] * A_Q[j, i]
     end
 
-    theta, edf
+    return theta, edf
 end
 
 # ─── Helper functions ─────────────────────────────────────────────
@@ -1100,13 +1143,15 @@ parameters (the `np < 3` gate in the default `penalty_blocks` method), plus
 any local indices a multi-block `penalty_blocks` type leaves outside every
 declared range. Returns an empty vector for pure-spline problems.
 """
-function _unpenalized_indices(offsets::Vector{Int}, nknots_list::Vector{Int},
-                              n_p::Int)
+function _unpenalized_indices(
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        n_p::Int
+    )
     covered = falses(n_p)
     for l in eachindex(offsets)
-        covered[offsets[l]+1:offsets[l]+nknots_list[l]] .= true
+        covered[(offsets[l] + 1):(offsets[l] + nknots_list[l])] .= true
     end
-    findall(!, covered)
+    return findall(!, covered)
 end
 
 """
@@ -1129,9 +1174,11 @@ Being a function of the design and the IRLS weights only, it does NOT depend
 on ρ; `laml_gradient` is therefore the exact derivative of the objective that
 uses it.
 """
-function _restricted_dof_Mp(J::AbstractMatrix, W_irls::AbstractVector,
-                            offsets::Vector{Int}, nknots_list::Vector{Int},
-                            n_p::Int, total_rank::Int)
+function _restricted_dof_Mp(
+        J::AbstractMatrix, W_irls::AbstractVector,
+        offsets::Vector{Int}, nknots_list::Vector{Int},
+        n_p::Int, total_rank::Int
+    )
     unpen = _unpenalized_indices(offsets, nknots_list, n_p)
     isempty(unpen) && return n_p - total_rank
     Mp_null = (n_p - length(unpen)) - total_rank
@@ -1141,15 +1188,15 @@ function _restricted_dof_Mp(J::AbstractMatrix, W_irls::AbstractVector,
     catch
         length(unpen)
     end
-    Mp_null + rank_U
+    return Mp_null + rank_U
 end
 
 """Log of product of positive eigenvalues of symmetric matrix."""
 function _log_det_plus(S::AbstractMatrix)
     evals = eigvals(Symmetric(S))
-    tol = max(1e-10 * maximum(abs.(evals)), 1e-14)
+    tol = max(1.0e-10 * maximum(abs.(evals)), 1.0e-14)
     pos = filter(e -> e > tol, evals)
-    isempty(pos) ? 0.0 : sum(log, pos)
+    return isempty(pos) ? 0.0 : sum(log, pos)
 end
 
 """
@@ -1160,7 +1207,7 @@ so that `H_scaled = D⁻¹ H D⁻¹ + rel_ridge * I` has unit diagonal scale.
 Prevents an O(1e14) heavily-penalized smooth block from contaminating O(1)
 blocks via an isotropic `1e-10 * maximum(diag(H))` ridge.
 """
-function _equilibrate_pd(H::AbstractMatrix; rel_ridge::Float64=1e-12)
+function _equilibrate_pd(H::AbstractMatrix; rel_ridge::Float64 = 1.0e-12)
     n = size(H, 1)
     d_sqrt = Vector{Float64}(undef, n)
     @inbounds for i in 1:n
@@ -1168,7 +1215,7 @@ function _equilibrate_pd(H::AbstractMatrix; rel_ridge::Float64=1e-12)
         # Leave dead/zero diagonal columns unscaled (1.0) so rank-deficient
         # unpenalized blocks (e.g. inactive NN weights) are never amplified by
         # 1/1e-15 into O(1e14) roundoff blowups in `_safe_inv`.
-        d_sqrt[i] = hii > 1e-14 ? sqrt(hii) : 1.0
+        d_sqrt[i] = hii > 1.0e-14 ? sqrt(hii) : 1.0
     end
     Hs = Matrix{Float64}(undef, n, n)
     @inbounds for j in 1:n
@@ -1187,40 +1234,40 @@ function _log_det_pd(H::AbstractMatrix)
     n == 0 && return 0.0
     # Try unridged equilibrated Cholesky FIRST (Wood 2011): preserves small
     # spline null-space eigenvalues when λ_k ~ 1e12 without inflating log|H|.
-    Hs, d_sqrt = _equilibrate_pd(H; rel_ridge=0.0)
+    Hs, d_sqrt = _equilibrate_pd(H; rel_ridge = 0.0)
     log_scale = 2.0 * sum(log, d_sqrt)
-    C = cholesky(Symmetric(Hs), check=false)
+    C = cholesky(Symmetric(Hs), check = false)
     if issuccess(C)
         return log_scale + 2.0 * sum(log, diag(C.U))
     end
-    for rr in (1e-14, 1e-12, 1e-10, 1e-8)
+    for rr in (1.0e-14, 1.0e-12, 1.0e-10, 1.0e-8)
         Hs2 = copy(Hs)
         @inbounds for i in 1:n
             Hs2[i, i] += rr
         end
-        C2 = cholesky(Symmetric(Hs2), check=false)
+        C2 = cholesky(Symmetric(Hs2), check = false)
         if issuccess(C2)
             return log_scale + 2.0 * sum(log, diag(C2.U))
         end
     end
     evals = eigvals(Symmetric(Hs))
     pos = filter(e -> e > 0, evals)
-    log_scale + (isempty(pos) ? 0.0 : sum(log, pos))
+    return log_scale + (isempty(pos) ? 0.0 : sum(log, pos))
 end
 
 """Rank of a penalty matrix (number of positive eigenvalues)."""
 function _rank_penalty(S::AbstractMatrix)
     evals = eigvals(Symmetric(S))
-    tol = max(1e-10 * maximum(abs.(evals)), 1e-14)
-    count(e -> e > tol, evals)
+    tol = max(1.0e-10 * maximum(abs.(evals)), 1.0e-14)
+    return count(e -> e > tol, evals)
 end
 
 """Safe matrix inverse via diagonally equilibrated Cholesky with eigendecomp pseudoinverse fallback."""
 function _safe_inv(H::AbstractMatrix)
     n = size(H, 1)
     n == 0 && return zeros(0, 0)
-    Hs, d_sqrt = _equilibrate_pd(H; rel_ridge=0.0)
-    C = cholesky(Symmetric(Hs), check=false)
+    Hs, d_sqrt = _equilibrate_pd(H; rel_ridge = 0.0)
+    C = cholesky(Symmetric(Hs), check = false)
     Hs_inv = if issuccess(C)
         inv(C)
     else
@@ -1230,7 +1277,7 @@ function _safe_inv(H::AbstractMatrix)
         # roundoff noise by a 1e-14 ridge.
         ef = eigen(Symmetric(Hs))
         emax = maximum(abs, ef.values)
-        etol = max(1e-10 * emax, 1e-12)
+        etol = max(1.0e-10 * emax, 1.0e-12)
         inv_vals = Float64[v > etol ? 1.0 / v : 0.0 for v in ef.values]
         ef.vectors * Diagonal(inv_vals) * ef.vectors'
     end

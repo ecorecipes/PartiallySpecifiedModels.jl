@@ -41,9 +41,9 @@ function _run_selected_legacy_testsets(path, pattern::Regex)
         isempty(selected) && error("no legacy testsets match $pattern")
         println("Selected legacy testsets: ", join(selected, "; "))
         flush(stdout)
-        Expr(:macrocall, expr.args[1:end-1]..., Expr(:block, kept...))
+        return Expr(:macrocall, expr.args[1:(end - 1)]..., Expr(:block, kept...))
     end
     Base.include(select, @__MODULE__, path)
     started && found_root || error("legacy testset root was not found")
-    selected
+    return selected
 end

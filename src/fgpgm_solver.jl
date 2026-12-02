@@ -45,21 +45,23 @@ observation noise over one lengthscale — the same correction ODIN
 applies, without which the ODE expert dwarfs the data expert and the
 states abandon the data to satisfy `f = Dx̃` exactly.
 """
-function _fgpgm_state_matrices(times::Vector{Float64}, σ²::Float64,
-                               ℓ::Float64, σn²::Float64, γ_user::Float64,
-                               kernel::Symbol=:rbf)
+function _fgpgm_state_matrices(
+        times::Vector{Float64}, σ²::Float64,
+        ℓ::Float64, σn²::Float64, γ_user::Float64,
+        kernel::Symbol = :rbf
+    )
     K, dK, d2K = _gp_kernel_with_derivs(times, σ², ℓ, kernel)
     # Noiseless GP Grams can be ill-conditioned; regularize with a small
     # jitter before factorizing (ODIN/AGM convention).
-    jitter = 1e-6 * σ²
+    jitter = 1.0e-6 * σ²
     C = cholesky(Symmetric(K + jitter * I))
     Cinv = Matrix(inv(C))
     L = Matrix(C.L)
     D = dK * Cinv
-    γ = γ_user + σn² / ℓ^2 + 1e-10
+    γ = γ_user + σn² / ℓ^2 + 1.0e-10
     A = d2K - dK * (C \ dK') + γ * I
     Λinv = Matrix(inv(cholesky(Symmetric(0.5 * (A + A')))))
-    Cinv, L, D, Λinv
+    return Cinv, L, D, Λinv
 end
 
 """
@@ -116,13 +118,17 @@ sampler has no stopping criterion, so judge it by the R̂/ESS of
 `convergence.chains` and the acceptance rates.
 """
 function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
-    _validate_problem(prob, "FGPGMSolver"; require_continuous=true,
-                      reject_delays=true)
+    _validate_problem(
+        prob, "FGPGMSolver"; require_continuous = true,
+        reject_delays = true
+    )
     _require_gaussian_likelihood(prob, "FGPGMSolver")
-    any(a -> a isa Union{NeuralApproximator,KANApproximator}, prob.approximators) &&
-        error("FGPGMSolver does not support NeuralApproximator or KANApproximator (random-walk " *
-              "Metropolis over network weights does not mix); use " *
-              "AdamSolver or MultipleShootingSolver.")
+    any(a -> a isa Union{NeuralApproximator, KANApproximator}, prob.approximators) &&
+        error(
+        "FGPGMSolver does not support NeuralApproximator or KANApproximator (random-walk " *
+            "Metropolis over network weights does not mix); use " *
+            "AdamSolver or MultipleShootingSolver."
+    )
     verbose = alg.verbose
 
     times = Float64.(prob.data_times)
@@ -137,7 +143,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
     # rng_seed convention (AGM/BNG/MCMCSolver): the sampler owns its
     # stream; a fixed seed never touches the global RNG.
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
 
     if verbose
         println("FGPGMSolver: $n_obs observed states, $n_times time points")
@@ -162,8 +168,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
         # columns enter only the data term.
         jc = obs_of_state[sk][1]
         keep_k = usable_rows(prob, jc)
-        isempty(keep_k) && error("FGPGMSolver: observation column $jc is " *
-            "entirely masked; state $sk has no usable data.")
+        isempty(keep_k) && error(
+            "FGPGMSolver: observation column $jc is " *
+                "entirely masked; state $sk has no usable data."
+        )
         y_k = Float64.(prob.data_values[keep_k, jc])
         m_center[sk] = mean(y_k)
         yc = y_k .- m_center[sk]
@@ -172,10 +180,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
             # (ODIN convention).
             (alg.gp_variance, alg.gp_lengthscale, 0.01 * alg.gp_variance)
         else
-            optimize_gp_hyperparams(times[keep_k], yc, alg.kernel; verbose=verbose)
+            optimize_gp_hyperparams(times[keep_k], yc, alg.kernel; verbose = verbose)
         end
         alg.obs_sigma !== nothing && (σn² = alg.obs_sigma^2)
-        hyper[sk] = (σ²=σ², ℓ=ℓ, σn²=σn², observed=true)
+        hyper[sk] = (σ² = σ², ℓ = ℓ, σn² = σn², observed = true)
         data_w[sk] = 1.0 / σn²
         Cinv[sk], Lp[sk], D[sk], Λinv[sk] =
             _fgpgm_state_matrices(times, σ², ℓ, σn², alg.gamma, alg.kernel)
@@ -184,12 +192,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
         K_full, _, _ = _gp_kernel_with_derivs(times, σ², ℓ, alg.kernel)
         if length(keep_k) == n_times
             x_init[:, sk] = m_center[sk] .+
-                            K_full * (cholesky(Symmetric(K_full + σn² * I)) \ yc)
+                K_full * (cholesky(Symmetric(K_full + σn² * I)) \ yc)
         else
             K_cross = K_full[:, keep_k]
             K_kk = K_full[keep_k, keep_k]
             x_init[:, sk] = m_center[sk] .+
-                            K_cross * (cholesky(Symmetric(K_kk + σn² * I)) \ yc)
+                K_cross * (cholesky(Symmetric(K_kk + σn² * I)) \ yc)
         end
     end
 
@@ -203,7 +211,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
         for k in 1:n_vars
             haskey(obs_of_state, k) && continue
             m_center[k] = u0_vec[k]
-            hyper[k] = (σ²=σ²_bar, ℓ=ℓ_bar, σn²=σn²_bar, observed=false)
+            hyper[k] = (σ² = σ²_bar, ℓ = ℓ_bar, σn² = σn²_bar, observed = false)
             Cinv[k], Lp[k], D[k], Λinv[k] =
                 _fgpgm_state_matrices(times, σ²_bar, ℓ_bar, σn²_bar, alg.gamma, alg.kernel)
             x_init[:, k] .= u0_vec[k]
@@ -219,10 +227,14 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
     penalties, offsets, _ = _build_penalty_info(prob)
 
     # Usable rows per observation column, precomputed for the data term.
-    data_rows = Dict{Int, Vector{Int}}(j => usable_rows(prob, j)
-                                       for j in 1:n_obs)
-    any(!isempty, values(data_rows)) || error("FGPGMSolver: every " *
-        "observation is masked; there is nothing to fit.")
+    data_rows = Dict{Int, Vector{Int}}(
+        j => usable_rows(prob, j)
+            for j in 1:n_obs
+    )
+    any(!isempty, values(data_rows)) || error(
+        "FGPGMSolver: every " *
+            "observation is masked; there is nothing to fit."
+    )
 
     # ── The joint log-density log p(X, θ | y) (up to a constant) ────
     function fgpgm_logdens(X::Matrix{Float64}, β::Vector{Float64})
@@ -249,7 +261,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
                     rows = data_rows[j]
                     if length(rows) == n_times
                         lp -= 0.5 * data_w[k] *
-                              sum(abs2, @view(prob.data_values[:, j]) .- @view(X[:, k]))
+                            sum(abs2, @view(prob.data_values[:, j]) .- @view(X[:, k]))
                     else
                         acc = 0.0
                         for i in rows
@@ -264,20 +276,22 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
         # quadratic forms scaled by prior_scale, plus a broad ridge.
         for (S, off) in zip(penalties, offsets)
             np = size(S, 1)
-            bk = @view β[off+1:off+np]
+            bk = @view β[(off + 1):(off + np)]
             lp -= 0.5 / alg.prior_scale * dot(bk, S * bk)
         end
         lp -= 0.5 / (100.0 * alg.prior_scale) * dot(β, β)
-        isfinite(lp) ? lp : -Inf
+        return isfinite(lp) ? lp : -Inf
     end
 
     X = copy(x_init)
     lp_cur = fgpgm_logdens(X, beta)
     isfinite(lp_cur) ||
-        error("FGPGMSolver: the target density is not finite at the " *
-              "initial state — the dynamics return non-finite values on " *
-              "the GP-smoothed trajectory. Check the dynamics/approximator " *
-              "domains.")
+        error(
+        "FGPGMSolver: the target density is not finite at the " *
+            "initial state — the dynamics return non-finite values on " *
+            "the GP-smoothed trajectory. Check the dynamics/approximator " *
+            "domains."
+    )
 
     # ── Stage 2: Metropolis-within-Gibbs over (X, θ) ────────────────
     n_total = alg.n_warmup + alg.n_samples
@@ -314,9 +328,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
     X_mean = zeros(n_times, n_vars)
 
     if verbose
-        println("  Metropolis-within-Gibbs: $n_total sweeps " *
+        println(
+            "  Metropolis-within-Gibbs: $n_total sweeps " *
                 "($(alg.n_warmup) warmup), $n_vars state blocks + " *
-                "$n_beta θ parameters")
+                "$n_beta θ parameters"
+        )
     end
 
     for sweep in 1:n_total
@@ -329,7 +345,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
             if log(rand(rng)) < lp_p - lp_cur
                 X = Xp; lp_cur = lp_p
                 adapting ? (sx[k] *= exp(adapt_rate * (1 - alg.target_accept))) :
-                           (acc_x[k] += 1)
+                    (acc_x[k] += 1)
             else
                 adapting && (sx[k] *= exp(-adapt_rate * alg.target_accept))
             end
@@ -341,7 +357,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
         if log(rand(rng)) < lp_p - lp_cur
             beta = bp; lp_cur = lp_p
             adapting ? (st *= exp(adapt_rate * (1 - alg.target_accept))) :
-                       (acc_t += 1)
+                (acc_t += 1)
         else
             adapting && (st *= exp(-adapt_rate * alg.target_accept))
         end
@@ -354,7 +370,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
             th_m2 .+= d_old * (beta .- th_mean)'
             if n_th >= cov_min_draws && n_th % 10 == 0
                 Σθ = th_m2 ./ (n_th - 1)
-                ridge = 1e-6 * tr(Σθ) / n_beta + 1e-12          # relative ridge
+                ridge = 1.0e-6 * tr(Σθ) / n_beta + 1.0e-12          # relative ridge
                 for i in 1:n_beta
                     Σθ[i, i] += ridge
                 end
@@ -378,17 +394,21 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
             X_mean .+= X
         end
         if verbose && sweep % max(1, n_total ÷ 10) == 0
-            println("  sweep $sweep/$n_total  log p = " *
-                    "$(round(lp_cur, sigdigits=6))")
+            println(
+                "  sweep $sweep/$n_total  log p = " *
+                    "$(round(lp_cur, sigdigits = 6))"
+            )
         end
     end
     X_mean ./= alg.n_samples
-    beta_mean = vec(mean(beta_samples, dims=1))
-    accept_rates = (x=acc_x ./ max.(tot_x, 1.0), theta=acc_t / max(tot_t, 1.0))
+    beta_mean = vec(mean(beta_samples, dims = 1))
+    accept_rates = (x = acc_x ./ max.(tot_x, 1.0), theta = acc_t / max(tot_t, 1.0))
 
     if verbose
-        println("  acceptance (post-warmup): X=$(round.(accept_rates.x, digits=2)) " *
-                "θ=$(round(accept_rates.theta, digits=2))")
+        println(
+            "  acceptance (post-warmup): X=$(round.(accept_rates.x, digits = 2)) " *
+                "θ=$(round(accept_rates.theta, digits = 2))"
+        )
     end
 
     # ── Build solution from the posterior means ─────────────────────
@@ -410,7 +430,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = beta_mean[offset+1:offset+np]
+        params_k = beta_mean[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
         push!(ca_entries, approx.name => params_k)
@@ -424,13 +444,17 @@ function SciMLBase.solve(prob::PSMProblem, alg::FGPGMSolver)
     # A fixed-budget sampler has no stopping criterion: reporting
     # converged=true would be a fabrication (MagiSolver convention).
     # Judge the run by convergence.chains (R̂/ESS) and accept_rates.
-    PSMSolution(params, objective, data_loss, Float64(n_beta), Float64[],
-                pred, Float64.(prob.data_values),
-                Float64.(prob.data_times), uf_evals,
-                (method=:fgpgm, sampler=:metropolis_within_gibbs,
-                 chains=chains, beta_samples=beta_samples,
-                 state_mean=X_mean,
-                 gp_hyperparams=[hyper[k] for k in 1:n_vars],
-                 accept_rates=accept_rates,
-                 converged=false, reason=:maxiters, iterations=n_total))
+    return PSMSolution(
+        params, objective, data_loss, Float64(n_beta), Float64[],
+        pred, Float64.(prob.data_values),
+        Float64.(prob.data_times), uf_evals,
+        (
+            method = :fgpgm, sampler = :metropolis_within_gibbs,
+            chains = chains, beta_samples = beta_samples,
+            state_mean = X_mean,
+            gp_hyperparams = [hyper[k] for k in 1:n_vars],
+            accept_rates = accept_rates,
+            converged = false, reason = :maxiters, iterations = n_total,
+        )
+    )
 end

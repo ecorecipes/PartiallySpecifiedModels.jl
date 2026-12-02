@@ -37,7 +37,7 @@ function sync_tutorials()
     out = joinpath(@__DIR__, "src", "tutorials")
     rm(out; recursive = true, force = true)
     mkpath(out)
-    pages = Pair{String,String}[]
+    pages = Pair{String, String}[]
     for d in sort(filter(d -> occursin(r"^\d+_", d) && isfile(joinpath(vig, d, d * ".md")), readdir(vig)))
         text = documenter_markdown(read(joinpath(vig, d, d * ".md"), String))
         write(joinpath(out, d * ".md"), text)

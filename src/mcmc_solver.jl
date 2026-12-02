@@ -25,7 +25,7 @@ struct PSMLogDensity
 end
 
 function LogDensityProblems.capabilities(::Type{PSMLogDensity})
-    LogDensityProblems.LogDensityOrder{0}()
+    return LogDensityProblems.LogDensityOrder{0}()
 end
 
 function LogDensityProblems.dimension(ld::PSMLogDensity)
@@ -35,18 +35,20 @@ function LogDensityProblems.dimension(ld::PSMLogDensity)
     if ld.obs_sigma === nothing && ld.prob.likelihood isa GaussianLikelihood
         d += 1
     end
-    if ld.sample_smoothing; d += ld.n_smooths; end
-    d
+    if ld.sample_smoothing
+        d += ld.n_smooths
+    end
+    return d
 end
 
-function LogDensityProblems.logdensity(ld::PSMLogDensity, theta)
+function LogDensityProblems.logdensity(ld::PSMLogDensity, theta::AbstractVector{<:Real})
     try
         return _psm_logdensity(ld, theta)
     catch e
         # A numerical failure inside the user dynamics should reject the
         # proposal, not abort the whole chain.
         _is_program_error(e) && rethrow()
-        return eltype(theta)(-1e20)
+        return eltype(theta)(-1.0e20)
     end
 end
 
@@ -77,7 +79,7 @@ function _psm_logdensity(ld::PSMLogDensity, theta)
     end
 
     if ld.sample_smoothing && ld.n_smooths > 0
-        log_lambdas = theta[idx+1:idx+ld.n_smooths]
+        log_lambdas = theta[(idx + 1):(idx + ld.n_smooths)]
     else
         log_lambdas = nothing
     end
@@ -101,7 +103,7 @@ function _psm_logdensity(ld::PSMLogDensity, theta)
     # `r(5.0)`, `objective`, `data_loss` and `fitted_values` are unchanged
     # to the last printed digit.
     pred = _variational_simulate(prob, beta)
-    pred === nothing && return T(-1e20)
+    pred === nothing && return T(-1.0e20)
 
     # Observation log-likelihood, dispatched through prob.likelihood
     # (accumulated as a scalar to preserve Dual type). Weight-zero and NaN
@@ -143,7 +145,7 @@ function _psm_logdensity(ld::PSMLogDensity, theta)
     for (k, S) in enumerate(ld.penalty_matrices)
         np = size(S, 1)
         off = ld.param_offsets[k]
-        beta_k = beta[off+1:off+np]
+        beta_k = beta[(off + 1):(off + np)]
         lambda_k = if log_lambdas !== nothing
             exp(log_lambdas[k])
         else
@@ -151,7 +153,7 @@ function _psm_logdensity(ld::PSMLogDensity, theta)
         end
         rk = ld.penalty_ranks[k]
         lp += T(0.5) * rk * (log(lambda_k) - log(sigma2)) -
-              T(0.5) * lambda_k / sigma2 * dot(beta_k, S * beta_k)
+            T(0.5) * lambda_k / sigma2 * dot(beta_k, S * beta_k)
     end
 
     # Broad Gaussian prior on all params
@@ -189,13 +191,15 @@ function _build_penalty_info(prob::PSMProblem)
         end
         offset += np
     end
-    penalties, offsets, offset
+    return penalties, offsets, offset
 end
 
 # ─── Parameter names for MCMCChains ──────────────────────────────
 
-function _param_names(prob::PSMProblem, estimate_sigma::Bool;
-                     sample_smoothing::Bool=false)
+function _param_names(
+        prob::PSMProblem, estimate_sigma::Bool;
+        sample_smoothing::Bool = false
+    )
     names = String[]
     for approx in prob.approximators
         np = nparams(approx)
@@ -258,11 +262,13 @@ no `extras` field on `PSMSolution`.
 function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     _validate_problem(prob, "MCMCSolver")
     if !(prob.likelihood isa GaussianLikelihood) && alg.obs_sigma !== nothing
-        error("MCMCSolver: obs_sigma is the Gaussian observation-noise " *
-              "standard deviation, but prob.likelihood is " *
-              "$(typeof(prob.likelihood)), which has no σ parameter " *
-              "(Poisson has none; NegativeBinomial θ and TruncatedNormal σ " *
-              "are fixed in the family object).")
+        error(
+            "MCMCSolver: obs_sigma is the Gaussian observation-noise " *
+                "standard deviation, but prob.likelihood is " *
+                "$(typeof(prob.likelihood)), which has no σ parameter " *
+                "(Poisson has none; NegativeBinomial θ and TruncatedNormal σ " *
+                "are fixed in the family object)."
+        )
     end
     verbose = alg.verbose
 
@@ -289,9 +295,11 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
         Float64[]
     end
     penalty_ranks = Int[_rank_penalty(S) for S in penalties]
-    ld = PSMLogDensity(prob, penalties, penalty_ranks, offsets, n_beta, alg.prior_scale,
-                       alg.obs_sigma, alg.sample_smoothing, n_smooths,
-                       log_lambda_init)
+    ld = PSMLogDensity(
+        prob, penalties, penalty_ranks, offsets, n_beta, alg.prior_scale,
+        alg.obs_sigma, alg.sample_smoothing, n_smooths,
+        log_lambda_init
+    )
 
     # σ is sampled only for Gaussian observations with unspecified obs_sigma
     estimate_sigma = alg.obs_sigma === nothing && prob.likelihood isa GaussianLikelihood
@@ -303,14 +311,18 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
         # Usable cells only. Over ALL cells a single masked/NaN datum made
         # std() NaN → log(max(NaN, 0.01)) = NaN → NaN in theta0 → the whole
         # chain NaN, reported as objective=NaN, data_loss=NaN, no error.
-        usable_vals = [prob.data_values[i, j]
-                       for j in 1:size(prob.data_values, 2)
-                       for i in 1:size(prob.data_values, 1)
-                       if usable_cell(prob, i, j)]
+        usable_vals = [
+            prob.data_values[i, j]
+                for j in 1:size(prob.data_values, 2)
+                for i in 1:size(prob.data_values, 1)
+                if usable_cell(prob, i, j)
+        ]
         isempty(usable_vals) &&
-            error("MCMCSolver: every observation is masked (data_weights " *
-                  "zero) or NaN, so the observation noise σ cannot be " *
-                  "initialized and there is nothing to fit.")
+            error(
+            "MCMCSolver: every observation is masked (data_weights " *
+                "zero) or NaN, so the observation noise σ cannot be " *
+                "initialized and there is nothing to fit."
+        )
         sig_init = length(usable_vals) >= 2 ? std(usable_vals) * 0.1 : 0.0
         isfinite(sig_init) || (sig_init = 0.0)
         push!(theta0, log(max(sig_init, 0.01)))
@@ -320,10 +332,12 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     end
 
     if verbose
-        println("MCMCSolver: $n_beta UF params" *
+        println(
+            "MCMCSolver: $n_beta UF params" *
                 (estimate_sigma ? " + 1 noise param" : "") *
                 (alg.sample_smoothing ? " + $n_smooths smoothing params" : "") *
-                ", $(alg.n_warmup) warmup + $(alg.n_samples) samples")
+                ", $(alg.n_warmup) warmup + $(alg.n_samples) samples"
+        )
     end
 
     # Wrap with ForwardDiff AD
@@ -335,7 +349,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     # Solver-owned RNG stream (AGM/BNG convention): seeded when rng_seed is
     # given, otherwise randomly seeded — never the global RNG.
     rng = alg.rng_seed === nothing ? Random.Xoshiro(rand(UInt32)) :
-          Random.Xoshiro(alg.rng_seed)
+        Random.Xoshiro(alg.rng_seed)
 
     # Run sampler via AbstractMCMC. n_adapts must equal n_warmup: without it
     # AdvancedHMC adapts for only min(N/10, 1000) steps, so the retained
@@ -351,9 +365,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
         chain_raw = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
             AbstractMCMC.sample(
                 rng, ld_ad, nuts, alg.n_warmup + alg.n_samples;
-                n_adapts=alg.n_warmup,
-                initial_params=θ0c,
-                progress=verbose, verbose=false)
+                n_adapts = alg.n_warmup,
+                initial_params = θ0c,
+                progress = verbose, verbose = false
+            )
         end
         # Extract samples (drop warmup)
         start_idx = alg.n_warmup + 1
@@ -362,12 +377,16 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
         end
     end
     # Pool chains for point estimates
-    sample_matrix = reshape(permutedims(all_samples, (1, 3, 2)),
-                            alg.n_samples * n_ch, D)
+    sample_matrix = reshape(
+        permutedims(all_samples, (1, 3, 2)),
+        alg.n_samples * n_ch, D
+    )
 
     # Build MCMCChains.Chains object (iterations × params × chains)
-    pnames = _param_names(prob, estimate_sigma;
-                          sample_smoothing=alg.sample_smoothing)
+    pnames = _param_names(
+        prob, estimate_sigma;
+        sample_smoothing = alg.sample_smoothing
+    )
     chain = MCMCChains.Chains(all_samples, pnames)
 
     if verbose
@@ -375,8 +394,10 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     end
 
     # MAP estimate = pooled sample with highest log-posterior
-    logp_values = [LogDensityProblems.logdensity(ld, sample_matrix[i, :])
-                   for i in 1:size(sample_matrix, 1)]
+    logp_values = [
+        LogDensityProblems.logdensity(ld, sample_matrix[i, :])
+            for i in 1:size(sample_matrix, 1)
+    ]
     map_idx = argmax(logp_values)
     map_theta = sample_matrix[map_idx, :]
     map_beta = map_theta[1:n_beta]
@@ -401,8 +422,8 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     pred_map = _variational_simulate(prob, Float64.(map_beta))
     pred = if pred_map === nothing
         @warn "MCMCSolver: simulation at the MAP parameters failed " *
-              "(non-Success retcode); fitted_values are reported as zeros " *
-              "and data_loss does not measure the model fit."
+            "(non-Success retcode); fitted_values are reported as zeros " *
+            "and data_loss does not measure the model fit."
         zeros(n_t, n_obs)
     else
         Float64.(pred_map)
@@ -416,7 +437,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        params_k = map_beta[offset+1:offset+np]
+        params_k = map_beta[(offset + 1):(offset + np)]
         offset += np
         uf_evals[approx.name] = build_evaluator(approx, params_k)
     end
@@ -426,7 +447,7 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
     offset = 0
     for approx in prob.approximators
         np = nparams(approx)
-        push!(ca_entries, approx.name => map_beta[offset+1:offset+np])
+        push!(ca_entries, approx.name => map_beta[(offset + 1):(offset + np)])
         offset += np
     end
     ca = ComponentArray(NamedTuple(ca_entries))
@@ -441,7 +462,9 @@ function SciMLBase.solve(prob::PSMProblem, alg::MCMCSolver)
         Float64[]
     end
 
-    PSMSolution(ca, -logp_values[map_idx], data_loss, Float64(n_beta),
-                smoothing, pred, prob.data_values, collect(prob.data_times),
-                uf_evals, chain)
+    return PSMSolution(
+        ca, -logp_values[map_idx], data_loss, Float64(n_beta),
+        smoothing, pred, prob.data_values, collect(prob.data_times),
+        uf_evals, chain
+    )
 end
