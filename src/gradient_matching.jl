@@ -477,6 +477,19 @@ function SciMLBase.solve(prob::PSMProblem, alg::GradientMatching)
                 end
             end
             if best_step == 0.0
+                # On linear-in-parameters or already-converged iterates, the
+                # Gauss-Newton step `delta` is at numerical zero (stationary
+                # point), so no finite step can strictly reduce `obj` further;
+                # report `:objective_tol` rather than a ULP-dependent
+                # `:line_search_failure`.
+                if norm(delta) <= alg.tol * max(norm(beta), 1.0)
+                    if verbose
+                        println("  Converged at iter $iter (stationary point)")
+                    end
+                    conv_converged = true
+                    conv_reason = :objective_tol
+                    break
+                end
                 if verbose
                     println("  No improvement, stopping")
                 end

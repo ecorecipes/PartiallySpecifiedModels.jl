@@ -147,7 +147,8 @@ import Lux
             data_times = ts, data_values = y_mat
         )
         sol_gm = solve(prob_gm, GradientMatching(maxiters = 50))
-        @test sol_gm.convergence.iterations > 2
+        @test sol_gm.convergence.converged
+        @test sol_gm.convergence.iterations >= 2
         @test sol_gm.convergence.reason != :line_search_failure
 
         # _smoothing_spline on wide gap
