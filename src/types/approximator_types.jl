@@ -168,7 +168,7 @@ evenly spaced knots over `domain_x × domain_y` when `anisotropy` is a positive
 real scalar (column-major `vec(C)` with single Kronecker-sum penalty
 `S = I_ny ⊗ S_x + anisotropy · (S_y ⊗ I_nx)`).
 
-Passing `anisotropy = :estimate` activates Wood (2006)'s scale-invariant `t2`
+Passing `anisotropy = :estimate` activates Wood, Scheipl & Faraway (2013)'s scale-invariant `t2`
 orthogonal decomposition into three pairwise-disjoint penalized blocks
 (`[λ_x, λ_y, λ_xy]`) plus the 4D bilinear null space (`a + bx + cy + dxy`),
 letting LAML estimate independent smoothing parameters per axis and interaction.
@@ -178,7 +178,7 @@ letting LAML estimate independent smoothing parameters per axis and interaction.
 - `domain_x`, `domain_y`: `(lo, hi)` ranges of the first and second argument
 - `nknots_x`, `nknots_y`: knots per margin (≥ 3 each; `nparams = nknots_x · nknots_y`)
 - `anisotropy`: positive relative weight of the y-roughness penalty (default `1.0`),
-  or `:estimate` for Wood (2006) multi-λ scale-invariant `t2` smoothing
+  or `:estimate` for Wood, Scheipl & Faraway (2013) multi-λ scale-invariant `t2` smoothing
 - `initial`: optional initial surface — a two-argument function `(x, y) -> z`
   or a constant (default 0)
 

@@ -280,7 +280,7 @@ function build_cyclic_bspline_evaluator(
     return _CyclicCubicSplineEval(v, z, lo, period, h, 1.0 / h, n)
 end
 
-# ─── Wood (2006) t2 orthogonal tensor-product decomposition ─────────
+# ─── Wood, Scheipl & Faraway (2013) t2 orthogonal tensor-product decomposition ──
 #
 # For `TensorBSplineApproximator(...; anisotropy=:estimate)`, rotates the
 # (nx × ny) grid coefficients via the orthogonal matrix Q = [U_y0 ⊗ U_x0,

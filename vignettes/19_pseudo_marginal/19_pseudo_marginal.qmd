@@ -22,7 +22,7 @@ The `PseudoMarginalSolver` combines **probabilistic ODE solving** with **Bayesia
 This differs from:
 
 - **MCMCSolver**: Uses deterministic ODE integration for the likelihood
-- **MagiSolver**: Uses Kalman-filtered Integrated Brownian Motion to marginalize states
+- **MagiSolver**: Samples states jointly with $\theta$ under a Gaussian-process prior constrained so that GP derivatives match the ODE (Yang, Wong & Kou 2021; no ODE solver in the loop)
 - **PseudoMarginalSolver**: Uses an unbiased Monte-Carlo (FFBS) estimate of the marginal likelihood inside random-walk Metropolis
 
 ```{julia}

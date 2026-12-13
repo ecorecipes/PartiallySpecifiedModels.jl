@@ -1,4 +1,4 @@
-# ─── Two-stage solver (Wood 2001 / deGradInfer pattern) ─────────────
+# ─── Two-stage solver (Varah 1982; Ellner et al. 2002) ──────────────
 #
 # Simplest baseline for partially specified models:
 #   Stage 1 — Smooth: Fit cubic splines to each observed state independently,

@@ -1179,7 +1179,7 @@ function DaltonSolver(;
     )
 end
 
-# ─── Pseudo-marginal solver (Chkrebtii et al. 2016) ───────────────
+# ─── Pseudo-marginal solver (Andrieu & Roberts 2009) ───────────────
 
 """
     PseudoMarginalSolver
@@ -1440,7 +1440,7 @@ GCVSolver(
     verbose, :fd
 )
 
-# ─── Two-stage solver (Wood 2001 / deGradInfer) ───────────────────
+# ─── Two-stage solver (Varah 1982; Ellner et al. 2002) ────────────
 
 """
     TwoStageSolver
@@ -1451,7 +1451,7 @@ Stage 1: Smooth each observed state independently via spline + GCV/penalty.
 Stage 2: Numerically differentiate smoothed curves, then match ODE RHS
           to derivatives via least squares to infer unknown function params.
 
-This is the original approach from Wood (2001) / deGradInfer (Macdonald & Husmeier 2015).
+This is the classic two-stage smooth-then-differentiate approach (Varah 1982; see also Ellner, Seifu & Smith 2002 and Brunel 2008).
 
 # Fields
 - `n_basis_smooth`: upper limit on the number of B-spline coefficients used

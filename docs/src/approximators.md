@@ -71,7 +71,7 @@ approx2d = TensorBSplineApproximator(:g, (0.0, 3.0), (0.5, 3.0), 5, 5;
 
 - **`(0.0, 3.0)` / `(0.5, 3.0)`**: domains of the first and second argument
 - **`5, 5`**: knots per margin (`nparams = 5 × 5 = 25` coefficients — the surface values on the knot grid)
-- **`anisotropy`** (keyword, default `1.0`): positive `Real` fixes the relative y-to-x roughness weight (1 smoothing parameter), or pass `anisotropy=:estimate` for Wood (2006) `t2` orthogonal 3-block decomposition (x-roughness, y-roughness, interaction roughness) with 3 independent scale-invariant smoothing parameters estimated jointly under `LAML`.
+- **`anisotropy`** (keyword, default `1.0`): positive `Real` fixes the relative y-to-x roughness weight (1 smoothing parameter), or pass `anisotropy=:estimate` for Wood, Scheipl & Faraway (2013) `t2` orthogonal 3-block decomposition (x-roughness, y-roughness, interaction roughness) with 3 independent scale-invariant smoothing parameters estimated jointly under `LAML`.
 
 In the dynamics the fitted surface is called with two arguments:
 

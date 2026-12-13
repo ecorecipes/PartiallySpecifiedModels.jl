@@ -118,7 +118,7 @@ PartiallySpecifiedModels.jl provides 24 solvers spanning penalized likelihood, s
 | `BSplineApproximator` | Cubic B-spline basis | Spline coefficients |
 | `CyclicBSplineApproximator` | $C^2$ periodic cubic B-spline for seasonal forcing | Periodic spline coefficients |
 | `ShapeConstrainedBSplineApproximator` | SCOP-spline (Pya & Wood 2015) | Constrained coefficients |
-| `TensorBSplineApproximator` | Bivariate tensor-product spline `f(x, y)` (isotropic or Wood 2006 `t2` anisotropic) | Surface values on the knot grid |
+| `TensorBSplineApproximator` | Bivariate tensor-product spline `f(x, y)` (isotropic or Wood, Scheipl & Faraway 2013 `t2` anisotropic) | Surface values on the knot grid |
 | `SingleIndexApproximator` | `f(u₁,…,u_p) = s(z)`, `z` the standardized index `aᵀu`: nested inner direction + outer smooth | Loadings + outer coefficients |
 | `TransformedCovariateApproximator` | `f(t) = s(z(t))`, `z` a standardized learned transform (adaptive exponential smoothing or distributed lag) of an exogenous covariate | Transform parameters + outer coefficients |
 | `RandomEffectApproximator` | Ridge-penalized group random effects (`S = I`) for `MultiTrajectoryPSMProblem` | Group-level random effects |

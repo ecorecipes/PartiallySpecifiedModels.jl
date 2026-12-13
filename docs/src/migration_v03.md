@@ -80,7 +80,7 @@ transitive unregistered `[sources]` dependencies across `ecorecipes`).
 
 - **Periodic & anisotropic splines**: [`CyclicBSplineApproximator`](@ref) ($C^2$
   periodic splines for seasonal forcing) and
-  `TensorBSplineApproximator(...; anisotropy=:estimate)` (Wood 2006 `t2`
+  `TensorBSplineApproximator(...; anisotropy=:estimate)` (Wood, Scheipl & Faraway 2013 `t2`
   anisotropic tensor-product smooths with 3 smoothing parameters).
 - **Observation operators & latent `u0`**: `obs_fn` (pointwise or
   [`TrajectoryObservation`](@ref) for interval incidence) and
