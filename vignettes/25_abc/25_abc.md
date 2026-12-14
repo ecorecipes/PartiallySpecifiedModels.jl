@@ -1,6 +1,6 @@
 # Likelihood-Free Inference with ABC-SMC
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Exponential Decay with Unknown
@@ -56,25 +56,25 @@ data_matrix = reshape(max.(data_vals, 0.01), :, 1)
 
     21×1 Matrix{Float64}:
      5.078835560160429
-     3.806018088128271
-     2.945273887584674
+     3.806018088128275
+     2.9452738875846727
      2.2885047067990136
      1.7691735600800715
-     1.4252661174556691
+     1.42526611745567
      1.0243509034466096
-     0.9320342398810462
-     0.8205364655182532
-     0.4915817263273738
+     0.9320342398810463
+     0.8205364655182538
+     0.49158172632737357
      ⋮
-     0.18959720135788585
-     0.23682834647207912
+     0.189597201357886
+     0.23682834647207915
      0.2462247887066572
-     0.13050069661823208
-     0.06210245253453309
-     0.033897182674689066
-     0.17249536167482693
-     0.06894633070068673
-     0.053785164971568336
+     0.1305006966182323
+     0.06210245253453314
+     0.03389718267468901
+     0.17249536167482685
+     0.06894633070068684
+     0.05378516497156837
 
 ## ABC-SMC Fit
 
@@ -91,27 +91,27 @@ sol_laml = solve(prob, LAML(maxiters=50, verbose=false))
 ```
 
     ┌ Warning: ABC-SMC gen 1: effective sample size 23.6 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 2: effective sample size 33.2 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 3: effective sample size 8.2 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 4: effective sample size 29.8 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 5: effective sample size 32.5 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 6: effective sample size 62.4 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 7: effective sample size 62.3 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 8: effective sample size 112.2 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 9: effective sample size 111.6 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
     ┌ Warning: ABC-SMC gen 10: effective sample size 154.7 < N/2 = 250.0; importance weights are highly concentrated
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/abc_solver.jl:94
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/abc_solver.jl:102
 
-    PSMSolution((f = [-0.007159068246233605, 0.5385691884496616, 1.1097360362084392, 1.710594267245719, 2.3258423947390248, 2.943764099504231]), 0.046907115499497096, 0.09121640421590996, 2.6255305543140093, [0.010661692650401958], [5.0; 3.8396649976797756; … ; 0.06789123220923896; 0.05842740902466895;;], [5.078835560160429; 3.806018088128271; … ; 0.06894633070068673; 0.053785164971568336;;], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0], Dict{Symbol, Any}(:f => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Float64}([-0.007159068246233605, 0.5385691884496616, 1.1097360362084392, 1.710594267245719, 2.3258423947390248, 2.943764099504231], [0.01, 1.108, 2.206, 3.304, 4.402, 5.5], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}}(Float64[], Float64[]), [0.0, 1.098, 1.0979999999999999, 1.0979999999999999, 1.0980000000000003, 1.0979999999999999], [0.0, 0.02462367630476875, 0.028107020038384875, 0.010715088767001562, 0.0006476649367354296, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.01, 1.108, 2.206, 3.304, 4.402, 5.5], Base.RefValue{Int64}(1), true), false, false)), (V_beta = [0.06417440872524004 -0.021806873222363455 … 0.023351544292864873 0.053628070758673894; -0.021806873222363455 0.06790115097966348 … -0.09678112246329461 -0.17211995620126763; … ; 0.023351544292864873 -0.09678112246329461 … 0.9954497421024228 1.7437679919327813; 0.053628070758673894 -0.17211995620126763 … 1.7437679919327813 3.8060125349357232], sigma2 = 0.004964301390336253, converged = true, iterations = 9, reason = :converged_tol, laml_failures = 0, criterion = :working, laml = 48.57046341656602, stationarity = 0.02484953408431123, smoothing_advanced = true))
+    PSMSolution((f = [-0.008668260255731908, 0.5407481000910439, 1.112238098841244, 1.7087111340699872, 2.31719978384505, 2.9279118942737568]), 0.04733214341488775, 0.09205862537441037, 2.522979286199841, [0.014761104153828282], [5.0; 3.8433410141686966; … ; 0.06956927066410715; 0.060313448621060424;;], [5.078835560160429; 3.806018088128275; … ; 0.06894633070068684; 0.05378516497156837;;], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0], Dict{Symbol, Any}(:f => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([-0.008668260255731908, 0.5407481000910439, 1.112238098841244, 1.7087111340699872, 2.31719978384505, 2.9279118942737568], [0.01, 1.108, 2.206, 3.304, 4.402, 5.5], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}(Float64[], Float64[]), [0.0, 1.098, 1.0979999999999999, 1.0979999999999999, 1.0980000000000003, 1.0979999999999999], [0.0, 0.021602875360231512, 0.023443666939857305, 0.008956996970833233, 0.0005271574550677631, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.01, 1.108, 2.206, 3.304, 4.402, 5.5], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (V_beta = [0.06051325308923046 -0.016089666174380055 … 0.012375454293005253 0.03739475560402239; -0.016089666174380055 0.060348672082630825 … -0.08080255085274395 -0.14920966939342678; … ; 0.012375454293005253 -0.08080255085274395 … 0.8721837460759644 1.492351768145126; 0.03739475560402239 -0.14920966939342678 … 1.492351768145126 3.114884266689545], sigma2 = 0.004982330582421949, converged = true, iterations = 10, reason = :converged_tol, laml_failures = 0, criterion = :working, laml = 48.582144929454095, stationarity = 2.8124331596934837e-7, smoothing_advanced = true, smoothing_fixed = false, solver = :LAML, smoothing_state = (beta = [-0.008668260255731908, 0.5407481000910439, 1.112238098841244, 1.7087111340699872, 2.31719978384505, 2.9279118942737568], lambda = [0.014761104153828282], penalties = [[200.9569377990431 -455.7416267942584 … 21.531100478468893 -3.5885167464114853; -455.7416267942584 1234.4497607655503 … -129.18660287081337 21.53110047846891; … ; 21.531100478468897 -129.18660287081337 … 1234.4497607655503 -455.74162679425854; -3.5885167464114853 21.531100478468915 … -455.74162679425854 200.95693779904317]], offsets = [0], sizes = [6], ranks = [4], information = [15.756449198295766 9.117910937266428 … 0.036110141935738686 0.024980989078719238; 9.117910937266428 12.395537359407962 … 0.41018364040841726 0.036253971979862104; … ; 0.036110141935738686 0.41018364040841726 … 0.3685109267176011 0.01779877322548057; 0.024980989078719238 0.036253971979862104 … 0.01779877322548057 0.0009688649564849394], rss = 0.09205862537441037, residual_dof = 19, covariance_ridge = [1.8723795487581833e-11, 3.0618378850736656e-11, 2.7654112809445913e-11, 2.661090775414851e-11, 1.8591352418046292e-11, 2.9683151542425533e-12], coefficient_score = [-8.75334690980667e-8, 1.1893690348013797e-6, -4.638664277203941e-7, 2.5748070922593236e-7, -2.1180209793664195e-7, -2.165498589885677e-8], names = (:f,), data_weights = [1.0; 1.0; … ; 1.0; 1.0;;], jac = :auto), ridge = false, final_parameter_step = 1.0984793842121532e-7, deferral_cap_hits = 0))
 
 ### Recovered Function
 
@@ -176,7 +176,7 @@ end
 ```
 
     ABC:  loss=1.4703, f(3)=1.648
-    LAML: loss=0.0912, f(3)=1.542
+    LAML: loss=0.0921, f(3)=1.542
     True: f(3)=1.5
 
 ## Diagnostic Plots
@@ -188,9 +188,7 @@ residual distribution, and “Observed vs Fitted” checks overall
 calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_abc)
+diag = psm_appraise(sol_abc)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

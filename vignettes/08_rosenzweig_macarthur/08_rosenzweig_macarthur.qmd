@@ -125,7 +125,6 @@ prob = PSMProblem(consumer_resource!, u0, tspan, [approx_f];
 ## Fit with LAML
 
 ```{julia}
-#| echo: false
 sol = solve(prob, LAML(maxiters=100, verbose=true))
 println("Data loss (SS): ", round(sol.data_loss, digits=2))
 println("EDF: ", round(sol.edf, digits=2))

@@ -1,6 +1,6 @@
 # Fisheries Stock-Recruitment with Poisson Counts
 Simon Frost
-2026-09-16
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -58,9 +58,9 @@ nevertheless use a **Gaussian** likelihood: with counts in the hundreds
 the Gaussian approximation to the Poisson is close, and it keeps the
 focus of this vignette on the shape constraint. The Poisson family
 enters only at the diagnostic stage, where
-`appraise(sol; family=Poisson())` computes deviance residuals
-appropriate to the counts. See the note at the end for what fitting a
-genuine Poisson likelihood would involve.
+`psm_appraise(sol; family=PoissonLikelihood())` computes deviance
+residuals appropriate to the counts. See the note at the end for what
+fitting a genuine Poisson likelihood would involve.
 
 ## Setup
 
@@ -204,7 +204,7 @@ prob_unc = PSMProblem(stock_recruit!, [200.0], (1.0, Float64(n_years)), [uf_unc]
     data_values=reshape(y_pois, :, 1),
     obs_to_state=[1],
     known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian(),
+    likelihood=GaussianLikelihood(),
     discrete=true)
 
 sol_unc = solve(prob_unc, LAML(maxiters=200, verbose=false))
@@ -230,7 +230,7 @@ prob_sc = PSMProblem(stock_recruit!, [200.0], (1.0, Float64(n_years)), [uf_sc];
     data_values=reshape(y_pois, :, 1),
     obs_to_state=[1],
     known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian(),
+    likelihood=GaussianLikelihood(),
     discrete=true)
 
 sol_sc = solve(prob_sc, LAML(maxiters=200, verbose=false))
@@ -238,9 +238,9 @@ println("Inc+Concave — Data loss: $(round(sol_sc.data_loss, sigdigits=4)), " *
     "EDF: $(round(sol_sc.edf, digits=1))")
 ```
 
-    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 0.582 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/solver.jl:2174
-    Inc+Concave — Data loss: 227600.0, EDF: 4.1
+    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 81.3 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2615
+    Inc+Concave — Data loss: 228000.0, EDF: 4.1
 
 The constrained fit also reports `convergence.ridge = true` (the warning
 above): the penalized objective has converged, but one more penalized
@@ -299,7 +299,7 @@ p_fit
     Stock-Recruitment Model — Comparison
     ────────────────────────────────────────────────────────────
       Unconstrained:  data_loss=223100.0, EDF=4.8, cor(R̂,R)=0.996
-      Inc+Concave:    data_loss=227600.0, EDF=4.1, cor(R̂,R)=0.997
+      Inc+Concave:    data_loss=228000.0, EDF=4.1, cor(R̂,R)=0.996
 
 The shape constraint produces a smoother, more biologically plausible
 curve at a slightly higher data loss and slightly fewer effective
@@ -327,10 +327,10 @@ println("  of which $(bs.n_smoothing_stalled) never advanced smoothing selection
         "and $(bs.n_ridge) stopped on a flat ridge")
 ```
 
-    ┌ Warning: bootstrap: of 50 successful replicate fits, 0 never advanced smoothing selection (λ̂ left at its initialization) and 27 converged on a flat ridge (parameters unpinned). Their intervals inherit that. See `n_smoothing_stalled` / `n_ridge` on the result.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/bootstrap.jl:542
+    ┌ Warning: bootstrap: of 50 successful replicate fits, 0 never advanced smoothing selection (λ̂ left at its initialization) and 38 converged on a flat ridge (parameters unpinned). Their intervals inherit that. See `n_smoothing_stalled` / `n_ridge` on the result.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/bootstrap.jl:597
     Bootstrap: 50/50 replicates converged
-      of which 0 never advanced smoothing selection and 27 stopped on a flat ridge
+      of which 0 never advanced smoothing selection and 38 stopped on a flat ridge
 
 Two more counts are worth reading alongside `n_success`. A replicate can
 *converge* — the penalized objective stops changing — without the
@@ -390,14 +390,12 @@ domain edges).
 
 ## Diagnostic Plots
 
-The `appraise` function produces standardised diagnostic quantities. For
-Poisson data, we pass `family=Poisson()` to compute deviance residuals
-rather than raw residuals:
+The `psm_appraise` function produces standardised diagnostic quantities.
+For Poisson data, we pass `family=PoissonLikelihood()` to compute
+deviance residuals rather than raw residuals:
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_sc)
+diag = psm_appraise(sol_sc)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -425,7 +423,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](28_fisheries_files/figure-commonmark/cell-17-output-1.svg)
 
-    Durbin-Watson: 2.083
+    Durbin-Watson: 2.081
 
 For well-specified Poisson models, the deviance residuals should be
 approximately standard normal. Patterns in “Residuals vs Fitted” would
@@ -458,7 +456,6 @@ p_msy
 ```
 
 ![](28_fisheries_files/figure-commonmark/cell-19-output-1.svg)
-
 
     Fisheries management summary:
       Equilibrium spawning stock S* ≈ 2002.0
@@ -494,10 +491,10 @@ This vignette demonstrated:
 | Feature | Implementation |
 |----|----|
 | **Discrete-time model** | `DiscreteProblem` with `f!(u_next, u, p, t)` |
-| **Poisson-generated counts, Gaussian fit** | `likelihood=PartiallySpecifiedModels.Gaussian()` |
+| **Poisson-generated counts, Gaussian fit** | `likelihood=GaussianLikelihood()` |
 | **Shape constraints** | `ShapeConstrainedBSplineApproximator(:R, ..., :inc_concave)` |
 | **Bootstrap CIs** | `bootstrap(sol, prob, alg; nboot=50, method=:parametric)` |
-| **Diagnostics** | `appraise(sol; family=Poisson())` for deviance residuals |
+| **Diagnostics** | `psm_appraise(sol; family=PoissonLikelihood())` for deviance residuals |
 | **Ecological application** | Stock-recruitment, replacement line, MSY |
 
 **Key takeaways:**
@@ -507,9 +504,9 @@ This vignette demonstrated:
     where the Gaussian approximation to the Poisson is good. It would
     *not* be defensible on small counts, where the Gaussian mis-states
     the mean-variance relationship and biases the fit. To fit the counts
-    properly, pass `likelihood=PartiallySpecifiedModels.Poisson()` to
-    `PSMProblem` instead of `Gaussian()`; `LAML`’s penalized IRLS loop
-    is family-generic and handles it, and the parametric bootstrap would
+    properly, pass `likelihood=PoissonLikelihood()` to `PSMProblem`
+    instead of `GaussianLikelihood()`; `LAML`’s penalized IRLS loop is
+    family-generic and handles it, and the parametric bootstrap would
     then resample from the Poisson rather than the Gaussian.
 2.  **`:inc_concave` shape constraints** encode the biologically
     motivated assumption that recruitment is a saturating function of

@@ -1,6 +1,6 @@
 # Chemostat Dynamics: Recovering Microbial Growth Kinetics
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -56,10 +56,12 @@ Random.seed!(42)
 
 ## The Chemostat Model
 
-$$\begin{aligned}
+$$
+\begin{aligned}
 \frac{dS}{dt} &= D(S_{\text{in}} - S) - \frac{\mu(S) \cdot X}{Y} \\
 \frac{dX}{dt} &= \mu(S) \cdot X - D \cdot X
-\end{aligned}$$
+\end{aligned}
+$$
 
 where:
 
@@ -142,429 +144,425 @@ prob = PSMProblem(chemostat!, u0, tspan, [approx_μ];
     solver=Tsit5())
 ```
 
-    PSMProblem{typeof(chemostat!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(chemostat!, [10.0, 0.5], (0.0, 30.0), BSplineApproximator[BSplineApproximator(:μ, (0.0, 12.0), 8, var"#5#6"())], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0], [9.890992755564467 0.49480188331659125; 9.632637153300509 0.6972316752750717; … ; 0.8887669549405476 4.425115965910029; 0.5675476653902087 4.555125423173031], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (D = 0.3, Sin = 10.0, Y = 0.5), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(chemostat!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(chemostat!, [10.0, 0.5], (0.0, 30.0), BSplineApproximator[BSplineApproximator(:μ, (0.0, 12.0), 8, var"#5#6"())], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  25.5, 26.0, 26.5, 27.0, 27.5, 28.0, 28.5, 29.0, 29.5, 30.0], [9.890992755564467 0.49480188331659125; 9.632637153300509 0.6972316752750721; … ; 0.8887669549404391 4.425115965910083; 0.5675476653901722 4.555125423173048], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (D = 0.3, Sin = 10.0, Y = 0.5), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ### LAML fit
 
+``` julia
+sol_laml = solve(prob, LAML(maxiters=200, verbose=true))
+println("Data loss: ", round(sol_laml.data_loss, digits=2))
+println("EDF: ", round(sol_laml.edf, digits=2))
+```
+
     IRLS+LAML: 8 params, 122 data, 1 smooth terms
     Initial θ: [3.658e-5]
-    Iter 0: obj=722.935, SS=1445.86, θ=[3.66e-5]
-    Iter 1: obj=668.112, SS=1336.19, θ=[3.66e-5]
-    Iter 2: obj=620.414, SS=1240.78, θ=[3.66e-5]
-    Iter 3: obj=580.558, SS=1161.08, θ=[3.66e-5]
+    Iter 0: obj=722.935, SS=1445.86, θ=[3.66e-5], step=init
+    Iter 1: obj=668.111, SS=1336.19, θ=[3.66e-5], step=accept_new
+    Iter 2: obj=620.412, SS=1240.78, θ=[3.66e-5], step=accept_new
+    Iter 3: obj=580.555, SS=1161.07, θ=[3.66e-5], step=accept_new
     LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=9.528e-02 λ = [1.35e-5]
-    LAML-FS iter 2: σ̂²=7.995e-02 λ = [3.184e-6]
-    LAML-FS iter 3: σ̂²=6.050e-02 λ = [7.478e-7]
-    LAML-FS iter 4: σ̂²=4.837e-02 λ = [3.499e-7]
-    LAML-FS iter 5: σ̂²=4.551e-02 λ = [2.947e-7]
-    LAML-FS iter 10: σ̂²=4.501e-02 λ = [2.862e-7]
-    LAML-FS iter 12: σ̂²=4.501e-02 λ = [2.862e-7]
-    LAML-FS converged at iteration 12
-    LAML-Newton iter 1: V=1.476656e+02 |grad|=1.676e-08
-    Iter 4: obj=547.896, SS=1095.79, θ=[2.86e-7]
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=1.581e-01 λ = [1.74e-5]
-    LAML-FS iter 2: σ̂²=1.424e-01 λ = [5.501e-6]
-    LAML-FS iter 3: σ̂²=1.198e-01 λ = [1.414e-6]
-    LAML-FS iter 4: σ̂²=9.525e-02 λ = [4.597e-7]
-    LAML-FS iter 5: σ̂²=8.397e-02 λ = [2.956e-7]
-    LAML-FS iter 10: σ̂²=8.112e-02 λ = [2.656e-7]
-    LAML-FS iter 13: σ̂²=8.112e-02 λ = [2.656e-7]
-    LAML-FS converged at iteration 13
-    LAML-Newton iter 1: V=1.120874e+02 |grad|=1.990e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=1.729e-01 λ = [2.308e-5]
-    LAML-FS iter 2: σ̂²=1.642e-01 λ = [1.111e-5]
-    LAML-FS iter 3: σ̂²=1.537e-01 λ = [4.654e-6]
-    LAML-FS iter 4: σ̂²=1.396e-01 λ = [1.758e-6]
-    LAML-FS iter 5: σ̂²=1.247e-01 λ = [7.889e-7]
-    LAML-FS iter 10: σ̂²=1.122e-01 λ = [4.552e-7]
-    LAML-FS iter 15: σ̂²=1.121e-01 λ = [4.55e-7]
-    LAML-FS converged at iteration 15
-    LAML-Newton iter 1: V=9.412644e+01 |grad|=8.846e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=1.708e-01 λ = [2.823e-5]
-    LAML-FS iter 2: σ̂²=1.658e-01 λ = [1.73e-5]
-    LAML-FS iter 3: σ̂²=1.605e-01 λ = [9.649e-6]
-    LAML-FS iter 4: σ̂²=1.531e-01 λ = [4.554e-6]
-    LAML-FS iter 5: σ̂²=1.418e-01 λ = [1.793e-6]
-    LAML-FS iter 10: σ̂²=1.095e-01 λ = [3.276e-7]
-    LAML-FS iter 17: σ̂²=1.094e-01 λ = [3.265e-7]
-    LAML-FS converged at iteration 17
-    LAML-Newton iter 1: V=9.469517e+01 |grad|=3.128e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=1.531e-01 λ = [3.769e-5]
-    LAML-FS iter 2: σ̂²=1.518e-01 λ = [3.189e-5]
-    LAML-FS iter 3: σ̂²=1.507e-01 λ = [2.705e-5]
-    LAML-FS iter 4: σ̂²=1.495e-01 λ = [2.268e-5]
-    LAML-FS iter 5: σ̂²=1.483e-01 λ = [1.856e-5]
-    LAML-FS iter 10: σ̂²=1.318e-01 λ = [1.975e-6]
-    LAML-FS iter 20: σ̂²=1.082e-01 λ = [3.865e-7]
-    LAML-FS iter 24: σ̂²=1.082e-01 λ = [3.865e-7]
-    LAML-FS converged at iteration 24
-    LAML-Newton iter 1: V=9.595935e+01 |grad|=2.862e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=1.257e-01 λ = [5.289e-5]
-    LAML-FS iter 2: σ̂²=1.263e-01 λ = [5.917e-5]
-    LAML-FS iter 3: σ̂²=1.268e-01 λ = [6.369e-5]
-    LAML-FS iter 4: σ̂²=1.271e-01 λ = [6.657e-5]
-    LAML-FS iter 5: σ̂²=1.273e-01 λ = [6.828e-5]
-    LAML-FS iter 10: σ̂²=1.276e-01 λ = [7.028e-5]
-    LAML-FS iter 20: σ̂²=1.276e-01 λ = [7.037e-5]
-    LAML-FS iter 22: σ̂²=1.276e-01 λ = [7.037e-5]
-    LAML-FS converged at iteration 22
-    LAML-Newton iter 1: V=9.970934e+01 |grad|=4.583e-08
-    LAML init: ρ = [-9.562]
-    LAML-FS iter 1: σ̂²=9.554e-02 λ = [9.646e-5]
-    LAML-FS iter 2: σ̂²=9.643e-02 λ = [0.0001063]
-    LAML-FS iter 3: σ̂²=9.674e-02 λ = [0.0001087]
-    LAML-FS iter 4: σ̂²=9.682e-02 λ = [0.0001092]
-    LAML-FS iter 5: σ̂²=9.683e-02 λ = [0.0001093]
-    LAML-FS iter 10: σ̂²=9.684e-02 λ = [0.0001093]
-    LAML-FS converged at iteration 10
-    LAML-Newton iter 1: V=1.173354e+02 |grad|=3.064e-08
-    Iter 10: obj=439.238, SS=875.365, θ=[0.000109]
-    LAML init: ρ = [-9.121]
-    LAML-FS iter 1: σ̂²=6.534e-02 λ = [9.175e-5]
-    LAML-FS iter 2: σ̂²=6.489e-02 λ = [8.92e-5]
-    LAML-FS iter 3: σ̂²=6.482e-02 λ = [8.873e-5]
-    LAML-FS iter 4: σ̂²=6.481e-02 λ = [8.864e-5]
-    LAML-FS iter 5: σ̂²=6.480e-02 λ = [8.862e-5]
-    LAML-FS iter 9: σ̂²=6.480e-02 λ = [8.862e-5]
-    LAML-FS converged at iteration 9
-    LAML-Newton iter 1: V=1.411334e+02 |grad|=2.354e-08
-    LAML init: ρ = [-9.331]
-    LAML-FS iter 1: σ̂²=4.680e-02 λ = [3.843e-5]
-    LAML-FS iter 2: σ̂²=4.430e-02 λ = [2.837e-5]
-    LAML-FS iter 3: σ̂²=4.366e-02 λ = [2.519e-5]
-    LAML-FS iter 4: σ̂²=4.344e-02 λ = [2.401e-5]
-    LAML-FS iter 5: σ̂²=4.335e-02 λ = [2.355e-5]
-    LAML-FS iter 10: σ̂²=4.330e-02 λ = [2.325e-5]
-    LAML-FS iter 17: σ̂²=4.329e-02 λ = [2.324e-5]
-    LAML-FS converged at iteration 17
-    LAML-Newton iter 1: V=1.624700e+02 |grad|=2.537e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=3.952e-02 λ = [1.446e-5]
-    LAML-FS iter 2: σ̂²=3.569e-02 λ = [9.473e-6]
-    LAML-FS iter 3: σ̂²=3.489e-02 λ = [8.594e-6]
-    LAML-FS iter 4: σ̂²=3.473e-02 λ = [8.441e-6]
-    LAML-FS iter 5: σ̂²=3.471e-02 λ = [8.415e-6]
-    LAML-FS iter 10: σ̂²=3.470e-02 λ = [8.409e-6]
-    LAML-FS converged at iteration 10
-    LAML-Newton iter 1: V=1.734536e+02 |grad|=1.737e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.460e-02 λ = [1.112e-5]
-    LAML-FS iter 2: σ̂²=3.816e-02 λ = [6.292e-6]
-    LAML-FS iter 3: σ̂²=3.687e-02 λ = [5.409e-6]
-    LAML-FS iter 4: σ̂²=3.661e-02 λ = [5.217e-6]
-    LAML-FS iter 5: σ̂²=3.655e-02 λ = [5.173e-6]
-    LAML-FS iter 10: σ̂²=3.653e-02 λ = [5.159e-6]
-    LAML-FS iter 12: σ̂²=3.653e-02 λ = [5.159e-6]
-    LAML-FS converged at iteration 12
-    LAML-Newton iter 1: V=1.694111e+02 |grad|=1.200e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=5.493e-02 λ = [1.124e-5]
-    LAML-FS iter 2: σ̂²=4.710e-02 λ = [6.059e-6]
-    LAML-FS iter 3: σ̂²=4.527e-02 λ = [4.844e-6]
-    LAML-FS iter 4: σ̂²=4.476e-02 λ = [4.468e-6]
-    LAML-FS iter 5: σ̂²=4.460e-02 λ = [4.337e-6]
-    LAML-FS iter 10: σ̂²=4.450e-02 λ = [4.262e-6]
-    LAML-FS iter 16: σ̂²=4.450e-02 λ = [4.261e-6]
-    LAML-FS converged at iteration 16
-    LAML-Newton iter 1: V=1.574255e+02 |grad|=2.525e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=6.636e-02 λ = [1.259e-5]
-    LAML-FS iter 2: σ̂²=5.820e-02 λ = [7.66e-6]
-    LAML-FS iter 3: σ̂²=5.642e-02 λ = [6.627e-6]
-    LAML-FS iter 4: σ̂²=5.601e-02 λ = [6.398e-6]
-    LAML-FS iter 5: σ̂²=5.592e-02 λ = [6.347e-6]
-    LAML-FS iter 10: σ̂²=5.589e-02 λ = [6.332e-6]
-    LAML-FS iter 12: σ̂²=5.589e-02 λ = [6.332e-6]
-    LAML-FS converged at iteration 12
-    LAML-Newton iter 1: V=1.446361e+02 |grad|=1.428e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.215e-02 λ = [1.47e-5]
-    LAML-FS iter 2: σ̂²=6.571e-02 λ = [8.826e-6]
-    LAML-FS iter 3: σ̂²=6.379e-02 λ = [6.77e-6]
-    LAML-FS iter 4: σ̂²=6.294e-02 λ = [5.919e-6]
-    LAML-FS iter 5: σ̂²=6.255e-02 λ = [5.542e-6]
-    LAML-FS iter 10: σ̂²=6.221e-02 λ = [5.225e-6]
-    LAML-FS iter 20: σ̂²=6.220e-02 λ = [5.218e-6]
-    LAML-FS converged at iteration 20
-    LAML-Newton iter 1: V=1.388384e+02 |grad|=9.513e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.588e-02 λ = [1.556e-5]
-    LAML-FS iter 2: σ̂²=6.964e-02 λ = [9.045e-6]
-    LAML-FS iter 3: σ̂²=6.739e-02 λ = [6.376e-6]
-    LAML-FS iter 4: σ̂²=6.612e-02 λ = [5.022e-6]
-    LAML-FS iter 5: σ̂²=6.531e-02 λ = [4.256e-6]
-    LAML-FS iter 10: σ̂²=6.388e-02 λ = [3.095e-6]
-    LAML-FS iter 20: σ̂²=6.363e-02 λ = [2.917e-6]
-    LAML-FS iter 30: σ̂²=6.362e-02 λ = [2.913e-6]
-    LAML-Newton iter 1: V=1.362177e+02 |grad|=1.380e-06
-    LAML-Newton iter 2: V=1.362177e+02 |grad|=5.504e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.772e-02 λ = [1.661e-5]
-    LAML-FS iter 2: σ̂²=7.212e-02 λ = [1.026e-5]
-    LAML-FS iter 3: σ̂²=7.019e-02 λ = [7.559e-6]
-    LAML-FS iter 4: σ̂²=6.910e-02 λ = [6.116e-6]
-    LAML-FS iter 5: σ̂²=6.838e-02 λ = [5.258e-6]
-    LAML-FS iter 10: σ̂²=6.700e-02 λ = [3.821e-6]
-    LAML-FS iter 20: σ̂²=6.667e-02 λ = [3.532e-6]
-    LAML-FS iter 30: σ̂²=6.666e-02 λ = [3.521e-6]
-    LAML-Newton iter 1: V=1.340708e+02 |grad|=5.072e-06
-    LAML-Newton iter 2: V=1.340708e+02 |grad|=4.767e-06
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.844e-02 λ = [1.783e-5]
-    LAML-FS iter 2: σ̂²=7.355e-02 λ = [1.178e-5]
-    LAML-FS iter 3: σ̂²=7.199e-02 λ = [9.131e-6]
-    LAML-FS iter 4: σ̂²=7.112e-02 λ = [7.655e-6]
-    LAML-FS iter 5: σ̂²=7.055e-02 λ = [6.733e-6]
-    LAML-FS iter 10: σ̂²=6.933e-02 λ = [4.994e-6]
-    LAML-FS iter 20: σ̂²=6.894e-02 λ = [4.509e-6]
-    LAML-FS iter 30: σ̂²=6.891e-02 λ = [4.474e-6]
-    LAML-Newton iter 1: V=1.328636e+02 |grad|=2.085e-05
-    LAML-Newton iter 2: V=1.328636e+02 |grad|=7.842e-07
-    Iter 20: obj=340.622, SS=681.182, θ=[4.47e-6]
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.848e-02 λ = [1.926e-5]
-    LAML-FS iter 2: σ̂²=7.435e-02 λ = [1.387e-5]
-    LAML-FS iter 3: σ̂²=7.322e-02 λ = [1.165e-5]
-    LAML-FS iter 4: σ̂²=7.268e-02 λ = [1.049e-5]
-    LAML-FS iter 5: σ̂²=7.236e-02 λ = [9.804e-6]
-    LAML-FS iter 10: σ̂²=7.186e-02 λ = [8.705e-6]
-    LAML-FS iter 20: σ̂²=7.177e-02 λ = [8.52e-6]
-    LAML-FS iter 30: σ̂²=7.177e-02 λ = [8.515e-6]
-    LAML-Newton iter 1: V=1.321242e+02 |grad|=7.572e-07
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.780e-02 λ = [2.053e-5]
-    LAML-FS iter 2: σ̂²=7.423e-02 λ = [1.536e-5]
-    LAML-FS iter 3: σ̂²=7.328e-02 λ = [1.324e-5]
-    LAML-FS iter 4: σ̂²=7.283e-02 λ = [1.213e-5]
-    LAML-FS iter 5: σ̂²=7.258e-02 λ = [1.147e-5]
-    LAML-FS iter 10: σ̂²=7.218e-02 λ = [1.04e-5]
-    LAML-FS iter 20: σ̂²=7.210e-02 λ = [1.021e-5]
-    LAML-FS iter 30: σ̂²=7.210e-02 λ = [1.021e-5]
-    LAML-Newton iter 1: V=1.324225e+02 |grad|=7.025e-07
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.656e-02 λ = [2.204e-5]
-    LAML-FS iter 2: σ̂²=7.356e-02 λ = [1.737e-5]
-    LAML-FS iter 3: σ̂²=7.284e-02 λ = [1.561e-5]
-    LAML-FS iter 4: σ̂²=7.254e-02 λ = [1.479e-5]
-    LAML-FS iter 5: σ̂²=7.239e-02 λ = [1.436e-5]
-    LAML-FS iter 10: σ̂²=7.222e-02 λ = [1.385e-5]
-    LAML-FS iter 20: σ̂²=7.221e-02 λ = [1.381e-5]
-    LAML-FS iter 24: σ̂²=7.221e-02 λ = [1.381e-5]
-    LAML-FS converged at iteration 24
-    LAML-Newton iter 1: V=1.331635e+02 |grad|=6.928e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=7.065e-02 λ = [2.664e-5]
-    LAML-FS iter 2: σ̂²=6.893e-02 λ = [2.353e-5]
-    LAML-FS iter 3: σ̂²=6.862e-02 λ = [2.279e-5]
-    LAML-FS iter 4: σ̂²=6.855e-02 λ = [2.259e-5]
-    LAML-FS iter 5: σ̂²=6.853e-02 λ = [2.254e-5]
-    LAML-FS iter 10: σ̂²=6.852e-02 λ = [2.251e-5]
-    LAML-FS iter 12: σ̂²=6.852e-02 λ = [2.251e-5]
-    LAML-FS converged at iteration 12
-    LAML-Newton iter 1: V=1.380839e+02 |grad|=3.099e-09
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=6.317e-02 λ = [3.224e-5]
-    LAML-FS iter 2: σ̂²=6.230e-02 λ = [3.018e-5]
-    LAML-FS iter 3: σ̂²=6.216e-02 λ = [2.979e-5]
-    LAML-FS iter 4: σ̂²=6.213e-02 λ = [2.971e-5]
-    LAML-FS iter 5: σ̂²=6.213e-02 λ = [2.97e-5]
-    LAML-FS iter 9: σ̂²=6.213e-02 λ = [2.969e-5]
-    LAML-FS converged at iteration 9
-    LAML-Newton iter 1: V=1.453398e+02 |grad|=5.051e-09
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=5.552e-02 λ = [3.841e-5]
-    LAML-FS iter 2: σ̂²=5.519e-02 λ = [3.751e-5]
-    LAML-FS iter 3: σ̂²=5.514e-02 λ = [3.738e-5]
-    LAML-FS iter 4: σ̂²=5.514e-02 λ = [3.736e-5]
-    LAML-FS iter 5: σ̂²=5.514e-02 λ = [3.736e-5]
-    LAML-FS iter 8: σ̂²=5.514e-02 λ = [3.736e-5]
-    LAML-FS converged at iteration 8
-    LAML-Newton iter 1: V=1.537268e+02 |grad|=2.605e-09
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.187e-02 λ = [4.468e-5]
-    LAML-FS iter 2: σ̂²=4.185e-02 λ = [4.421e-5]
-    LAML-FS iter 3: σ̂²=4.184e-02 λ = [4.39e-5]
-    LAML-FS iter 4: σ̂²=4.184e-02 λ = [4.37e-5]
-    LAML-FS iter 5: σ̂²=4.183e-02 λ = [4.357e-5]
-    LAML-FS iter 10: σ̂²=4.182e-02 λ = [4.335e-5]
-    LAML-FS iter 20: σ̂²=4.182e-02 λ = [4.332e-5]
-    LAML-FS iter 25: σ̂²=4.182e-02 λ = [4.332e-5]
-    LAML-FS converged at iteration 25
-    LAML-Newton iter 1: V=1.795915e+02 |grad|=1.261e-07
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=5.194e-02 λ = [3.261e-5]
-    LAML-FS iter 2: σ̂²=5.136e-02 λ = [2.604e-5]
-    LAML-FS iter 3: σ̂²=5.099e-02 λ = [2.239e-5]
-    LAML-FS iter 4: σ̂²=5.076e-02 λ = [2.027e-5]
-    LAML-FS iter 5: σ̂²=5.061e-02 λ = [1.901e-5]
-    LAML-FS iter 10: σ̂²=5.038e-02 λ = [1.725e-5]
-    LAML-FS iter 20: σ̂²=5.036e-02 λ = [1.709e-5]
-    LAML-FS iter 28: σ̂²=5.036e-02 λ = [1.709e-5]
-    LAML-FS converged at iteration 28
-    LAML-Newton iter 1: V=1.676590e+02 |grad|=1.180e-07
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=5.089e-02 λ = [1.858e-5]
-    LAML-FS iter 2: σ̂²=4.843e-02 λ = [1.439e-5]
-    LAML-FS iter 3: σ̂²=4.795e-02 λ = [1.288e-5]
-    LAML-FS iter 4: σ̂²=4.776e-02 λ = [1.214e-5]
-    LAML-FS iter 5: σ̂²=4.767e-02 λ = [1.174e-5]
-    LAML-FS iter 10: σ̂²=4.754e-02 λ = [1.119e-5]
-    LAML-FS iter 20: σ̂²=4.753e-02 λ = [1.113e-5]
-    LAML-FS iter 29: σ̂²=4.753e-02 λ = [1.113e-5]
-    LAML-FS converged at iteration 29
-    LAML-Newton iter 1: V=1.667569e+02 |grad|=3.320e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.987e-02 λ = [1.667e-5]
-    LAML-FS iter 2: σ̂²=4.662e-02 λ = [9.503e-6]
-    LAML-FS iter 3: σ̂²=4.523e-02 λ = [6.532e-6]
-    LAML-FS iter 4: σ̂²=4.441e-02 λ = [4.987e-6]
-    LAML-FS iter 5: σ̂²=4.386e-02 λ = [4.112e-6]
-    LAML-FS iter 10: σ̂²=4.295e-02 λ = [2.955e-6]
-    LAML-FS iter 20: σ̂²=4.286e-02 λ = [2.866e-6]
-    LAML-FS iter 29: σ̂²=4.286e-02 λ = [2.865e-6]
-    LAML-FS converged at iteration 29
-    LAML-Newton iter 1: V=1.710145e+02 |grad|=1.010e-07
-    Iter 30: obj=5.1015, SS=10.179, θ=[2.87e-6]
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.588e-02 λ = [1.879e-5]
-    LAML-FS iter 2: σ̂²=4.370e-02 λ = [1.367e-5]
-    LAML-FS iter 3: σ̂²=4.318e-02 λ = [1.265e-5]
-    LAML-FS iter 4: σ̂²=4.307e-02 λ = [1.244e-5]
-    LAML-FS iter 5: σ̂²=4.304e-02 λ = [1.24e-5]
-    LAML-FS iter 10: σ̂²=4.304e-02 λ = [1.239e-5]
-    LAML-FS iter 11: σ̂²=4.304e-02 λ = [1.239e-5]
+    LAML-FS iter 1: σ̂²=9.514e-02 λ = [1.341e-5]
+    LAML-FS iter 2: σ̂²=7.960e-02 λ = [3.121e-6]
+    LAML-FS iter 3: σ̂²=5.988e-02 λ = [7.245e-7]
+    LAML-FS iter 4: σ̂²=4.777e-02 λ = [3.401e-7]
+    LAML-FS iter 5: σ̂²=4.498e-02 λ = [2.877e-7]
+    LAML-FS iter 10: σ̂²=4.451e-02 λ = [2.797e-7]
+    LAML-FS iter 11: σ̂²=4.451e-02 λ = [2.797e-7]
     LAML-FS converged at iteration 11
-    LAML-Newton iter 1: V=1.730653e+02 |grad|=1.224e-08
+    LAML-Newton iter 1: V=1.482744e+02 |grad|=3.895e-07
+    Iter 4: obj=547.957, SS=1095.91, θ=[2.8e-7], step=prefer_old (deferred 1)
     LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.477e-02 λ = [2.315e-5]
-    LAML-FS iter 2: σ̂²=4.339e-02 λ = [1.879e-5]
-    LAML-FS iter 3: σ̂²=4.307e-02 λ = [1.789e-5]
-    LAML-FS iter 4: σ̂²=4.300e-02 λ = [1.771e-5]
-    LAML-FS iter 5: σ̂²=4.299e-02 λ = [1.767e-5]
-    LAML-FS iter 10: σ̂²=4.299e-02 λ = [1.766e-5]
-    LAML-FS converged at iteration 10
-    LAML-Newton iter 1: V=1.736832e+02 |grad|=5.932e-08
+    LAML-FS iter 1: σ̂²=1.581e-01 λ = [1.739e-5]
+    LAML-FS iter 2: σ̂²=1.423e-01 λ = [5.489e-6]
+    LAML-FS iter 3: σ̂²=1.197e-01 λ = [1.403e-6]
+    LAML-FS iter 4: σ̂²=9.510e-02 λ = [4.531e-7]
+    LAML-FS iter 5: σ̂²=8.384e-02 λ = [2.91e-7]
+    LAML-FS iter 10: σ̂²=8.102e-02 λ = [2.616e-7]
+    LAML-FS iter 13: σ̂²=8.102e-02 λ = [2.616e-7]
+    LAML-FS converged at iteration 13
+    LAML-Newton iter 1: V=1.121226e+02 |grad|=6.773e-08
     LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.340e-02 λ = [3.225e-5]
-    LAML-FS iter 2: σ̂²=4.286e-02 λ = [2.948e-5]
-    LAML-FS iter 3: σ̂²=4.274e-02 λ = [2.888e-5]
-    LAML-FS iter 4: σ̂²=4.271e-02 λ = [2.875e-5]
-    LAML-FS iter 5: σ̂²=4.270e-02 λ = [2.872e-5]
-    LAML-FS iter 10: σ̂²=4.270e-02 λ = [2.871e-5]
-    LAML-FS converged at iteration 10
-    LAML-Newton iter 1: V=1.748774e+02 |grad|=4.871e-08
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.229e-02 λ = [4.424e-5]
-    LAML-FS iter 2: σ̂²=4.226e-02 λ = [4.397e-5]
-    LAML-FS iter 3: σ̂²=4.225e-02 λ = [4.39e-5]
-    LAML-FS iter 4: σ̂²=4.225e-02 λ = [4.389e-5]
-    LAML-FS iter 5: σ̂²=4.225e-02 λ = [4.388e-5]
-    LAML-FS iter 8: σ̂²=4.225e-02 λ = [4.388e-5]
-    LAML-FS converged at iteration 8
-    LAML-Newton iter 1: V=1.762152e+02 |grad|=1.176e-07
-    LAML init: ρ = [-10.0]
-    LAML-FS iter 1: σ̂²=4.199e-02 λ = [6.808e-5]
-    LAML-FS iter 2: σ̂²=4.239e-02 λ = [7.371e-5]
-    LAML-FS iter 3: σ̂²=4.248e-02 λ = [7.506e-5]
-    LAML-FS iter 4: σ̂²=4.250e-02 λ = [7.538e-5]
-    LAML-FS iter 5: σ̂²=4.250e-02 λ = [7.546e-5]
-    LAML-FS iter 10: σ̂²=4.251e-02 λ = [7.548e-5]
-    LAML-FS converged at iteration 10
-    LAML-Newton iter 1: V=1.766582e+02 |grad|=1.153e-07
-    LAML init: ρ = [-9.492]
-    LAML-FS iter 1: σ̂²=4.098e-02 λ = [0.000109]
-    LAML-FS iter 2: σ̂²=4.132e-02 λ = [0.0001197]
-    LAML-FS iter 3: σ̂²=4.142e-02 λ = [0.0001228]
-    LAML-FS iter 4: σ̂²=4.145e-02 λ = [0.0001238]
-    LAML-FS iter 5: σ̂²=4.146e-02 λ = [0.000124]
-    LAML-FS iter 10: σ̂²=4.146e-02 λ = [0.0001241]
-    LAML-FS iter 12: σ̂²=4.146e-02 λ = [0.0001241]
-    LAML-FS converged at iteration 12
-    LAML-Newton iter 1: V=1.789018e+02 |grad|=5.893e-08
-    LAML init: ρ = [-8.994]
-    LAML-FS iter 1: σ̂²=4.044e-02 λ = [0.0002059]
-    LAML-FS iter 2: σ̂²=4.086e-02 λ = [0.0002928]
-    LAML-FS iter 3: σ̂²=4.117e-02 λ = [0.0003835]
-    LAML-FS iter 4: σ̂²=4.141e-02 λ = [0.0004749]
-    LAML-FS iter 5: σ̂²=4.160e-02 λ = [0.0005637]
-    LAML-FS iter 10: σ̂²=4.212e-02 λ = [0.0008798]
-    LAML-FS iter 20: σ̂²=4.230e-02 λ = [0.00102]
-    LAML-FS iter 30: σ̂²=4.231e-02 λ = [0.001029]
-    LAML-Newton iter 1: V=1.802676e+02 |grad|=4.231e-05
-    LAML-Newton iter 2: V=1.802676e+02 |grad|=7.581e-07
-    LAML init: ρ = [-6.88]
-    LAML-FS iter 1: σ̂²=4.024e-02 λ = [0.00164]
-    LAML-FS iter 2: σ̂²=4.053e-02 λ = [0.002105]
-    LAML-FS iter 3: σ̂²=4.069e-02 λ = [0.002427]
-    LAML-FS iter 4: σ̂²=4.079e-02 λ = [0.002639]
-    LAML-FS iter 5: σ̂²=4.085e-02 λ = [0.002773]
-    LAML-FS iter 10: σ̂²=4.093e-02 λ = [0.002973]
-    LAML-FS iter 20: σ̂²=4.094e-02 λ = [0.002991]
-    LAML-FS iter 27: σ̂²=4.094e-02 λ = [0.002991]
-    LAML-FS converged at iteration 27
-    LAML-Newton iter 1: V=1.830442e+02 |grad|=1.843e-07
-    LAML init: ρ = [-5.812]
-    LAML-FS iter 1: σ̂²=3.830e-02 λ = [0.005858]
-    LAML-FS iter 2: σ̂²=3.859e-02 λ = [0.007689]
-    LAML-FS iter 3: σ̂²=3.874e-02 λ = [0.008475]
-    LAML-FS iter 4: σ̂²=3.879e-02 λ = [0.008759]
-    LAML-FS iter 5: σ̂²=3.881e-02 λ = [0.008856]
-    LAML-FS iter 10: σ̂²=3.882e-02 λ = [0.008904]
-    LAML-FS iter 14: σ̂²=3.882e-02 λ = [0.008905]
+    LAML-FS iter 1: σ̂²=1.747e-01 λ = [2.171e-5]
+    LAML-FS iter 2: σ̂²=1.643e-01 λ = [9.476e-6]
+    LAML-FS iter 3: σ̂²=1.509e-01 λ = [3.39e-6]
+    LAML-FS iter 4: σ̂²=1.315e-01 λ = [1.052e-6]
+    LAML-FS iter 5: σ̂²=1.121e-01 λ = [4.368e-7]
+    LAML-FS iter 10: σ̂²=1.009e-01 λ = [2.84e-7]
+    LAML-FS iter 14: σ̂²=1.009e-01 λ = [2.84e-7]
     LAML-FS converged at iteration 14
-    LAML-Newton iter 1: V=1.868081e+02 |grad|=1.064e-07
-    LAML init: ρ = [-4.721]
-    LAML-FS iter 1: σ̂²=3.879e-02 λ = [0.01204]
-    LAML-FS iter 2: σ̂²=3.896e-02 λ = [0.01195]
-    LAML-FS iter 3: σ̂²=3.896e-02 λ = [0.01196]
-    LAML-FS iter 4: σ̂²=3.896e-02 λ = [0.01196]
-    LAML-FS iter 5: σ̂²=3.896e-02 λ = [0.01196]
-    LAML-FS converged at iteration 5
-    LAML-Newton iter 1: V=1.853824e+02 |grad|=7.910e-08
-    Iter 40: obj=2.33889, SS=4.59313, θ=[0.012]
-    LAML init: ρ = [-4.427]
-    LAML-FS iter 1: σ̂²=3.890e-02 λ = [0.01115]
-    LAML-FS iter 2: σ̂²=3.885e-02 λ = [0.01121]
-    LAML-FS iter 3: σ̂²=3.886e-02 λ = [0.0112]
-    LAML-FS iter 4: σ̂²=3.886e-02 λ = [0.0112]
-    LAML-FS iter 5: σ̂²=3.886e-02 λ = [0.0112]
-    LAML-FS iter 6: σ̂²=3.886e-02 λ = [0.0112]
+    LAML-Newton iter 1: V=9.916364e+01 |grad|=2.887e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=1.728e-01 λ = [2.773e-5]
+    LAML-FS iter 2: σ̂²=1.675e-01 λ = [1.673e-5]
+    LAML-FS iter 3: σ̂²=1.618e-01 λ = [9.192e-6]
+    LAML-FS iter 4: σ̂²=1.541e-01 λ = [4.258e-6]
+    LAML-FS iter 5: σ̂²=1.423e-01 λ = [1.643e-6]
+    LAML-FS iter 10: σ̂²=1.104e-01 λ = [3.099e-7]
+    LAML-FS iter 17: σ̂²=1.103e-01 λ = [3.09e-7]
+    LAML-FS converged at iteration 17
+    LAML-Newton iter 1: V=9.406323e+01 |grad|=2.568e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=1.551e-01 λ = [3.681e-5]
+    LAML-FS iter 2: σ̂²=1.537e-01 λ = [3.049e-5]
+    LAML-FS iter 3: σ̂²=1.523e-01 λ = [2.528e-5]
+    LAML-FS iter 4: σ̂²=1.510e-01 λ = [2.063e-5]
+    LAML-FS iter 5: σ̂²=1.495e-01 λ = [1.627e-5]
+    LAML-FS iter 10: σ̂²=1.271e-01 λ = [1.105e-6]
+    LAML-FS iter 20: σ̂²=1.084e-01 λ = [3.443e-7]
+    LAML-FS iter 23: σ̂²=1.084e-01 λ = [3.443e-7]
+    LAML-FS converged at iteration 23
+    LAML-Newton iter 1: V=9.552022e+01 |grad|=2.168e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=1.273e-01 λ = [5.206e-5]
+    LAML-FS iter 2: σ̂²=1.279e-01 λ = [5.754e-5]
+    LAML-FS iter 3: σ̂²=1.284e-01 λ = [6.148e-5]
+    LAML-FS iter 4: σ̂²=1.287e-01 λ = [6.404e-5]
+    LAML-FS iter 5: σ̂²=1.289e-01 λ = [6.559e-5]
+    LAML-FS iter 10: σ̂²=1.291e-01 λ = [6.752e-5]
+    LAML-FS iter 20: σ̂²=1.291e-01 λ = [6.763e-5]
+    LAML-FS iter 22: σ̂²=1.291e-01 λ = [6.763e-5]
+    LAML-FS converged at iteration 22
+    LAML-Newton iter 1: V=9.889876e+01 |grad|=1.148e-06
+    LAML-Newton iter 2: V=9.889876e+01 |grad|=5.743e-07
+    LAML init: ρ = [-9.602]
+    LAML-FS iter 1: σ̂²=9.676e-02 λ = [9.425e-5]
+    LAML-FS iter 2: σ̂²=9.770e-02 λ = [0.0001049]
+    LAML-FS iter 3: σ̂²=9.804e-02 λ = [0.0001076]
+    LAML-FS iter 4: σ̂²=9.813e-02 λ = [0.0001081]
+    LAML-FS iter 5: σ̂²=9.815e-02 λ = [0.0001083]
+    LAML-FS iter 10: σ̂²=9.815e-02 λ = [0.0001083]
+    LAML-FS converged at iteration 10
+    LAML-Newton iter 1: V=1.164996e+02 |grad|=2.155e-07
+    Iter 10: obj=440.099, SS=876.702, θ=[0.000108], step=prefer_old (deferred 2)
+    LAML init: ρ = [-9.131]
+    LAML-FS iter 1: σ̂²=6.608e-02 λ = [9.38e-5]
+    LAML-FS iter 2: σ̂²=6.571e-02 λ = [9.187e-5]
+    LAML-FS iter 3: σ̂²=6.566e-02 λ = [9.156e-5]
+    LAML-FS iter 4: σ̂²=6.566e-02 λ = [9.151e-5]
+    LAML-FS iter 5: σ̂²=6.565e-02 λ = [9.15e-5]
+    LAML-FS iter 8: σ̂²=6.565e-02 λ = [9.15e-5]
+    LAML-FS converged at iteration 8
+    LAML-Newton iter 1: V=1.404178e+02 |grad|=1.632e-07
+    LAML init: ρ = [-9.299]
+    LAML-FS iter 1: σ̂²=4.710e-02 λ = [4.004e-5]
+    LAML-FS iter 2: σ̂²=4.466e-02 λ = [3.014e-5]
+    LAML-FS iter 3: σ̂²=4.407e-02 λ = [2.706e-5]
+    LAML-FS iter 4: σ̂²=4.387e-02 λ = [2.594e-5]
+    LAML-FS iter 5: σ̂²=4.380e-02 λ = [2.55e-5]
+    LAML-FS iter 10: σ̂²=4.375e-02 λ = [2.522e-5]
+    LAML-FS iter 16: σ̂²=4.375e-02 λ = [2.522e-5]
+    LAML-FS converged at iteration 16
+    LAML-Newton iter 1: V=1.620437e+02 |grad|=6.964e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=3.928e-02 λ = [1.477e-5]
+    LAML-FS iter 2: σ̂²=3.564e-02 λ = [9.821e-6]
+    LAML-FS iter 3: σ̂²=3.488e-02 λ = [8.927e-6]
+    LAML-FS iter 4: σ̂²=3.473e-02 λ = [8.766e-6]
+    LAML-FS iter 5: σ̂²=3.471e-02 λ = [8.736e-6]
+    LAML-FS iter 10: σ̂²=3.470e-02 λ = [8.73e-6]
+    LAML-FS converged at iteration 10
+    LAML-Newton iter 1: V=1.735690e+02 |grad|=2.932e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.408e-02 λ = [1.114e-5]
+    LAML-FS iter 2: σ̂²=3.780e-02 λ = [6.341e-6]
+    LAML-FS iter 3: σ̂²=3.655e-02 λ = [5.465e-6]
+    LAML-FS iter 4: σ̂²=3.630e-02 λ = [5.275e-6]
+    LAML-FS iter 5: σ̂²=3.624e-02 λ = [5.231e-6]
+    LAML-FS iter 10: σ̂²=3.622e-02 λ = [5.218e-6]
+    LAML-FS iter 12: σ̂²=3.622e-02 λ = [5.218e-6]
+    LAML-FS converged at iteration 12
+    LAML-Newton iter 1: V=1.699825e+02 |grad|=1.900e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=5.410e-02 λ = [1.109e-5]
+    LAML-FS iter 2: σ̂²=4.626e-02 λ = [5.811e-6]
+    LAML-FS iter 3: σ̂²=4.435e-02 λ = [4.468e-6]
+    LAML-FS iter 4: σ̂²=4.376e-02 λ = [3.982e-6]
+    LAML-FS iter 5: σ̂²=4.352e-02 λ = [3.774e-6]
+    LAML-FS iter 10: σ̂²=4.333e-02 λ = [3.596e-6]
+    LAML-FS iter 20: σ̂²=4.332e-02 λ = [3.591e-6]
+    LAML-FS iter 21: σ̂²=4.332e-02 λ = [3.591e-6]
+    LAML-FS converged at iteration 21
+    LAML-Newton iter 1: V=1.586582e+02 |grad|=6.528e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=6.484e-02 λ = [1.238e-5]
+    LAML-FS iter 2: σ̂²=5.684e-02 λ = [6.345e-6]
+    LAML-FS iter 3: σ̂²=5.434e-02 λ = [4.461e-6]
+    LAML-FS iter 4: σ̂²=5.330e-02 λ = [3.65e-6]
+    LAML-FS iter 5: σ̂²=5.277e-02 λ = [3.231e-6]
+    LAML-FS iter 10: σ̂²=5.204e-02 λ = [2.661e-6]
+    LAML-FS iter 20: σ̂²=5.195e-02 λ = [2.591e-6]
+    LAML-FS iter 30: σ̂²=5.195e-02 λ = [2.589e-6]
+    LAML-Newton iter 1: V=1.473947e+02 |grad|=6.383e-06
+    LAML-Newton iter 2: V=1.473947e+02 |grad|=2.797e-08
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.246e-02 λ = [1.48e-5]
+    LAML-FS iter 2: σ̂²=6.598e-02 λ = [8.181e-6]
+    LAML-FS iter 3: σ̂²=6.358e-02 λ = [5.504e-6]
+    LAML-FS iter 4: σ̂²=6.219e-02 λ = [4.165e-6]
+    LAML-FS iter 5: σ̂²=6.130e-02 λ = [3.406e-6]
+    LAML-FS iter 10: σ̂²=5.958e-02 λ = [2.201e-6]
+    LAML-FS iter 20: σ̂²=5.918e-02 λ = [1.966e-6]
+    LAML-FS iter 30: σ̂²=5.916e-02 λ = [1.957e-6]
+    LAML-Newton iter 1: V=1.395285e+02 |grad|=1.435e-04
+    LAML-Newton iter 2: V=1.395285e+02 |grad|=1.389e-04
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.503e-02 λ = [1.583e-5]
+    LAML-FS iter 2: σ̂²=6.915e-02 λ = [9.358e-6]
+    LAML-FS iter 3: σ̂²=6.706e-02 λ = [6.587e-6]
+    LAML-FS iter 4: σ̂²=6.583e-02 λ = [5.105e-6]
+    LAML-FS iter 5: σ̂²=6.500e-02 λ = [4.215e-6]
+    LAML-FS iter 10: σ̂²=6.318e-02 λ = [2.631e-6]
+    LAML-FS iter 20: σ̂²=6.256e-02 λ = [2.213e-6]
+    LAML-FS iter 30: σ̂²=6.251e-02 λ = [2.183e-6]
+    LAML-Newton iter 1: V=1.366739e+02 |grad|=6.471e-04
+    LAML-Newton iter 2: V=1.366739e+02 |grad|=2.039e-08
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.663e-02 λ = [1.698e-5]
+    LAML-FS iter 2: σ̂²=7.142e-02 λ = [1.076e-5]
+    LAML-FS iter 3: σ̂²=6.969e-02 λ = [8.002e-6]
+    LAML-FS iter 4: σ̂²=6.868e-02 λ = [6.442e-6]
+    LAML-FS iter 5: σ̂²=6.798e-02 λ = [5.452e-6]
+    LAML-FS iter 10: σ̂²=6.629e-02 λ = [3.472e-6]
+    LAML-FS iter 20: σ̂²=6.550e-02 λ = [2.767e-6]
+    LAML-FS iter 30: σ̂²=6.540e-02 λ = [2.681e-6]
+    LAML-Newton iter 1: V=1.346759e+02 |grad|=2.285e-03
+    LAML-Newton iter 2: V=1.346759e+02 |grad|=9.869e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.732e-02 λ = [1.824e-5]
+    LAML-FS iter 2: σ̂²=7.279e-02 λ = [1.24e-5]
+    LAML-FS iter 3: σ̂²=7.141e-02 λ = [9.784e-6]
+    LAML-FS iter 4: σ̂²=7.065e-02 λ = [8.273e-6]
+    LAML-FS iter 5: σ̂²=7.013e-02 λ = [7.283e-6]
+    LAML-FS iter 10: σ̂²=6.886e-02 λ = [5.116e-6]
+    LAML-FS iter 20: σ̂²=6.814e-02 λ = [4.119e-6]
+    LAML-FS iter 30: σ̂²=6.799e-02 λ = [3.928e-6]
+    LAML-Newton iter 1: V=1.334829e+02 |grad|=4.697e-03
+    LAML-Newton iter 2: V=1.334830e+02 |grad|=5.879e-06
+    Iter 20: obj=341.727, SS=683.404, θ=[3.87e-6], step=accept_new
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.725e-02 λ = [1.958e-5]
+    LAML-FS iter 2: σ̂²=7.336e-02 λ = [1.419e-5]
+    LAML-FS iter 3: σ̂²=7.229e-02 λ = [1.187e-5]
+    LAML-FS iter 4: σ̂²=7.174e-02 λ = [1.056e-5]
+    LAML-FS iter 5: σ̂²=7.140e-02 λ = [9.719e-6]
+    LAML-FS iter 10: σ̂²=7.069e-02 λ = [7.973e-6]
+    LAML-FS iter 20: σ̂²=7.039e-02 λ = [7.27e-6]
+    LAML-FS iter 30: σ̂²=7.034e-02 λ = [7.164e-6]
+    LAML-Newton iter 1: V=1.330465e+02 |grad|=1.123e-03
+    LAML-Newton iter 2: V=1.330465e+02 |grad|=2.281e-06
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.661e-02 λ = [2.096e-5]
+    LAML-FS iter 2: σ̂²=7.329e-02 λ = [1.605e-5]
+    LAML-FS iter 3: σ̂²=7.246e-02 λ = [1.407e-5]
+    LAML-FS iter 4: σ̂²=7.209e-02 λ = [1.305e-5]
+    LAML-FS iter 5: σ̂²=7.188e-02 λ = [1.245e-5]
+    LAML-FS iter 10: σ̂²=7.156e-02 λ = [1.148e-5]
+    LAML-FS iter 20: σ̂²=7.150e-02 λ = [1.132e-5]
+    LAML-FS iter 30: σ̂²=7.150e-02 λ = [1.131e-5]
+    LAML-Newton iter 1: V=1.332541e+02 |grad|=8.018e-06
+    LAML-Newton iter 2: V=1.332541e+02 |grad|=3.691e-08
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=7.546e-02 λ = [2.244e-5]
+    LAML-FS iter 2: σ̂²=7.265e-02 λ = [1.801e-5]
+    LAML-FS iter 3: σ̂²=7.201e-02 λ = [1.64e-5]
+    LAML-FS iter 4: σ̂²=7.176e-02 λ = [1.566e-5]
+    LAML-FS iter 5: σ̂²=7.164e-02 λ = [1.529e-5]
+    LAML-FS iter 10: σ̂²=7.152e-02 λ = [1.489e-5]
+    LAML-FS iter 20: σ̂²=7.151e-02 λ = [1.487e-5]
+    LAML-FS iter 22: σ̂²=7.151e-02 λ = [1.487e-5]
+    LAML-FS converged at iteration 22
+    LAML-Newton iter 1: V=1.340050e+02 |grad|=1.134e-06
+    LAML-Newton iter 2: V=1.340050e+02 |grad|=8.154e-10
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=6.964e-02 λ = [2.696e-5]
+    LAML-FS iter 2: σ̂²=6.801e-02 λ = [2.391e-5]
+    LAML-FS iter 3: σ̂²=6.772e-02 λ = [2.32e-5]
+    LAML-FS iter 4: σ̂²=6.765e-02 λ = [2.301e-5]
+    LAML-FS iter 5: σ̂²=6.763e-02 λ = [2.296e-5]
+    LAML-FS iter 10: σ̂²=6.762e-02 λ = [2.294e-5]
+    LAML-FS iter 11: σ̂²=6.762e-02 λ = [2.294e-5]
+    LAML-FS converged at iteration 11
+    LAML-Newton iter 1: V=1.390178e+02 |grad|=5.021e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=6.219e-02 λ = [3.254e-5]
+    LAML-FS iter 2: σ̂²=6.137e-02 λ = [3.055e-5]
+    LAML-FS iter 3: σ̂²=6.124e-02 λ = [3.018e-5]
+    LAML-FS iter 4: σ̂²=6.122e-02 λ = [3.011e-5]
+    LAML-FS iter 5: σ̂²=6.121e-02 λ = [3.009e-5]
+    LAML-FS iter 9: σ̂²=6.121e-02 λ = [3.009e-5]
+    LAML-FS converged at iteration 9
+    LAML-Newton iter 1: V=1.463710e+02 |grad|=2.609e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=5.468e-02 λ = [3.858e-5]
+    LAML-FS iter 2: σ̂²=5.437e-02 λ = [3.773e-5]
+    LAML-FS iter 3: σ̂²=5.433e-02 λ = [3.761e-5]
+    LAML-FS iter 4: σ̂²=5.432e-02 λ = [3.76e-5]
+    LAML-FS iter 5: σ̂²=5.432e-02 λ = [3.759e-5]
+    LAML-FS iter 8: σ̂²=5.432e-02 λ = [3.759e-5]
+    LAML-FS converged at iteration 8
+    LAML-Newton iter 1: V=1.547361e+02 |grad|=4.073e-08
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.192e-02 λ = [4.529e-5]
+    LAML-FS iter 2: σ̂²=4.191e-02 λ = [4.522e-5]
+    LAML-FS iter 3: σ̂²=4.191e-02 λ = [4.517e-5]
+    LAML-FS iter 4: σ̂²=4.191e-02 λ = [4.513e-5]
+    LAML-FS iter 5: σ̂²=4.191e-02 λ = [4.511e-5]
+    LAML-FS iter 10: σ̂²=4.191e-02 λ = [4.507e-5]
+    LAML-FS iter 20: σ̂²=4.191e-02 λ = [4.506e-5]
+    LAML-FS iter 21: σ̂²=4.191e-02 λ = [4.506e-5]
+    LAML-FS converged at iteration 21
+    LAML-Newton iter 1: V=1.795267e+02 |grad|=8.659e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=5.145e-02 λ = [3.265e-5]
+    LAML-FS iter 2: σ̂²=5.087e-02 λ = [2.616e-5]
+    LAML-FS iter 3: σ̂²=5.051e-02 λ = [2.261e-5]
+    LAML-FS iter 4: σ̂²=5.028e-02 λ = [2.06e-5]
+    LAML-FS iter 5: σ̂²=5.014e-02 λ = [1.944e-5]
+    LAML-FS iter 10: σ̂²=4.995e-02 λ = [1.791e-5]
+    LAML-FS iter 20: σ̂²=4.993e-02 λ = [1.779e-5]
+    LAML-FS iter 27: σ̂²=4.993e-02 λ = [1.779e-5]
+    LAML-FS converged at iteration 27
+    LAML-Newton iter 1: V=1.681756e+02 |grad|=6.183e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.879e-02 λ = [1.327e-5]
+    LAML-FS iter 2: σ̂²=4.417e-02 λ = [6.782e-6]
+    LAML-FS iter 3: σ̂²=4.255e-02 λ = [5.002e-6]
+    LAML-FS iter 4: σ̂²=4.198e-02 λ = [4.376e-6]
+    LAML-FS iter 5: σ̂²=4.175e-02 λ = [4.129e-6]
+    LAML-FS iter 10: σ̂²=4.160e-02 λ = [3.957e-6]
+    LAML-FS iter 18: σ̂²=4.159e-02 λ = [3.955e-6]
+    LAML-FS converged at iteration 18
+    LAML-Newton iter 1: V=1.737409e+02 |grad|=7.848e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.542e-02 λ = [1.923e-5]
+    LAML-FS iter 2: σ̂²=4.336e-02 λ = [1.438e-5]
+    LAML-FS iter 3: σ̂²=4.289e-02 λ = [1.344e-5]
+    LAML-FS iter 4: σ̂²=4.280e-02 λ = [1.325e-5]
+    LAML-FS iter 5: σ̂²=4.278e-02 λ = [1.322e-5]
+    LAML-FS iter 10: σ̂²=4.277e-02 λ = [1.321e-5]
+    LAML-FS converged at iteration 10
+    LAML-Newton iter 1: V=1.735206e+02 |grad|=2.762e-07
+    Iter 30: obj=4.92137, SS=9.76209, θ=[1.32e-5], step=accept_new
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.359e-02 λ = [2.661e-5]
+    LAML-FS iter 2: σ̂²=4.262e-02 λ = [2.288e-5]
+    LAML-FS iter 3: σ̂²=4.240e-02 λ = [2.211e-5]
+    LAML-FS iter 4: σ̂²=4.236e-02 λ = [2.195e-5]
+    LAML-FS iter 5: σ̂²=4.235e-02 λ = [2.191e-5]
+    LAML-FS iter 10: σ̂²=4.234e-02 λ = [2.19e-5]
+    LAML-FS converged at iteration 10
+    LAML-Newton iter 1: V=1.750033e+02 |grad|=2.623e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.286e-02 λ = [4.019e-5]
+    LAML-FS iter 2: σ̂²=4.269e-02 λ = [3.91e-5]
+    LAML-FS iter 3: σ̂²=4.266e-02 λ = [3.887e-5]
+    LAML-FS iter 4: σ̂²=4.265e-02 λ = [3.883e-5]
+    LAML-FS iter 5: σ̂²=4.265e-02 λ = [3.882e-5]
+    LAML-FS iter 9: σ̂²=4.265e-02 λ = [3.881e-5]
+    LAML-FS converged at iteration 9
+    LAML-Newton iter 1: V=1.754285e+02 |grad|=1.960e-07
+    LAML init: ρ = [-10.0]
+    LAML-FS iter 1: σ̂²=4.107e-02 λ = [6.332e-5]
+    LAML-FS iter 2: σ̂²=4.141e-02 λ = [6.837e-5]
+    LAML-FS iter 3: σ̂²=4.149e-02 λ = [6.967e-5]
+    LAML-FS iter 4: σ̂²=4.152e-02 λ = [7.0e-5]
+    LAML-FS iter 5: σ̂²=4.152e-02 λ = [7.008e-5]
+    LAML-FS iter 10: σ̂²=4.152e-02 λ = [7.011e-5]
+    LAML-FS iter 11: σ̂²=4.152e-02 λ = [7.011e-5]
+    LAML-FS converged at iteration 11
+    LAML-Newton iter 1: V=1.779717e+02 |grad|=1.278e-07
+    LAML init: ρ = [-9.565]
+    LAML-FS iter 1: σ̂²=4.144e-02 λ = [0.0001233]
+    LAML-FS iter 2: σ̂²=4.191e-02 λ = [0.0001393]
+    LAML-FS iter 3: σ̂²=4.204e-02 λ = [0.0001439]
+    LAML-FS iter 4: σ̂²=4.208e-02 λ = [0.0001452]
+    LAML-FS iter 5: σ̂²=4.209e-02 λ = [0.0001455]
+    LAML-FS iter 10: σ̂²=4.209e-02 λ = [0.0001457]
+    LAML-FS iter 12: σ̂²=4.209e-02 λ = [0.0001457]
+    LAML-FS converged at iteration 12
+    LAML-Newton iter 1: V=1.782108e+02 |grad|=1.622e-07
+    LAML init: ρ = [-8.834]
+    LAML-FS iter 1: σ̂²=4.003e-02 λ = [0.0002827]
+    LAML-FS iter 2: σ̂²=4.052e-02 λ = [0.0003703]
+    LAML-FS iter 3: σ̂²=4.076e-02 λ = [0.0004173]
+    LAML-FS iter 4: σ̂²=4.087e-02 λ = [0.0004414]
+    LAML-FS iter 5: σ̂²=4.093e-02 λ = [0.0004535]
+    LAML-FS iter 10: σ̂²=4.098e-02 λ = [0.0004651]
+    LAML-FS iter 20: σ̂²=4.098e-02 λ = [0.0004654]
+    LAML-FS converged at iteration 20
+    LAML-Newton iter 1: V=1.813249e+02 |grad|=5.037e-07
+    LAML init: ρ = [-7.673]
+    LAML-FS iter 1: σ̂²=4.060e-02 λ = [0.0008994]
+    LAML-FS iter 2: σ̂²=4.098e-02 λ = [0.001385]
+    LAML-FS iter 3: σ̂²=4.124e-02 λ = [0.001864]
+    LAML-FS iter 4: σ̂²=4.144e-02 λ = [0.002291]
+    LAML-FS iter 5: σ̂²=4.157e-02 λ = [0.002645]
+    LAML-FS iter 10: σ̂²=4.184e-02 λ = [0.003483]
+    LAML-FS iter 20: σ̂²=4.189e-02 λ = [0.003668]
+    LAML-FS iter 30: σ̂²=4.189e-02 λ = [0.003673]
+    LAML-Newton iter 1: V=1.823454e+02 |grad|=1.106e-05
+    LAML-Newton iter 2: V=1.823454e+02 |grad|=3.908e-11
+    LAML init: ρ = [-5.607]
+    LAML-FS iter 1: σ̂²=3.900e-02 λ = [0.007149]
+    LAML-FS iter 2: σ̂²=3.928e-02 λ = [0.009053]
+    LAML-FS iter 3: σ̂²=3.940e-02 λ = [0.009678]
+    LAML-FS iter 4: σ̂²=3.943e-02 λ = [0.009847]
+    LAML-FS iter 5: σ̂²=3.944e-02 λ = [0.009891]
+    LAML-FS iter 10: σ̂²=3.945e-02 λ = [0.009906]
+    LAML-FS iter 12: σ̂²=3.945e-02 λ = [0.009906]
+    LAML-FS converged at iteration 12
+    LAML-Newton iter 1: V=1.861089e+02 |grad|=6.328e-08
+    LAML init: ρ = [-4.615]
+    LAML-FS iter 1: σ̂²=3.880e-02 λ = [0.012]
+    LAML-FS iter 2: σ̂²=3.892e-02 λ = [0.0119]
+    LAML-FS iter 3: σ̂²=3.892e-02 λ = [0.0119]
+    LAML-FS iter 4: σ̂²=3.892e-02 λ = [0.0119]
+    LAML-FS iter 5: σ̂²=3.892e-02 λ = [0.0119]
+    LAML-FS iter 6: σ̂²=3.892e-02 λ = [0.0119]
     LAML-FS converged at iteration 6
-    LAML-Newton iter 1: V=1.860665e+02 |grad|=2.825e-08
-    LAML init: ρ = [-4.491]
+    LAML-Newton iter 1: V=1.855871e+02 |grad|=3.527e-09
+    LAML init: ρ = [-4.431]
+    LAML-FS iter 1: σ̂²=3.890e-02 λ = [0.0111]
+    LAML-FS iter 2: σ̂²=3.885e-02 λ = [0.01115]
+    LAML-FS iter 3: σ̂²=3.886e-02 λ = [0.01115]
+    LAML-FS iter 4: σ̂²=3.886e-02 λ = [0.01115]
+    LAML-FS iter 5: σ̂²=3.886e-02 λ = [0.01115]
+    LAML-FS iter 6: σ̂²=3.886e-02 λ = [0.01115]
+    LAML-FS converged at iteration 6
+    LAML-Newton iter 1: V=1.861074e+02 |grad|=8.761e-09
+    LAML init: ρ = [-4.496]
     LAML-FS iter 1: σ̂²=3.886e-02 λ = [0.01104]
     LAML-FS iter 2: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS iter 3: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS iter 4: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS iter 5: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS converged at iteration 5
-    LAML-Newton iter 1: V=1.861854e+02 |grad|=8.135e-08
+    LAML-Newton iter 1: V=1.861860e+02 |grad|=1.600e-08
+    Iter 40: obj=2.33105, SS=4.588, θ=[0.011], step=accept_new
     LAML init: ρ = [-4.505]
     LAML-FS iter 1: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS iter 2: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS iter 3: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS converged at iteration 3
-    LAML-Newton iter 1: V=1.861848e+02 |grad|=1.192e-07
+    LAML-Newton iter 1: V=1.861847e+02 |grad|=5.876e-08
     LAML init: ρ = [-4.505]
     LAML-FS iter 1: σ̂²=3.885e-02 λ = [0.01105]
     LAML-FS iter 2: σ̂²=3.885e-02 λ = [0.01105]
-    LAML-FS iter 3: σ̂²=3.885e-02 λ = [0.01105]
-    LAML-FS converged at iteration 3
-    LAML-Newton iter 1: V=1.861848e+02 |grad|=1.140e-07
-    Converged at iter 44 (objective stable)
+    LAML-FS converged at iteration 2
+    LAML-Newton iter 1: V=1.861848e+02 |grad|=3.224e-08
+    Converged at iter 42 (objective stable)
 
-    Final: data_loss = 4.588, penalty = 0.074091, EDF = 3.91
+    Final: data_loss = 4.58801, penalty = 0.074097, EDF = 3.91
     Final θ: [0.01105]
     Data loss: 4.59
     EDF: 3.91
 
 ### RodeoSolver fit (with uncertainty)
+
+``` julia
+sol_rodeo = solve(prob, RodeoSolver(n_steps=200, n_deriv=3, maxiters=200, verbose=true))
+println("Data loss: ", round(sol_rodeo.data_loss, digits=2))
+```
 
     RodeoSolver: n_steps=200, n_deriv=3, method=basic, interrogate=kramer
       σ (IBM scale): [0.095, 0.0432]
@@ -574,39 +572,39 @@ prob = PSMProblem(chemostat!, u0, tspan, [approx_μ];
     Stage 1: Nelder-Mead (derivative-free)...
     Iter     Function value    √(Σ(yᵢ-ȳ)²)/n 
     ------   --------------    --------------
-         0     1.265670e+04     2.876480e+03
-     * time: 0.027357816696166992
-        40    -1.493457e+01     6.598078e+01
-     * time: 0.20137786865234375
-        80    -2.015616e+01     1.123388e+00
-     * time: 0.3404099941253662
-       120    -2.393478e+01     1.030078e-01
-     * time: 0.4468088150024414
-       160    -2.454524e+01     1.102679e-02
-     * time: 0.5469999313354492
-       200    -2.466691e+01     6.538262e-03
-     * time: 0.6377298831939697
-      NM loss: -24.669
+         0     1.265500e+04     2.876929e+03
+     * time: 0.008934974670410156
+        40    -1.595182e+01     6.619516e+01
+     * time: 0.21381711959838867
+        80    -2.376614e+01     2.085400e+00
+     * time: 0.27030301094055176
+       120    -2.611731e+01     1.201718e-01
+     * time: 0.3150451183319092
+       160    -2.661262e+01     4.247521e-02
+     * time: 0.35877394676208496
+       200    -2.682353e+01     3.228791e-02
+     * time: 0.3994441032409668
+      NM loss: -26.863
 
     Stage 2: L-BFGS refinement...
     Iter     Function value   Gradient norm 
-         0    -2.466930e+01     9.632633e+00
-     * time: 9.202957153320312e-5
-        20    -2.599738e+01     1.417632e+01
-     * time: 0.8448951244354248
-        40    -2.696676e+01     8.004866e+00
-     * time: 1.3472630977630615
-        60    -2.739125e+01     2.255271e-02
-     * time: 2.0183351039886475
+         0    -2.686256e+01     9.322596e+00
+     * time: 3.409385681152344e-5
+        20    -2.761372e+01     2.007695e+01
+     * time: 0.37317705154418945
+        40    -2.764754e+01     8.074626e-01
+     * time: 0.6034021377563477
+        60    -2.769551e+01     8.961737e-01
+     * time: 0.8365440368652344
       Converged: true
-      Final -loglik: -27.391
-      FS cycle 1: λ = [1.28]
-      FS cycle 2: λ = [1.18]
-      FS cycle 3: λ = [1.18]
-      Final λ after FS: [1.18]
+      Final -loglik: -27.696
+      FS cycle 1: λ = [10.3]
+      FS cycle 2: λ = [47.3]
+      FS cycle 3: λ = [153.0]
+      Final λ after FS: [153.0]
 
-    Final: data_SS=4.5337 -loglik=-27.391
-    Data loss: 4.53
+    Final: data_SS=4.6339 -loglik=-25.566
+    Data loss: 4.63
 
 ## Results
 
@@ -731,9 +729,7 @@ residual distribution, and “Observed vs Fitted” checks overall
 calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_laml)
+diag = psm_appraise(sol_laml)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

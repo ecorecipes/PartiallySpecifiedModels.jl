@@ -1,6 +1,6 @@
 # ODIN: ODE-Informed Gaussian Process Regression
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -119,34 +119,34 @@ println("\nTime: $(round(t_odin, digits=1))s")
 ```
 
     ODINSolver: 2 observed states, 61 time points
-      GP hyperparams: σ²=52200.0 ℓ=18.0 σ_n²=52.2
-      GP hyperparams: σ²=867.0 ℓ=12.0 σ_n²=8.67
+      GP hyperparams: σ²=1.0 ℓ=18.0 σ_n²=0.001
+      GP hyperparams: σ²=1.0 ℓ=12.0 σ_n²=0.01
       joint optimisation over 183 state values + 8 unknown-function parameters
-      step 1: risk=78398.0
-      step 2: risk=77975.0
-      step 3: risk=77802.0
-      step 100: risk=74477.0
-      step 200: risk=71679.0
-      step 300: risk=69099.0
-      step 400: risk=66736.0
-      step 500: risk=64591.0
-      step 600: risk=62663.0
-      step 700: risk=60950.0
-      step 800: risk=59445.0
-      step 900: risk=58141.0
-      step 1000: risk=57029.0
-      step 1100: risk=56097.0
-      step 1200: risk=55334.0
-      step 1300: risk=54726.0
-      step 1400: risk=54260.0
-      step 1500: risk=53918.0
-      step 1600: risk=53684.0
-      step 1700: risk=53539.0
-      step 1800: risk=53464.0
-      step 1900: risk=53435.0
-      step 2000: risk=53431.0
+      step 1: risk=26837.0
+      step 2: risk=28618.0
+      step 3: risk=27589.0
+      step 100: risk=16393.0
+      step 200: risk=10536.0
+      step 300: risk=7803.8
+      step 400: risk=6114.0
+      step 500: risk=4790.5
+      step 600: risk=3723.3
+      step 700: risk=2882.0
+      step 800: risk=2237.1
+      step 900: risk=1752.8
+      step 1000: risk=1395.1
+      step 1100: risk=1133.8
+      step 1200: risk=944.96
+      step 1300: risk=809.75
+      step 1400: risk=714.33
+      step 1500: risk=648.58
+      step 1600: risk=605.13
+      step 1700: risk=578.54
+      step 1800: risk=564.47
+      step 1900: risk=559.04
+      step 2000: risk=558.22
 
-    Time: 10.8s
+    Time: 8.6s
 
 ### Compare with Adaptive Gradient Matching and LAML
 
@@ -174,9 +174,7 @@ plot!(prev_grid, [sol_laml.unknown_functions[:β](p) for p in prev_grid],
 ## Diagnostic Plots
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_odin)
+diag = psm_appraise(sol_odin)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

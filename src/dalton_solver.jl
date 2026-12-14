@@ -259,8 +259,14 @@ function _dalton_loglik(
         ode_nugget = ode_nug
     )
 
+    # Exact upper bound on any Gaussian observation marginal log-likelihood:
+    # log ∫ N(Y | X, obs_var·I) p(X | Z) dX ≤ -(n_obs_total / 2) log(2π · obs_var).
+    # When the ODE-only pass explodes far from the data, the two passes linearize
+    # at incompatible trajectories and `logYZ - logZ` can exceed this bound by
+    # thousands, creating a spurious "infinite likelihood" cliff for optimizers.
+    ll_upper = -0.5 * size(obs_data, 1) * length(obs_to_state) * log(2π * obs_var)
     ll = logYZ - logZ
-    return isfinite(ll) ? ll : -Inf
+    return (isfinite(ll) && ll <= ll_upper + 1.0) ? ll : -Inf
 end
 
 # ─── Solver dispatch ──────────────────────────────────────────────

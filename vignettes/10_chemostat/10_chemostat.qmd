@@ -124,7 +124,6 @@ prob = PSMProblem(chemostat!, u0, tspan, [approx_μ];
 ### LAML fit
 
 ```{julia}
-#| echo: false
 sol_laml = solve(prob, LAML(maxiters=200, verbose=true))
 println("Data loss: ", round(sol_laml.data_loss, digits=2))
 println("EDF: ", round(sol_laml.edf, digits=2))
@@ -133,7 +132,6 @@ println("EDF: ", round(sol_laml.edf, digits=2))
 ### RodeoSolver fit (with uncertainty)
 
 ```{julia}
-#| echo: false
 sol_rodeo = solve(prob, RodeoSolver(n_steps=200, n_deriv=3, maxiters=200, verbose=true))
 println("Data loss: ", round(sol_rodeo.data_loss, digits=2))
 ```

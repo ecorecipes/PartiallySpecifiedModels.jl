@@ -1,6 +1,6 @@
 # Discrete-Time Population Models
 Simon Frost
-2026-09-15
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -111,6 +111,26 @@ scatter!(times, data, label="Observed", ms=4, color=:steelblue, alpha=0.7)
 
 ### Fit with LAML
 
+``` julia
+function ricker_psm!(u_next, u, p, t)
+    N = u[1]
+    f_N = p.f(N)
+    u_next[1] = N * exp(f_N)
+end
+
+uf_ricker = BSplineApproximator(:f, (0.0, 150.0), 10;
+                                 initial=x -> 0.5 * (1.0 - x / 100.0))
+
+prob_ricker = PSMProblem(
+    DiscreteProblem(ricker_psm!, N0, tspan),
+    [uf_ricker];
+    data_times=times,
+    data_values=reshape(data, :, 1))
+
+sol_laml = solve(prob_ricker, LAML(maxiters=80, verbose=false))
+println("LAML — Data loss: $(round(sol_laml.data_loss, sigdigits=4)), EDF: $(round(sol_laml.edf, digits=1))")
+```
+
     LAML — Data loss: 292.5, EDF: 4.2
 
 ### Fit with GradientMatching
@@ -121,7 +141,18 @@ The `refine_iters` option runs a short forward-simulation refinement to
 correct the function in regions where derivative matching alone is
 insufficient:
 
-    GradientMatching — Data loss: 301.4, EDF: 10.0
+``` julia
+prob_gm = PSMProblem(
+    DiscreteProblem(ricker_psm!, N0, tspan),
+    [BSplineApproximator(:f, (0.0, 150.0), 10; initial=x -> 0.5 * (1.0 - x / 100.0))];
+    data_times=times,
+    data_values=reshape(data, :, 1))
+
+sol_gm = solve(prob_gm, GradientMatching(maxiters=200, refine_iters=100, verbose=false))
+println("GradientMatching — Data loss: $(round(sol_gm.data_loss, sigdigits=4)), EDF: $(round(sol_gm.edf, digits=1))")
+```
+
+    GradientMatching — Data loss: 326.1, EDF: 10.0
 
 ### Compare fitted trajectories
 
@@ -213,9 +244,33 @@ data_bh = max.(data_bh, 1.0)
 
 ### Fit with AdamSolver
 
+``` julia
+function bh_psm!(u_next, u, p, t)
+    N = u[1]
+    u_next[1] = p.f(N)
+end
+
+uf_bh = BSplineApproximator(:f, (0.0, 600.0), 10;
+                              initial=N -> 2.0 * N / (1.0 + N / 600.0))
+
+prob_bh = PSMProblem(bh_psm!, N0_bh, tspan_bh, [uf_bh];
+    data_times=times_bh,
+    data_values=reshape(data_bh, :, 1),
+    obs_to_state=[1], known_params=NamedTuple(),
+    discrete=true)
+
+sol_adam = solve(prob_bh, AdamSolver(maxiters=3000, lr=0.01, verbose=false))
+println("Adam — Data loss: $(round(sol_adam.data_loss, sigdigits=4))")
+```
+
     Adam — Data loss: 56970.0
 
 ### Fit with LAML
+
+``` julia
+sol_bh_laml = solve(prob_bh, LAML(maxiters=200, verbose=false))
+println("LAML — Data loss: $(round(sol_bh_laml.data_loss, sigdigits=4))")
+```
 
     LAML — Data loss: 1235.0
 
@@ -295,11 +350,43 @@ p_data
 range of $N_2$, not the theoretical range. This avoids extrapolation
 artefacts at boundaries.
 
+``` julia
+# Known: r1, K1 for species 1; r2, K2, α21 for species 2
+# Unknown: g(N2) — the interspecific competition effect on species 1
+# True: g(N2) = -r1 * α12 * N2 / K1 = -0.0032 * N2
+
+function competition_psm!(u_next, u, p, t)
+    N1, N2 = u
+    g_N2 = p.g(N2)
+    u_next[1] = N1 * exp(p.r1 * (1.0 - N1 / p.K1) + g_N2)
+    u_next[2] = N2 * exp(p.r2 * (1.0 - (N2 + p.α21 * N1) / p.K2))
+end
+
+# Domain matches observed N2 range; initial guess: weak negative effect
+N2_lo, N2_hi = extrema(data_comp[:, 2])
+make_comp_prob() = PSMProblem(
+    DiscreteProblem(competition_psm!, u0_comp, tspan_comp),
+    [BSplineApproximator(:g, (N2_lo - 5, N2_hi + 5), 8;
+                          initial=x -> -0.001 * x)];
+    data_times=times_comp,
+    data_values=data_comp,
+    obs_to_state=[1, 2],
+    known_params=(r1=r1, K1=K1, r2=r2, K2=K2, α21=α21))
+
+sol_laml = solve(make_comp_prob(), LAML(maxiters=80, verbose=false, initial_lambda=0.001))
+println("LAML — Data loss: $(round(sol_laml.data_loss, sigdigits=4)), EDF: $(round(sol_laml.edf, digits=1))")
+```
+
     LAML — Data loss: 587.9, EDF: 2.0
 
 ### Compare with GradientMatching
 
-    GradientMatching — Data loss: 580.3, EDF: 8.0
+``` julia
+sol_gm = solve(make_comp_prob(), GradientMatching(maxiters=200, refine_iters=100, verbose=false))
+println("GradientMatching — Data loss: $(round(sol_gm.data_loss, sigdigits=4)), EDF: $(round(sol_gm.edf, digits=1))")
+```
+
+    GradientMatching — Data loss: 580.2, EDF: 8.0
 
 ### Recovered competition effect
 
@@ -338,9 +425,7 @@ histogram visualises the residual distribution, and “Observed vs Fitted”
 checks overall calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_laml)
+diag = psm_appraise(sol_laml)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -368,7 +453,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](12_discrete_time_files/figure-commonmark/cell-16-output-1.svg)
 
-    Durbin-Watson: 2.61, 1.829
+    Durbin-Watson: 2.611, 1.829
 
 ## Summary
 

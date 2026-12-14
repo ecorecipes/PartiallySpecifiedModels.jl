@@ -85,7 +85,6 @@ end
 Each unknown function is represented by a **penalized cubic B-spline** with knots spanning the observed range of the relevant state variable:
 
 ```{julia}
-#| echo: false
 approx_r = BSplineApproximator(:r, (0.0, 180.0), 10;
                                 initial = x -> 0.5)
 approx_δ = BSplineApproximator(:δ, (0.0, 80.0), 10;
@@ -127,7 +126,6 @@ Note that `obs_to_state = [1, 2]` means column 1 of the data corresponds to stat
 For oscillatory models like Lotka–Volterra, the standard LAML can oversmooth because the initial poor fit inflates the profiled residual variance $\hat\sigma^2$, which in turn drives the Fellner–Schall smoothing parameter update. We use `sigma2_init` to cap $\hat\sigma^2$ at a plausible observation-noise level, preventing this feedback loop:
 
 ```{julia}
-#| echo: false
 sol = solve(prob, LAML(maxiters=150, verbose=false,
                        sigma2_init=25.0))
 
@@ -136,7 +134,7 @@ println("EDF:             ", round(sol.edf, digits=2))
 println("Smoothing λ:     ", [round(s, sigdigits=4) for s in sol.smoothing_params])
 ```
 
-The `sigma2_init=25.0` reflects a prior belief that observation noise has standard deviation $\sigma \approx 5$. As the fit improves and the profiled $\hat\sigma^2$ drops below this cap, the cap becomes non-binding and LAML operates normally.
+The `sigma2_init=25.0` cap sets an upper bound on $\hat\sigma^2$ during Fellner–Schall updates (corresponding to $\sigma \approx 5$). On strongly oscillatory multi-decade data, however, the Gauss–Newton linearization of the ODE trajectory can still converge to a low-EDF or flat-ridge local solution even with a variance cap, as we inspect in the diagnostics and $\sigma^2$ sweep below.
 
 ## Results
 
@@ -260,7 +258,6 @@ For such systems, a gradient-based approach using automatic differentiation (as 
 To illustrate the impact of the `sigma2_init` cap, we compare fits with different assumed noise levels:
 
 ```{julia}
-#| echo: false
 results = []
 for s2 in [nothing, 100.0, 25.0, 1.0]
     s = solve(prob, LAML(maxiters=150, verbose=false,
@@ -277,6 +274,8 @@ for r in results
 end
 ```
 
+Lowering `sigma2_init` changes the smoothing trajectory (with EDF varying between 1.0 and 2.4 across the four caps), yet because IRLS linearises the 91-year oscillatory trajectory around a single integration from `u0`, the trajectory SS remains large (~1.5×10⁵–2.2×10⁵) and the Durbin–Watson statistics remain well below 2 (~0.42–0.68) across every cap.
+
 ## Collocation-Based Estimation
 
 The IRLS+PCLS approach linearizes the mapping from spline coefficients to ODE trajectories, which works poorly for oscillatory systems like Lotka–Volterra. An alternative is the **collocation approach** (Ramsay et al. 2007; Fasiolo, Pya & Wood 2016): instead of solving the ODE and differentiating through it, we treat the state values at each time point as free parameters and penalize deviations from the ODE:
@@ -288,7 +287,6 @@ $$
 where $\alpha_{ik}$ are the state values, $\beta$ are the unknown function coefficients, $\dot\alpha$ is computed by finite differences, and $\lambda_{\text{ode}}$ controls ODE compliance. A **continuation** schedule increases $\lambda_{\text{ode}}$ from small (data-driven) to large (ODE-constrained), avoiding local minima.
 
 ```{julia}
-#| echo: false
 sol_coll = solve(prob, CollocationLAML(
     maxiters = 30, verbose = false,
     lambda_ode_start = 0.1,
@@ -296,10 +294,13 @@ sol_coll = solve(prob, CollocationLAML(
     n_continuation = 6))
 
 println("CollocationLAML:")
-println("  Data loss (SS):  ", round(sol_coll.data_loss, sigdigits=5))
-println("  EDF:             ", round(sol_coll.edf, digits=2))
-println("  ODE compliance:  ", round(sol_coll.convergence.ode_compliance, sigdigits=4))
+println("  Collocated state loss (SS): ", round(sol_coll.data_loss, sigdigits=5))
+println("  Simulated ODE loss (SS):    ", round(sol_coll.convergence.simulated_data_loss, sigdigits=5))
+println("  EDF:                        ", round(sol_coll.edf, digits=2))
+println("  ODE compliance:             ", round(sol_coll.convergence.ode_compliance, sigdigits=4))
 ```
+
+Notice the package's warning and the two loss lines above: `sol_coll.data_loss` (~2,350) measures how closely the **collocated state trajectory** $\hat\alpha(t)$ tracks the observations, whereas `sol_coll.convergence.simulated_data_loss` (~2.39×10⁵, roughly 100× larger) measures what happens if we integrate the fitted ODE forward freely from `u0` for 91 years. On a real multi-cycle ecological time series with process noise and phase drift, no autonomous 2-state deterministic ODE can stay in phase over 90 years from a single initial condition; collocation absorbs that phase drift into the estimated state $\hat\alpha(t)$ so it can still extract local rate-of-change information about $r(H)$ and $\delta(L)$, at the cost of a large gap between collocated and freely-simulated trajectory error.
 
 ### Comparison: LAML vs CollocationLAML
 
@@ -376,18 +377,18 @@ The partially specified Lotka–Volterra model allows the data to reveal the for
 
 ### IRLS+PCLS (LAML)
 
-The standard IRLS approach linearizes the ODE trajectory with respect to spline coefficients. For oscillatory systems, this linearization is poor:
+The standard IRLS approach linearizes the ODE trajectory with respect to spline coefficients. For oscillatory multi-cycle systems like the 91-year hare–lynx record, this linearization is poor:
 
-1. **Oversmoothing tendency**: the profiled $\hat\sigma^2$ absorbs model misfit, inflating the smoothing penalty. The `sigma2_init` cap mitigates this.
-2. **Residual autocorrelation**: DW statistics well below 2 indicate the linearization cannot capture the oscillatory dynamics.
+1. **Sensitivity to variance estimation**: the profiled $\hat\sigma^2$ absorbs phase misfit and inflates the smoothing penalty. Adjusting `sigma2_init` shifts EDF slightly (1.0–2.4 in the sweep above), but does not by itself overcome the trajectory-linearization barrier — SS stays around $1.5\times 10^5$–$2.2\times 10^5$ across all caps.
+2. **Residual autocorrelation**: DW statistics well below 2 (0.42–0.68) indicate that direct shooting from a single `u0` cannot stay in phase with the 91-year oscillations.
 
 ### Collocation (CollocationLAML)
 
 The collocation approach treats state values as free parameters and penalizes ODE violation, following Ramsay et al. (2007) and Fasiolo, Pya & Wood (2016):
 
-1. **Better residual properties**: DW statistics closer to 2 indicate less systematic bias.
-2. **Continuation schedule**: gradually increasing $\lambda_{\text{ode}}$ avoids local minima.
-3. **Direct state estimation**: states match data closely at low $\lambda_{\text{ode}}$, then are pulled toward ODE compliance.
+1. **Collocated vs freely-simulated residuals**: the collocated state trajectory $\hat\alpha(t)$ achieves much smaller residuals (`data_loss` ≈ 2,350) and higher DW statistics than direct shooting, **but** as the solver warning highlights, simulating the fitted ODE forward from `u0` yields `simulated_data_loss` roughly 100× larger (~2.4×10⁵). The improved collocated residuals reflect the flexibility of the estimated state trajectory absorbing environmental stochasticity and phase drift, rather than a deterministic ODE that predicts 91 years ahead.
+2. **Continuation schedule**: gradually increasing $\lambda_{\text{ode}}$ avoids local minima while pulling the state estimates toward ODE compliance.
+3. **Exploratory utility**: despite the autonomous-simulation gap, collocation extracts useful local rate-of-change estimates of $r(H)$ and $\delta(L)$ where direct shooting stalls.
 
 Both approaches are valuable for exploratory analysis of density-dependent vital rates and for informing more structured parametric models.
 

@@ -1,6 +1,6 @@
 # Bayesian Inference with MCMCSolver
 Simon Frost
-2026-11-21
+2026-12-13
 
 - [Overview](#overview)
 - [Example: Logistic Growth with Unknown Carrying
@@ -135,10 +135,10 @@ prob = PSMProblem(logistic!, [10.0], tspan, [uf_r];
     data_values=Float64.(data_matrix),
     obs_to_state=[1],
     known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 ```
 
-    PSMProblem{typeof(logistic!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(logistic!, [10.0], (0.0, 20.0), BSplineApproximator[BSplineApproximator(:r, (5.0, 110.0), 12, PartiallySpecifiedModels.var"#6#7"{Float64}(0.3))], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0], [8.909927555644668; 13.240842524024732; … ; 97.31083844618732; 99.33886943440814;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(logistic!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(logistic!, [10.0], (0.0, 20.0), BSplineApproximator[BSplineApproximator(:r, (5.0, 110.0), 12, PartiallySpecifiedModels.var"#6#7"{Float64}(0.3))], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0], [8.909927555644668; 13.240842524024732; … ; 97.31083844618732; 99.33886943440814;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ### Step 1: Run LAML to Calibrate Smoothing
 
@@ -153,7 +153,7 @@ println("LAML smoothing parameter: λ = $(round(λ_laml, digits=4))")
 println("LAML effective degrees of freedom: EDF = $(round(edf_laml, digits=2))")
 ```
 
-    LAML smoothing parameter: λ = 2.62046945033e7
+    LAML smoothing parameter: λ = 1.205533006067e8
     LAML effective degrees of freedom: EDF = 2.0
 
 ### Why Smoothing Matters for MCMC
@@ -168,15 +168,24 @@ parameter controls this: the effective λ = 1/`prior_scale`. If
 will be **wigglier** than the LAML estimate, because there is
 insufficient smoothing.
 
-We calibrate `prior_scale = 1/λ_LAML` so the MCMC prior matches the
-data-driven smoothing:
+We calibrate `prior_scale` from LAML’s $\lambda$, with one important
+safeguard. Because the true $r(N) = 0.5(1 - N/100)$ is exactly linear —
+lying in the null space of the second-derivative penalty $\mathbf{S}$ —
+LAML drives $\lambda$ to $\sim 10^7$ (`EDF ≈ 2.0`). Passing the raw
+reciprocal $1/\lambda \approx 10^{-8}$ straight into `prior_scale` would
+also tighten `MCMCSolver`’s broad ridge prior
+(`‖β‖² / (100 · prior_scale)`), severely shrinking the linear null space
+toward zero! Clamping `prior_scale = clamp(1.0 / λ_laml, 0.05, 10.0)`
+(or using `sample_smoothing=true` to infer $\lambda$ hierarchically
+alongside $\boldsymbol{\beta}$) keeps the roughness penalty strong
+without biasing the intercept and slope:
 
 ``` julia
-prior_scale_calibrated = 1.0 / λ_laml
-println("Calibrated prior_scale = 1/λ = $(round(prior_scale_calibrated, digits=6))")
+prior_scale_calibrated = clamp(1.0 / λ_laml, 0.05, 10.0)
+println("LAML 1/λ = $(round(1.0 / λ_laml; sigdigits=3)) -> clamped prior_scale = $(prior_scale_calibrated)")
 ```
 
-    Calibrated prior_scale = 1/λ = 0.0
+    LAML 1/λ = 8.3e-9 -> clamped prior_scale = 0.05
 
 ### Step 2: Run MCMCSolver with Calibrated Prior
 
@@ -188,7 +197,7 @@ sol = solve(prob, MCMCSolver(
     verbose=false))
 ```
 
-    PSMSolution((r = [0.2006037123815534, 0.178096878348609, 0.1555911843891486, 0.13308343542854822, 0.1105592783400006, 0.08805342904442902, 0.06557178150373957, 0.043118316062714886, 0.020717542814346374, -0.0016636686964536982, -0.02402810998101525, -0.04638844528504376]), 20757.610880103734, 48893.38372290153, 12.0, [3.519427758170875], [10.0; 10.983786757549021; … ; 79.93099939700886; 80.85468049897536;;], [8.909927555644668; 13.240842524024732; … ; 97.31083844618732; 99.33886943440814;;], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0], Dict{Symbol, Any}(:r => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([0.2006037123815534, 0.178096878348609, 0.1555911843891486, 0.13308343542854822, 0.1105592783400006, 0.08805342904442902, 0.06557178150373957, 0.043118316062714886, 0.020717542814346374, -0.0016636686964536982, -0.02402810998101525, -0.04638844528504376], [5.0, 14.545454545454545, 24.09090909090909, 33.63636363636363, 43.18181818181818, 52.72727272727273, 62.27272727272727, 71.81818181818181, 81.36363636363636, 90.9090909090909, 100.45454545454545, 110.0], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}}(Float64[], Float64[]), [0.0, 9.545454545454545, 9.545454545454545, 9.545454545454543, 9.545454545454547, 9.545454545454547, 9.545454545454547, 9.54545454545454, 9.545454545454547, 9.545454545454547, 9.545454545454547, 9.545454545454547], [0.0, 4.6627882353158315e-9, 5.642307376066346e-8, -3.6567760732581507e-7, 3.2580654922026494e-7, 2.6802580505852815e-7, 1.9578402142329492e-7, 8.046389579197434e-7, 5.5458955822286856e-8, 2.6167229132518763e-7, 2.1769808419397117e-9, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([5.0, 14.545454545454545, 24.09090909090909, 33.63636363636363, 43.18181818181818, 52.72727272727273, 62.27272727272727, 71.81818181818181, 81.36363636363636, 90.9090909090909, 100.45454545454545, 110.0], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, true, false, false, true, 5.0, 0.10476190476190476), FindFirstFunctions.KIND_UNIFORM_STEP, false)), MCMC chain (1000×13×1 Array{Float64, 3}))
+    PSMSolution((r = [0.4383868964733287, 0.3991958497663028, 0.358938493677964, 0.32427286188647375, 0.2931621125195087, 0.25407825484635804, 0.20191670238397041, 0.15164812322893229, 0.10046480695309473, 0.050904880988334934, 0.002895466598340791, -0.05708659193293514]), 93.57791341731682, 294.12014760018724, 12.0, Float64[], [10.0; 12.296796822748735; … ; 100.93871179989348; 100.94575547682344;;], [8.909927555644668; 13.240842524024732; … ; 97.31083844618732; 99.33886943440814;;], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0], Dict{Symbol, Any}(:r => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([0.4383868964733287, 0.3991958497663028, 0.358938493677964, 0.32427286188647375, 0.2931621125195087, 0.25407825484635804, 0.20191670238397041, 0.15164812322893229, 0.10046480695309473, 0.050904880988334934, 0.002895466598340791, -0.05708659193293514], [5.0, 14.545454545454545, 24.09090909090909, 33.63636363636363, 43.18181818181818, 52.72727272727273, 62.27272727272727, 71.81818181818181, 81.36363636363636, 90.9090909090909, 100.45454545454545, 110.0], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}(Float64[], Float64[]), [0.0, 9.545454545454545, 9.545454545454545, 9.545454545454543, 9.545454545454547, 9.545454545454547, 9.545454545454547, 9.54545454545454, 9.545454545454547, 9.545454545454547, 9.545454545454547, 9.545454545454547], [0.0, -3.9283800087384e-5, 8.69183648998149e-5, 5.9827287382642045e-5, -9.21372976317175e-5, -0.0002163099907596936, 9.620661060373089e-5, -4.3863515497796424e-5, 1.9011700847740236e-5, 7.471751626488107e-5, -0.00021578005132405663, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([5.0, 14.545454545454545, 24.09090909090909, 33.63636363636363, 43.18181818181818, 52.72727272727273, 62.27272727272727, 71.81818181818181, 81.36363636363636, 90.9090909090909, 100.45454545454545, 110.0], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, true, false, false, true, 5.0, 0.10476190476190476), FindFirstFunctions.KIND_UNIFORM_STEP, false)), MCMC chain (1000×13×1 Array{Float64, 3}))
 
 ### Posterior Trajectory Predictions
 
@@ -199,7 +208,7 @@ MCMC sample:
 chains = sol.convergence
 sample_matrix = Array(chains)
 n_samp = size(sample_matrix, 1)
-np = nparams(uf_r)
+np = PartiallySpecifiedModels.nparams(uf_r)
 n_plot = min(n_samp, 200)
 
 t_pred = collect(range(tspan..., length=100))
@@ -327,10 +336,10 @@ MCMC sample. Since the Jacobian **J** depends on the ODE solution (which
 changes with each sample), we use a finite-difference approximation:
 
 ``` julia
-# Penalty matrix — must use penalty_matrix(uf_r) which uses unit-interval
+# Penalty matrix — must use PartiallySpecifiedModels.penalty_matrix(uf_r) which uses unit-interval
 # knots, matching what the LAML solver uses internally
-S = penalty_matrix(uf_r)
-λ_eff = λ_laml  # effective λ = 1/prior_scale_calibrated = λ_laml
+S = PartiallySpecifiedModels.penalty_matrix(uf_r)
+λ_eff = 1.0 / prior_scale_calibrated  # effective λ used by MCMCSolver
 
 # Compute posterior EDF for each sample
 edf_posterior = zeros(n_samp)
@@ -394,9 +403,9 @@ Figure 4: Posterior distribution of effective degrees of freedom (EDF)
 
     EDF summary:
       LAML point estimate: 2.0
-      Posterior median:    2.0
-      Posterior mean:      2.0
-      95% CI:              [2.0, 2.0]
+      Posterior median:    3.7
+      Posterior mean:      3.7
+      95% CI:              [3.56, 3.83]
 
 ### Posterior Roughness
 
@@ -452,11 +461,11 @@ Figure 6: Trace plots for selected B-spline coefficients
 #### Numerical Summary
 
     Posterior r(N) at selected points:
-      r(10): median=0.2725 [0.1952, 0.3319] (true: 0.45)
-      r(25): median=0.2223 [0.1591, 0.2802] (true: 0.375)
-      r(50): median=0.1355 [0.0968, 0.1906] (true: 0.25)
-      r(75): median=0.0488 [0.0351, 0.1009] (true: 0.125)
-      r(100): median=-0.0297 [-0.0372, 0.0159] (true: 0.0)
+      r(10): median=0.4197 [0.3651, 0.4806] (true: 0.45)
+      r(25): median=0.3625 [0.3423, 0.3842] (true: 0.375)
+      r(50): median=0.261 [0.2306, 0.2946] (true: 0.25)
+      r(75): median=0.1296 [0.1107, 0.1508] (true: 0.125)
+      r(100): median=0.0086 [0.0002, 0.0161] (true: 0.0)
 
 ### Comparison with LAML
 
@@ -466,26 +475,26 @@ r_laml_vals = [r_laml(N) for N in N_range]
 ```
 
     80-element Vector{Float64}:
-      0.46591893067925183
-      0.4594889209569739
-      0.45305891123406106
-      0.4466289015098782
-      0.44019889178379035
-      0.4337688820551624
-      0.42733887232335954
-      0.42090886258774657
-      0.41447885284696473
-      0.4080488430946069
+      0.4659180868485164
+      0.4594880858926255
+      0.45305808493659666
+      0.44662808398029186
+      0.4401980830235731
+      0.43376808206630246
+      0.4273380811083419
+      0.42090808014955355
+      0.4144780791896421
+      0.4080480782272151
       ⋮
-      0.009387620878290783
-      0.0029575888149123066
-     -0.00347244336464058
-     -0.009902475642867205
-     -0.016332508003321953
-     -0.022762540429559254
-     -0.029192572905133364
-     -0.03562260541359872
-     -0.04205263793850969
+      0.009387884346791837
+      0.002957878536018965
+     -0.003472127299948701
+     -0.009902133157314506
+     -0.016332139032512096
+     -0.022762144921975175
+     -0.029192150822137258
+     -0.03562215672943205
+     -0.04205216264029321
 
 ``` julia
 p_comp = plot(collect(N_range), r_median, ribbon=(r_median .- r_lower, r_upper .- r_median),
@@ -520,9 +529,15 @@ smoothing is handled:
   posterior samples will be undersmoothed and wiggly.
 
 The solution demonstrated here is to **calibrate the MCMC prior using
-LAML’s estimate**: run LAML first, extract the optimal λ, then set
-`prior_scale = 1/λ`. This gives MCMC posterior samples with comparable
-smoothness, while still providing full uncertainty quantification.
+LAML’s estimate** with a lower floor
+(`prior_scale = clamp(1/λ_LAML, 0.05, 10.0)`), or alternatively pass
+`sample_smoothing=true` so NUTS samples $\log \lambda$ hierarchically.
+The floor is essential whenever the true function is close to linear
+(where LAML drives $\lambda \to \infty$): an unclamped `1/λ_LAML` of
+$10^{-8}$ would collapse the broad ridge prior on $\boldsymbol{\beta}$
+and bias the posterior toward zero. With the floor in place, MCMC
+recovers $r(N)$ accurately across the data range while quantifying full
+posterior uncertainty.
 
 **Posterior EDF interpretation:** The EDF distribution shows how much
 complexity the data supports. Values close to the number of knots
@@ -539,9 +554,7 @@ visualises the residual distribution, and “Observed vs Fitted” checks
 overall calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol)
+diag = psm_appraise(sol)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -569,7 +582,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](14_mcmc_files/figure-commonmark/cell-21-output-1.svg)
 
-    Durbin-Watson: 0.012
+    Durbin-Watson: 1.224
 
 > [!TIP]
 >
@@ -590,7 +603,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 | **Inference type** | Fully Bayesian (NUTS/HMC) |
 | **Output** | `MCMCChains.Chains` |
 | **Uncertainty** | Full posterior, credible intervals |
-| **Prior calibration** | Use `prior_scale = 1/λ_LAML` for appropriate smoothing |
+| **Prior calibration** | Use `prior_scale = clamp(1/λ_LAML, 0.05, 10.0)` or `sample_smoothing=true` |
 | **EDF** | Posterior distribution via hat matrix at each sample |
 | **Best for** | Uncertainty quantification, model comparison |
 

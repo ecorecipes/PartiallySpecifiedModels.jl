@@ -1,6 +1,6 @@
 # Bayesian Inference with PseudoMarginalSolver
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Logistic Growth Model](#logistic-growth-model)
@@ -30,8 +30,8 @@ This differs from:
 
 - **MCMCSolver**: Uses deterministic ODE integration for the likelihood
 - **MagiSolver**: Samples states jointly with $\theta$ under a
-  Gaussian-process prior constrained so that GP derivatives match the ODE
-  (Yang, Wong & Kou 2021; no ODE solver in the loop)
+  Gaussian-process prior constrained so that GP derivatives match the
+  ODE (Yang, Wong & Kou 2021; no ODE solver in the loop)
 - **PseudoMarginalSolver**: Uses an unbiased Monte-Carlo (FFBS) estimate
   of the marginal likelihood inside random-walk Metropolis
 
@@ -66,16 +66,16 @@ data_matrix = reshape(max.(data_N, 0.01), :, 1)
 
     16×1 Matrix{Float64}:
       1.0788355601604291
-      1.4602953689302098
-      2.232315282630221
-      3.2509556243360147
-      4.43834243541422
-      5.74396296665955
-      6.814354955078784
-      7.926170805350534
-      8.728810824338881
-      9.056176806548434
-      9.508392182423473
+      1.46029536893021
+      2.232315282630222
+      3.2509556243360156
+      4.438342435414222
+      5.743962966659548
+      6.814354955078782
+      7.926170805350535
+      8.72881082433888
+      9.05617680654843
+      9.50839218242347
       9.527601736006982
       9.72244341286657
       9.909438484863317
@@ -104,7 +104,7 @@ uf = BSplineApproximator(:r, (0.0, 12.0), 6)
 prob = PSMProblem(logistic!, [1.0], (0.0, 15.0), [uf];
     data_times=t_data, data_values=Float64.(data_matrix),
     obs_to_state=[1], known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 # LAML first for initialization
 sol_laml = solve(prob, LAML(maxiters=50, verbose=false));
@@ -175,9 +175,7 @@ residual distribution, and “Observed vs Fitted” checks overall
 calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_pm)
+diag = psm_appraise(sol_pm)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -205,7 +203,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](19_pseudo_marginal_files/figure-commonmark/cell-10-output-1.svg)
 
-    Durbin-Watson: 1.012
+    Durbin-Watson: 1.949
 
 ## Summary
 

@@ -1,6 +1,6 @@
 # Single-Index Responses
 Simon Frost
-2026-09-01
+2026-12-13
 
 - [Overview](#overview)
 - [The system](#the-system)
@@ -71,7 +71,7 @@ function run_case(eff, mort, tmax, dt; seed=11)
     prob = PSMProblem(dyn!, [2.0, 0.6], (0.0, tmax),
         [SingleIndexApproximator(:g, 2, 8; xi=2.5, initial = z -> 0.2z)];
         data_times=collect(st.t), data_values=Y, obs_to_state=[1, 2],
-        known_params=NamedTuple(), likelihood=Gaussian(), solver=Tsit5())
+        known_params=NamedTuple(), likelihood=GaussianLikelihood(), solver=Tsit5())
     sol = solve(prob, LAML(maxiters=150, warmup=8, verbose=false))
     Ns = [u[1] for u in st.u]; Ps = [u[2] for u in st.u]
     mN, mP = sum(Ns)/length(Ns), sum(Ps)/length(Ps)
@@ -96,7 +96,7 @@ damped = run_case(0.45, 0.35, 40.0, 1.00)
    max_error_on_path = damped.max_err)
 ```
 
-    (data_loss = 0.19756244231873787, edf = 0.0009159625420780426, converged = true, cor_NP = -0.7826352965448188, loadings = [1.0, 3.728100970705223e-16], max_error_on_path = 0.09474982552224837)
+    (data_loss = 0.19755059325397187, edf = 1.999884924359531, converged = true, cor_NP = -0.7826352965448177, loadings = [1.0, -2.692920503045538e-13], max_error_on_path = 0.09362682193602595)
 
 The **fit is excellent**: 41 points on two states at noise 0.05 puts the
 noise floor near $82 \times 0.05^2 = 0.205$, and `data_loss` sits
@@ -140,7 +140,26 @@ cycling = run_case(0.55, 0.22, 60.0, 0.75)
    max_error_on_path = cycling.max_err)
 ```
 
-    (data_loss = 41.679681193047706, edf = 6.157291480074826, converged = true, cor_NP = -0.6707806094506928, loadings = [1.0, 0.8401768498596367], max_error_on_path = 2.56282336728727)
+    ┌ Warning: Verbosity toggle: dt_epsilon 
+    │  At t=27.548060480987594, dt was forced below floating point epsilon 3.552713678800501e-15. Aborting. There is either an error in your model specification or the true solution is unstable (or it cannot be represented in Float64 precision).
+    │ 
+    │ Diagnostics:
+    │ 
+    │ State Analysis:
+    │   u[1] = -3.495e+16 has grown >1e6× its initial value
+    │ 
+    │ Error Analysis:
+    │   step error estimate EEst = 406.7 (a step is accepted when EEst <= 1)
+    │   largest contributors to EEst = internalnorm(atmp), where atmp is the tolerance-weighted local error per state component:
+    │     atmp[1] = -575.1, u[1] = -3.495e+16, uprev[1] = -8.662e+14
+    │     atmp[2] = 1.756e-28, u[2] = 3.643, uprev[2] = 3.643
+    └ @ DiffEqBase ~/.julia/packages/DiffEqBase/FiGUR/src/check_error.jl:44
+    ┌ Warning: LAML: smoothing selection never moved λ̂ off its initialization, so the reported λ̂, EDF and posterior covariance describe the INITIAL smoothing, not a selected one. Every Fellner–Schall proposal was rejected (or the iteration budget was spent before any ran). A noisy working-model Jacobian or a stalled nonlinear search can prevent acceptance; try `jac=:forwarddiff`, more `maxiters`, or a different knot count. See `convergence.smoothing_advanced`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2592
+    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 4.38e13 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2615
+
+    (data_loss = 1.2212918397875134e33, edf = 0.9999933514173963, converged = true, cor_NP = -0.17549228462041494, loadings = [1.0, 1.0], max_error_on_path = 0.7056830475481599)
 
 The second loading is now clearly non-zero — the direction is being
 identified. But read the rest of the row before celebrating: the

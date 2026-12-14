@@ -1,6 +1,6 @@
 # Transformed Environmental Covariates
 Simon Frost
-2026-09-15
+2026-12-13
 
 - [Overview](#overview)
 - [A temperature-driven epidemic](#a-temperature-driven-epidemic)
@@ -99,17 +99,17 @@ approx = TransformedCovariateApproximator(:beta, tt, temp;
                                           constraint=:increasing)
 prob = PSMProblem(sir!, [N-5.0, 5.0], (0.0, 120.0), [approx];
     data_times=obs_t, data_values=Y, obs_to_state=[2],
-    known_params=NamedTuple(), likelihood=Gaussian(), solver=Tsit5())
+    known_params=NamedTuple(), likelihood=GaussianLikelihood(), solver=Tsit5())
 
 sol = solve(prob, LAML(maxiters=40, verbose=false))
 (; data_loss = sol.data_loss, edf = sol.edf,
    converged = sol.convergence.converged)
 ```
 
-    ┌ Warning: LAML: smoothing selection never moved λ̂ off its initialization, so the reported λ̂, EDF and posterior covariance describe the INITIAL smoothing, not a selected one. Every Fellner–Schall proposal was rejected (or the iteration budget was spent before any ran). A noisy working-model Jacobian or a stalled nonlinear search can prevent acceptance; try `jac=:forwarddiff`, more `maxiters`, or a different knot count. See `convergence.smoothing_advanced`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/solver.jl:2070
+    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 1.0 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2615
 
-    (data_loss = 183.73112978055053, edf = 1.0000450942048313, converged = false)
+    (data_loss = 183.65486838805882, edf = 1.9996723317300518, converged = true)
 
 With 61 observations at noise $\sigma = 2$, the noise floor is about
 $61 \times 2^2 = 244$, so a `data_loss` below that is a good fit rather
@@ -139,7 +139,7 @@ phi_hat = smoothing_inertia(prob.approximators[1], sol.parameters.beta)
 (; phi_min = minimum(phi_hat), phi_max = maximum(phi_hat), phi_true = phi_true)
 ```
 
-    (phi_min = 0.9443965752946735, phi_max = 0.9443965752946735, phi_true = 0.75)
+    (phi_min = 0.500000000000293, phi_max = 0.500000000000293, phi_true = 0.75)
 
 The recovered inertia is in the right regime — strongly smoothed rather
 than responsive to daily fluctuations — but it is not exact, and it

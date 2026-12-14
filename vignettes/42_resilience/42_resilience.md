@@ -1,6 +1,6 @@
 # Resilience of a Fitted Equilibrium
 Simon Frost
-2026-11-17
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -81,8 +81,10 @@ Random.seed!(2026)
 
 The Rosenzweig–MacArthur model with logistic prey growth,
 
-$$\frac{dR}{dt} = r R \left(1 - \frac{R}{K}\right) - f(R)\,C, \qquad
-\frac{dC}{dt} = e\, f(R)\, C - d\, C,$$
+$$
+\frac{dR}{dt} = r R \left(1 - \frac{R}{K}\right) - f(R)\,C, \qquad
+\frac{dC}{dt} = e\, f(R)\, C - d\, C,
+$$
 
 with a sigmoid (Type III) response $f(R) = aR^2/(1 + ahR^2)$,
 $a = h = 0.5$, and $r = 1$, $K = 10$, $e = 0.5$, $d = 0.9$. The interior
@@ -150,13 +152,13 @@ the other parameters are known.
 uf = BSplineApproximator(:f, (0.0, 10.0), 10; initial = R -> 0.3 * R)
 prob = PSMProblem(rm!, [8.0, 0.5], (0.0, 40.0), [uf];
     data_times = data_t, data_values = data, obs_to_state = [1, 2],
-    known_params = known, likelihood = Gaussian(), solver = Tsit5())
+    known_params = known, likelihood = GaussianLikelihood(), solver = Tsit5())
 fit = solve(prob, LAML(maxiters = 200, verbose = false))
 @printf("data loss %.3f, EDF %.2f, stationarity %.1e\n",
         fit.data_loss, fit.edf, fit.convergence.stationarity)
 ```
 
-    data loss 3.692, EDF 2.95, stationarity 3.3e-07
+    data loss 3.692, EDF 2.95, stationarity 1.0e-07
 
 The fitted model is an ordinary `ODEProblem`; its equilibrium and
 Jacobian come from DynamicalResilience.jl, started near the equilibrium
@@ -308,7 +310,7 @@ Over the bootstrap replicates:
 ``` julia
 KH(problem, u0) = (tr = threshold(problem, steady_state(problem, u0).u);
                    tr === nothing ? NaN : tr.estimate)
-KH_psm = [KH(to_ode_problem(prob, β), eq_psm.u) for β in parameter_draws(bs)]
+KH_psm = [KH(to_ode_problem(prob, β), eq_psm.u) for β in posterior_draws(bs)]
 KH_t2 = [KH(type2(θ), eq2.u) for θ in θ_boot]
 q(v) = quantile(filter(isfinite, v), [0.025, 0.5, 0.975])
 for (name, v) in (("PSM spline", KH_psm), ("Type II", KH_t2))

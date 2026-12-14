@@ -209,7 +209,6 @@ The RodeoSolver implements a **state-space model** where:
 You can access the raw probabilistic solver output:
 
 ```{julia}
-#| echo: false
 # Direct access to probsolve
 function sir_ode!(du, u, p, t)
     S, I, R = u; N = S + I + R; prev = I / N

@@ -1,6 +1,6 @@
 # Delay Differential Equations
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Example 1: Delayed Negative
@@ -78,21 +78,21 @@ data_matrix = reshape(max.(data_vals, 0.001), :, 1)
      0.732524130355808
      0.610334900711303
      0.4859560960248465
-     0.38136086263908175
-     0.2629915322732008
-     0.20794491662233638
-     0.15377366551423094
-     0.06290358229925974
+     0.38136086263908225
+     0.26299153227320105
+     0.20794491662233572
+     0.15377366551422975
+     0.06290358229925958
      ⋮
      0.001
      0.001
      0.001
-     0.0031810168566433613
+     0.003181016856643428
      0.001
-     0.02001289009105699
-     0.026749333866878167
-     0.00846453382610652
-     0.024216939814217422
+     0.020012890091057035
+     0.0267493338668782
+     0.008464533826106548
+     0.024216939814217443
 
 ### Observed Data
 
@@ -125,12 +125,12 @@ uf = BSplineApproximator(:f, (0.0, 1.5), 8; initial=x -> 0.3 * x)
 prob = PSMProblem(dde_psm!, [1.0], (0.0, 10.0), [uf];
     data_times=t_data, data_values=Float64.(data_matrix),
     obs_to_state=[1], known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian(),
+    likelihood=GaussianLikelihood(),
     delays=[1.0],
     history=h_func)
 ```
 
-    PSMProblem{typeof(dde_psm!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(dde_psm!, [1.0], (0.0, 10.0), BSplineApproximator[BSplineApproximator(:f, (0.0, 1.5), 8, var"#8#9"())], [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25  …  7.75, 8.0, 8.25, 8.5, 8.75, 9.0, 9.25, 9.5, 9.75, 10.0], [1.015767112032086; 0.8574028280809121; … ; 0.00846453382610652; 0.024216939814217422;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, [1.0], h_func)
+    PSMProblem{typeof(dde_psm!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(dde_psm!, [1.0], (0.0, 10.0), BSplineApproximator[BSplineApproximator(:f, (0.0, 1.5), 8, var"#8#9"())], [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25  …  7.75, 8.0, 8.25, 8.5, 8.75, 9.0, 9.25, 9.5, 9.75, 10.0], [1.015767112032086; 0.8574028280809121; … ; 0.008464533826106548; 0.024216939814217443;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, [1.0], h_func, nothing, Int64[])
 
 ### Fit with LAML
 
@@ -225,9 +225,7 @@ residual distribution, and “Observed vs Fitted” checks overall
 calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_laml)
+diag = psm_appraise(sol_laml)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

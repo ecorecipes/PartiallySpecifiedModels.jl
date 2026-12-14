@@ -1,6 +1,6 @@
 # Shape-Constrained Gaussian Processes
 Simon Frost
-2026-09-01
+2026-12-13
 
 - [Overview](#overview)
 - [Density dependence, which must
@@ -71,7 +71,7 @@ least trustworthy.
 dyn!(du, u, p, t) = (du[1] = p.r(u[1]) * u[1])
 mk(app) = PSMProblem(dyn!, [0.5], (0.0, 12.0), [app];
     data_times=ts, data_values=Y, obs_to_state=[1],
-    known_params=NamedTuple(), likelihood=Gaussian(), solver=Tsit5())
+    known_params=NamedTuple(), likelihood=GaussianLikelihood(), solver=Tsit5())
 
 gp   = GPApproximator(:r, (0.0, 7.5), 14; initial = x -> 0.3)
 scgp = ShapeConstrainedGPApproximator(:r, (0.0, 7.5), 14, :decreasing;
@@ -86,7 +86,7 @@ err(s) = maximum(abs.(s.unknown_functions[:r].(gx) .- r_true.(gx)))
    sc_loss = sol_scgp.data_loss, sc_edf = sol_scgp.edf, sc_err = err(sol_scgp))
 ```
 
-    (gp_loss = 0.15349581189074105, gp_edf = 2.642077121779458, gp_err = 0.01394434232464048, sc_loss = 0.15451572204595218, sc_edf = 2.6320253899979575, sc_err = 0.012665851144280038)
+    (gp_loss = 0.15347550123362846, gp_edf = 2.642308043243616, gp_err = 0.013953251097019836, sc_loss = 0.15481225571040122, sc_edf = 2.6194166124247698, sc_err = 0.012507460964005401)
 
 The two fits are close to indistinguishable in fit quality, and the
 constrained one recovers the truth slightly better across the full

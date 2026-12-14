@@ -93,7 +93,7 @@ p2
 
 ## Particle Swarm for Global Search
 
-Particle swarm optimization explores more broadly and can escape local minima:
+Particle swarm optimization searches globally across a bounded box around the initial parameters rather than shrinking a local simplex. On multimodal or rough objectives this can help escape local minima, though within a fixed evaluation budget on a smooth unimodal problem like exponential decay it typically converges less tightly than Nelder-Mead:
 
 ```{julia}
 sol_ps = solve(prob, DerivativeFreeSolver(method=:particle_swarm, maxiters=5000,
@@ -103,6 +103,8 @@ println("NelderMead: loss=$(round(sol_nm.data_loss, digits=4)), f(3)=$(round(f_n
 println("ParticleSwarm: loss=$(round(sol_ps.data_loss, digits=4)), f(3)=$(round(f_ps(3.0), digits=3))")
 println("True: f(3)=$(round(f_true(3.0), digits=3))")
 ```
+
+As the losses above show, Nelder-Mead achieves a much tighter local fit (`loss ≈ 0.025`, `f(3) ≈ 1.52` vs true `1.5`) than Particle Swarm (`loss ≈ 0.88`, `f(3) ≈ 1.25`) in the same 5,000-iteration budget. In practice, Particle Swarm is best used for coarse global exploration (or to generate starting values for local refinement with Nelder-Mead or `LAML`), whereas Nelder-Mead is preferred when refining a smooth local basin.
 
 ## Diagnostic Plots
 
@@ -143,7 +145,7 @@ println("Durbin-Watson: ", join(["$(round(d, digits=3))" for d in diag.durbin_wa
 ## When to Use DerivativeFree
 
 - **Robustness**: Works when autodiff fails (stiff systems, discontinuities)
-- **Global search**: Particle swarm can find solutions that gradient methods miss
+- **Local vs global search**: Use `:nelder_mead` for tighter local convergence on smooth problems; use `:particle_swarm` for broad global exploration when local minima are suspected (ideally followed by local refinement)
 - **No gradients needed**: Useful for complex models where ForwardDiff is prohibitively expensive
 - **Tradeoff**: Slower convergence — needs 5-10× more function evaluations than gradient methods
 - Best for **low-dimensional** parameter spaces (< 50 parameters)

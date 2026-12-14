@@ -134,7 +134,6 @@ The B-spline domain covers the range of $I/N$ observed in the data.
 We use a helper to create fresh approximators with a given knot count:
 
 ```{julia}
-#| echo: false
 Imax = maximum(I_true)
 foi_domain = (0.0, round(Imax / N * 1.2, digits=2))
 println("FOI domain: I/N ∈ ", foi_domain)
@@ -153,7 +152,6 @@ V_{\text{REML}}(\boldsymbol{\lambda}) = -\frac{n - M_p}{2}\log\hat\sigma^2 + \fr
 $$
 
 ```{julia}
-#| echo: false
 prob_gauss = PSMProblem(sir_psm!, u0, tspan, [make_approx(8)];
     data_times = data_times,
     data_values = reshape(y_gauss, :, 1),
@@ -185,7 +183,6 @@ a Gaussian warm-start phase to ensure reliable convergence with identity-link
 IRLS weights.
 
 ```{julia}
-#| echo: false
 prob_poisson = PSMProblem(sir_psm!, u0, tspan,
     [make_approx(8)];
     data_times = data_times,
@@ -208,7 +205,6 @@ the variance: $\text{Var}(Y) = \mu + \mu^2/\theta$. Smaller $\theta$ means
 more overdispersion.
 
 ```{julia}
-#| echo: false
 prob_nb = PSMProblem(sir_psm!, u0, tspan,
     [make_approx(8)];
     data_times = data_times,
@@ -242,7 +238,6 @@ where $\Phi$ is the standard normal CDF.  The IRLS weights use the
 Fisher information, which accounts for the truncation adjustment.
 
 ```{julia}
-#| echo: false
 # Truncated normal observations: Gaussian noise clipped at 0
 y_trnorm = max.(y_gauss, 0.0)
 
@@ -276,7 +271,6 @@ which is more robust to outliers than the Gaussian. We create data with
 a few outlier observations:
 
 ```{julia}
-#| echo: false
 y_outlier = copy(y_gauss)
 y_outlier[15] += 80.0  # add outliers
 y_outlier[25] -= 60.0

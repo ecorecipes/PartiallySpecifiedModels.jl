@@ -1,6 +1,6 @@
 # Fast Gaussian Process Gradient Matching
 Simon Frost
-2026-09-16
+2026-12-13
 
 - [Overview](#overview)
 - [Logistic growth with an unknown per-capita
@@ -70,7 +70,7 @@ dyn!(du, u, p, t) = (du[1] = p.r(u[1]) * u[1])
 prob = PSMProblem(dyn!, [0.7], (0.0, 25.0),
     [BSplineApproximator(:r, (0.0, 8.0), 6; initial = x -> 0.3)];
     data_times=ts, data_values=Y, obs_to_state=[1],
-    known_params=NamedTuple(), likelihood=Gaussian(), solver=Tsit5())
+    known_params=NamedTuple(), likelihood=GaussianLikelihood(), solver=Tsit5())
 
 sol = solve(prob, FGPGMSolver(n_samples=3000, n_warmup=1500, rng_seed=2))
 (; data_loss = sol.data_loss,
@@ -79,7 +79,7 @@ sol = solve(prob, FGPGMSolver(n_samples=3000, n_warmup=1500, rng_seed=2))
    iterations = sol.convergence.iterations)
 ```
 
-    (data_loss = 0.07259211901848119, converged = false, reason = :maxiters, iterations = 4500)
+    (data_loss = 0.07259211901809022, converged = false, reason = :maxiters, iterations = 4500)
 
 `converged = false` with `reason = :maxiters` is the expected and
 correct output. Read it as “the budget was spent”, not “the fit failed”

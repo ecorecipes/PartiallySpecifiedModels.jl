@@ -39,6 +39,7 @@ using PartiallySpecifiedModels: solve
 using OrdinaryDiffEq
 using Plots
 using Random
+using Statistics
 Random.seed!(42)
 ```
 
@@ -158,24 +159,29 @@ prob_lv = PSMProblem(lv!, [15.0, 3.0], (0.0, 60.0), [uf_f];
     likelihood=GaussianLikelihood())
 
 t_im_lv = @elapsed sol_im_lv = solve(prob_lv,
-    IntegralMatchingSolver(maxiters=1500, lr=0.01, lambda_smooth=1.0, verbose=false))
+    IntegralMatchingSolver(maxiters=1500, lr=0.01, lambda_smooth=10.0, verbose=false))
 t_gm_lv = @elapsed sol_gm_lv = solve(prob_lv,
     GradientMatching(maxiters=200, verbose=false))
-println("IntegralMatching: loss=$(round(sol_im_lv.objective, sigdigits=4)), time=$(round(t_im_lv, digits=1))s")
-println("GradientMatching: loss=$(round(sol_gm_lv.objective, sigdigits=4)), time=$(round(t_gm_lv, digits=1))s")
-```
 
-```{julia}
 H_grid = range(0.0, H_max, length=100)
 f_true_vals = [f_true(h) for h in H_grid]
+rmse_im = sqrt(mean((sol_im_lv.unknown_functions[:f](h) - f_true(h))^2 for h in H_grid))
+rmse_gm = sqrt(mean((sol_gm_lv.unknown_functions[:f](h) - f_true(h))^2 for h in H_grid))
 
+println("IntegralMatching: f(H) RMSE=$(round(rmse_im, digits=4)), time=$(round(t_im_lv, digits=1))s")
+println("GradientMatching: f(H) RMSE=$(round(rmse_gm, digits=4)), time=$(round(t_gm_lv, digits=1))s")
+```
+
+Note that we compare the two methods by **function recovery RMSE** on $f(H)$ rather than by `sol.objective`: `IntegralMatchingSolver` minimizes squared cumulative-integral residuals over $t \in [0, 60]$, whereas `GradientMatching` minimizes pointwise derivative residuals, so their raw objective values live on completely different scales and are not directly comparable. On this noisy predator–prey dataset, `IntegralMatchingSolver` (with `lambda_smooth = 10.0`) achieves roughly half the functional-response RMSE of `GradientMatching`.
+
+```{julia}
 plot(H_grid, f_true_vals, label="True f(H)", lw=3, color=:black, ls=:dash,
     xlabel="Prey density H", ylabel="f(H)",
     title="Recovered functional response")
 plot!(H_grid, [sol_im_lv.unknown_functions[:f](h) for h in H_grid],
-    label="IntegralMatching ($(round(t_im_lv, digits=1))s)", lw=2, color=:blue)
+    label="IntegralMatching (RMSE=$(round(rmse_im, digits=3)))", lw=2, color=:blue)
 plot!(H_grid, [sol_gm_lv.unknown_functions[:f](h) for h in H_grid],
-    label="GradientMatching ($(round(t_gm_lv, digits=1))s)", lw=2, color=:green)
+    label="GradientMatching (RMSE=$(round(rmse_gm, digits=3)))", lw=2, color=:green)
 ```
 
 ## Diagnostic Plots

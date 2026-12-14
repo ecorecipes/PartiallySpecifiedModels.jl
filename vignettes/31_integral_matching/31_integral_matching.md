@@ -1,6 +1,6 @@
 # Integral Matching: Noise-Robust Integration-Free Estimation
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -23,7 +23,9 @@ fundamentally different approach to ODE parameter estimation. Instead of
 matching noisy derivatives (gradient matching) or repeatedly integrating
 the ODE (LAML, Adam), it **integrates both sides** of the ODE:
 
-$$x(t_i) - x(t_1) = \int_{t_1}^{t_i} f(x(s), p, s) \, ds$$
+$$
+x(t_i) - x(t_1) = \int_{t_1}^{t_i} f(x(s), p, s) \, ds
+$$
 
 The left side comes from smoothed data; the right side is computed via
 trapezoidal quadrature at the smoothed state values. Because integration
@@ -45,6 +47,7 @@ using PartiallySpecifiedModels: solve
 using OrdinaryDiffEq
 using Plots
 using Random
+using Statistics
 Random.seed!(42)
 ```
 
@@ -103,7 +106,7 @@ for (i, σ) in enumerate(noise_levels)
     prob = PSMProblem(logistic!, [1.0], (0.0, 20.0), [uf];
         data_times=t_data, data_values=reshape(y_noisy, :, 1),
         obs_to_state=[1], known_params=NamedTuple(),
-        likelihood=PartiallySpecifiedModels.Gaussian())
+        likelihood=GaussianLikelihood())
 
     sol_im = solve(prob, IntegralMatchingSolver(maxiters=800, lr=0.01, lambda_smooth=1.0, verbose=false))
     sol_gm = solve(prob, GradientMatching(maxiters=200, verbose=false))
@@ -130,8 +133,10 @@ p_compare
 We use a Rosenzweig–MacArthur model (logistic prey growth + Holling Type
 II predation) where the functional response $f(H)$ is unknown:
 
-$$\frac{dH}{dt} = 0.5\,H\!\left(1 - \frac{H}{50}\right) - f(H)\,P, \quad
-\frac{dP}{dt} = 0.5\,f(H)\,P - 0.3\,P$$
+$$
+\frac{dH}{dt} = 0.5\,H\!\left(1 - \frac{H}{50}\right) - f(H)\,P, \quad
+\frac{dP}{dt} = 0.5\,f(H)\,P - 0.3\,P
+$$
 
 The true functional response is Holling Type II: $f(H) = H/(5 + H)$.
 
@@ -171,30 +176,42 @@ uf_f = BSplineApproximator(:f, (0.0, H_max), 10; initial=0.3)
 prob_lv = PSMProblem(lv!, [15.0, 3.0], (0.0, 60.0), [uf_f];
     data_times=t_lv, data_values=data_lv,
     obs_to_state=[1, 2], known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 t_im_lv = @elapsed sol_im_lv = solve(prob_lv,
-    IntegralMatchingSolver(maxiters=1500, lr=0.01, lambda_smooth=1.0, verbose=false))
+    IntegralMatchingSolver(maxiters=1500, lr=0.01, lambda_smooth=10.0, verbose=false))
 t_gm_lv = @elapsed sol_gm_lv = solve(prob_lv,
     GradientMatching(maxiters=200, verbose=false))
-println("IntegralMatching: loss=$(round(sol_im_lv.objective, sigdigits=4)), time=$(round(t_im_lv, digits=1))s")
-println("GradientMatching: loss=$(round(sol_gm_lv.objective, sigdigits=4)), time=$(round(t_gm_lv, digits=1))s")
-```
 
-    IntegralMatching: loss=111.7, time=3.1s
-    GradientMatching: loss=9.477, time=1.6s
-
-``` julia
 H_grid = range(0.0, H_max, length=100)
 f_true_vals = [f_true(h) for h in H_grid]
+rmse_im = sqrt(mean((sol_im_lv.unknown_functions[:f](h) - f_true(h))^2 for h in H_grid))
+rmse_gm = sqrt(mean((sol_gm_lv.unknown_functions[:f](h) - f_true(h))^2 for h in H_grid))
 
+println("IntegralMatching: f(H) RMSE=$(round(rmse_im, digits=4)), time=$(round(t_im_lv, digits=1))s")
+println("GradientMatching: f(H) RMSE=$(round(rmse_gm, digits=4)), time=$(round(t_gm_lv, digits=1))s")
+```
+
+    IntegralMatching: f(H) RMSE=0.0744, time=3.0s
+    GradientMatching: f(H) RMSE=0.1476, time=1.1s
+
+Note that we compare the two methods by **function recovery RMSE** on
+$f(H)$ rather than by `sol.objective`: `IntegralMatchingSolver`
+minimizes squared cumulative-integral residuals over $t \in [0, 60]$,
+whereas `GradientMatching` minimizes pointwise derivative residuals, so
+their raw objective values live on completely different scales and are
+not directly comparable. On this noisy predator–prey dataset,
+`IntegralMatchingSolver` (with `lambda_smooth = 10.0`) achieves roughly
+half the functional-response RMSE of `GradientMatching`.
+
+``` julia
 plot(H_grid, f_true_vals, label="True f(H)", lw=3, color=:black, ls=:dash,
     xlabel="Prey density H", ylabel="f(H)",
     title="Recovered functional response")
 plot!(H_grid, [sol_im_lv.unknown_functions[:f](h) for h in H_grid],
-    label="IntegralMatching ($(round(t_im_lv, digits=1))s)", lw=2, color=:blue)
+    label="IntegralMatching (RMSE=$(round(rmse_im, digits=3)))", lw=2, color=:blue)
 plot!(H_grid, [sol_gm_lv.unknown_functions[:f](h) for h in H_grid],
-    label="GradientMatching ($(round(t_gm_lv, digits=1))s)", lw=2, color=:green)
+    label="GradientMatching (RMSE=$(round(rmse_gm, digits=3)))", lw=2, color=:green)
 ```
 
 ![](31_integral_matching_files/figure-commonmark/cell-7-output-1.svg)
@@ -202,9 +219,7 @@ plot!(H_grid, [sol_gm_lv.unknown_functions[:f](h) for h in H_grid],
 ## Diagnostic Plots
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_im_lv)
+diag = psm_appraise(sol_im_lv)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

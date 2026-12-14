@@ -264,8 +264,13 @@ function smoothing_covariance_correction(
     )
     # Keep the original conditional covariance and scale, but refuse a
     # modified/stale covariance instead of correcting a different fit.
+    # Scale the rounding allowance by the 1-norm condition estimate of Hc
+    # (capped at 1e-3 so ill-conditioning never masks a genuinely stale V_beta).
     expected = derivatives.conditional_inverse
-    allowance = 64n * eps(Float64) * maximum(abs, expected)
+    Hc_check = copy(H)
+    Hc_check[diagind(Hc_check)] .+= s.covariance_ridge
+    cond_est = max(1.0, opnorm(Hc_check, 1) * opnorm(expected, 1))
+    allowance = min(1.0e-3, 64n * eps(Float64) * cond_est) * maximum(abs, expected)
     all(isfinite, c.V_beta) && maximum(abs, c.V_beta - expected) <= allowance ||
         throw(DomainError(c.V_beta, "smoothing covariance: stored covariance differs from the final working model"))
     determinant_ridge = [1.0e-10 * max(abs(H[i, i]), 1.0e-30) + 1.0e-15 for i in 1:n]

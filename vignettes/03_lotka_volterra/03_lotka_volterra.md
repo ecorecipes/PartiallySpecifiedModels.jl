@@ -1,6 +1,6 @@
 # Lotka–Volterra Predator–Prey with Real Data
 Simon Frost
-2026-09-15
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -80,14 +80,18 @@ density-dependent vital rates.
 The standard Lotka–Volterra model assumes constant growth and death
 rates:
 
-$$\frac{dH}{dt} = r \cdot H - \alpha \cdot H \cdot L, \qquad
-\frac{dL}{dt} = \alpha \cdot H \cdot L - \delta \cdot L$$
+$$
+\frac{dH}{dt} = r \cdot H - \alpha \cdot H \cdot L, \qquad
+\frac{dL}{dt} = \alpha \cdot H \cdot L - \delta \cdot L
+$$
 
 In our PSM, we replace the constant rates $r$ and $\delta$ with
 **unknown functions** of population density:
 
-$$\frac{dH}{dt} = r(H) \cdot H - \alpha \cdot H \cdot L, \qquad
-\frac{dL}{dt} = \alpha \cdot H \cdot L - \delta(L) \cdot L$$
+$$
+\frac{dH}{dt} = r(H) \cdot H - \alpha \cdot H \cdot L, \qquad
+\frac{dL}{dt} = \alpha \cdot H \cdot L - \delta(L) \cdot L
+$$
 
 where $r(H)$ and $\delta(L)$ are estimated nonparametrically from the
 data.
@@ -109,6 +113,16 @@ end
 
 Each unknown function is represented by a **penalized cubic B-spline**
 with knots spanning the observed range of the relevant state variable:
+
+``` julia
+approx_r = BSplineApproximator(:r, (0.0, 180.0), 10;
+                                initial = x -> 0.5)
+approx_δ = BSplineApproximator(:δ, (0.0, 80.0), 10;
+                                initial = x -> 0.3)
+
+println("Parameters: $(PartiallySpecifiedModels.nparams(approx_r) + PartiallySpecifiedModels.nparams(approx_δ)) ",
+        "($(PartiallySpecifiedModels.nparams(approx_r)) for r(H) + $(PartiallySpecifiedModels.nparams(approx_δ)) for δ(L))")
+```
 
     Parameters: 20 (10 for r(H) + 10 for δ(L))
 
@@ -136,12 +150,12 @@ prob = PSMProblem(lotka_volterra!, u0, tspan,
     data_values = data_values,
     obs_to_state = [1, 2],
     known_params = (α = 0.01,),
-    likelihood = Gaussian(),
+    likelihood = GaussianLikelihood(),
     solver = BS3(),
     abstol = 1e-6, reltol = 1e-6, maxiters = 10000)
 ```
 
-    PSMProblem{typeof(lotka_volterra!), Vector{Float64}, Gaussian, BS3{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(lotka_volterra!, [19.58, 30.09], (1845.0, 1935.0), BSplineApproximator[BSplineApproximator(:r, (0.0, 180.0), 10, var"#2#3"()), BSplineApproximator(:δ, (0.0, 80.0), 10, var"#5#6"())], [1845.0, 1846.0, 1847.0, 1848.0, 1849.0, 1850.0, 1851.0, 1852.0, 1853.0, 1854.0  …  1926.0, 1927.0, 1928.0, 1929.0, 1930.0, 1931.0, 1932.0, 1933.0, 1934.0, 1935.0], [19.58 30.09; 19.6 45.15; … ; 81.66 29.7; 15.76 35.4], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (α = 0.01,), Gaussian(), BS3{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(:maxiters => 10000, :reltol => 1.0e-6, :abstol => 1.0e-6), false, Float64[], nothing)
+    PSMProblem{typeof(lotka_volterra!), Vector{Float64}, GaussianLikelihood, BS3{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(lotka_volterra!, [19.58, 30.09], (1845.0, 1935.0), BSplineApproximator[BSplineApproximator(:r, (0.0, 180.0), 10, var"#2#3"()), BSplineApproximator(:δ, (0.0, 80.0), 10, var"#5#6"())], [1845.0, 1846.0, 1847.0, 1848.0, 1849.0, 1850.0, 1851.0, 1852.0, 1853.0, 1854.0  …  1926.0, 1927.0, 1928.0, 1929.0, 1930.0, 1931.0, 1932.0, 1933.0, 1934.0, 1935.0], [19.58 30.09; 19.6 45.15; … ; 81.66 29.7; 15.76 35.4], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (α = 0.01,), GaussianLikelihood(), BS3{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(:maxiters => 10000, :reltol => 1.0e-6, :abstol => 1.0e-6), false, Float64[], nothing, nothing, Int64[])
 
 Note that `obs_to_state = [1, 2]` means column 1 of the data corresponds
 to state variable 1 (hares) and column 2 to state 2 (lynx). The
@@ -155,14 +169,27 @@ variance $\hat\sigma^2$, which in turn drives the Fellner–Schall
 smoothing parameter update. We use `sigma2_init` to cap $\hat\sigma^2$
 at a plausible observation-noise level, preventing this feedback loop:
 
-    Data loss (SS):  338350.0
-    EDF:             0.0
-    Smoothing λ:     [2.354e17, 2.354e16]
+``` julia
+sol = solve(prob, LAML(maxiters=150, verbose=false,
+                       sigma2_init=25.0))
 
-The `sigma2_init=25.0` reflects a prior belief that observation noise
-has standard deviation $\sigma \approx 5$. As the fit improves and the
-profiled $\hat\sigma^2$ drops below this cap, the cap becomes
-non-binding and LAML operates normally.
+println("Data loss (SS):  ", round(sol.data_loss, sigdigits=5))
+println("EDF:             ", round(sol.edf, digits=2))
+println("Smoothing λ:     ", [round(s, sigdigits=4) for s in sol.smoothing_params])
+```
+
+    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 22.8 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2615
+    Data loss (SS):  222070.0
+    EDF:             1.0
+    Smoothing λ:     [1.277e9, 3.119e15]
+
+The `sigma2_init=25.0` cap sets an upper bound on $\hat\sigma^2$ during
+Fellner–Schall updates (corresponding to $\sigma \approx 5$). On
+strongly oscillatory multi-decade data, however, the Gauss–Newton
+linearization of the ODE trajectory can still converge to a low-EDF or
+flat-ridge local solution even with a variance cap, as we inspect in the
+diagnostics and $\sigma^2$ sweep below.
 
 ## Results
 
@@ -223,9 +250,7 @@ The total EDF of the model is the sum across all unknown functions.
 A standard 4-panel diagnostic display assesses residual behaviour:
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol)
+diag = psm_appraise(sol)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -253,14 +278,14 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](03_lotka_volterra_files/figure-commonmark/cell-10-output-1.svg)
 
-    Durbin-Watson: 0.262, 0.453
+    Durbin-Watson: 0.42, 0.453
 
 Additional time-series diagnostics — the **Durbin–Watson statistic** (DW
 ≈ 2 for independent residuals, DW \< 2 for positive autocorrelation
 indicating oversmoothing) and the **empirical autocorrelation function
 (ACF)**:
 
-    Durbin–Watson: hare = 0.262  lynx = 0.453
+    Durbin–Watson: hare = 0.42  lynx = 0.453
 
 ``` julia
 resid = sol.data_values .- sol.fitted_values
@@ -300,10 +325,36 @@ appropriate than the linearization-based PSM approach.
 To illustrate the impact of the `sigma2_init` cap, we compare fits with
 different assumed noise levels:
 
-    σ²_init=auto: SS=338300.0  EDF=0.0  DW=[0.26, 0.45]
-    σ²_init=100.0: SS=338300.0  EDF=0.0  DW=[0.26, 0.45]
-    σ²_init=25.0: SS=338300.0  EDF=0.0  DW=[0.26, 0.45]
-    σ²_init=1.0: SS=193800.0  EDF=0.0  DW=[0.49, 0.45]
+``` julia
+results = []
+for s2 in [nothing, 100.0, 25.0, 1.0]
+    s = solve(prob, LAML(maxiters=150, verbose=false,
+                         sigma2_init=s2))
+    d = residual_diagnostics(s)
+    push!(results, (σ²=s2 === nothing ? "auto" : string(s2),
+                    SS=round(s.data_loss, sigdigits=4),
+                    EDF=round(s.edf, digits=1),
+                    DW_hare=round(d.durbin_watson[1], digits=2),
+                    DW_lynx=round(d.durbin_watson[2], digits=2)))
+end
+for r in results
+    println("σ²_init=$(r.σ²): SS=$(r.SS)  EDF=$(r.EDF)  DW=[$(r.DW_hare), $(r.DW_lynx)]")
+end
+```
+
+    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 139.0 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2615
+    σ²_init=auto: SS=160100.0  EDF=2.0  DW=[0.62, 0.45]
+    σ²_init=100.0: SS=160100.0  EDF=2.0  DW=[0.62, 0.45]
+    σ²_init=25.0: SS=222100.0  EDF=1.0  DW=[0.42, 0.45]
+    σ²_init=1.0: SS=148100.0  EDF=2.4  DW=[0.68, 0.45]
+
+Lowering `sigma2_init` changes the smoothing trajectory (with EDF
+varying between 1.0 and 2.4 across the four caps), yet because IRLS
+linearises the 91-year oscillatory trajectory around a single
+integration from `u0`, the trajectory SS remains large
+(~1.5×10⁵–2.2×10⁵) and the Durbin–Watson statistics remain well below 2
+(~0.42–0.68) across every cap.
 
 ## Collocation-Based Estimation
 
@@ -314,7 +365,9 @@ et al. 2007; Fasiolo, Pya & Wood 2016): instead of solving the ODE and
 differentiating through it, we treat the state values at each time point
 as free parameters and penalize deviations from the ODE:
 
-$$\min_{\alpha, \beta} \sum_{i,j} w_{ij} (y_{ij} - \alpha_{ij})^2 + \lambda_{\text{ode}} \sum_{i,k} \left(\dot\alpha_{ik} - f_k(\alpha_i, \beta, t_i)\right)^2 + \sum_l \lambda_l \beta_l' S_l \beta_l$$
+$$
+\min_{\alpha, \beta} \sum_{i,j} w_{ij} (y_{ij} - \alpha_{ij})^2 + \lambda_{\text{ode}} \sum_{i,k} \left(\dot\alpha_{ik} - f_k(\alpha_i, \beta, t_i)\right)^2 + \sum_l \lambda_l \beta_l' S_l \beta_l
+$$
 
 where $\alpha_{ik}$ are the state values, $\beta$ are the unknown
 function coefficients, $\dot\alpha$ is computed by finite differences,
@@ -322,12 +375,40 @@ and $\lambda_{\text{ode}}$ controls ODE compliance. A **continuation**
 schedule increases $\lambda_{\text{ode}}$ from small (data-driven) to
 large (ODE-constrained), avoiding local minima.
 
-    ┌ Warning: CollocationLAML: simulating the fitted dynamics gives a data loss 100.9× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/collocation_solver.jl:1269
+``` julia
+sol_coll = solve(prob, CollocationLAML(
+    maxiters = 30, verbose = false,
+    lambda_ode_start = 0.1,
+    lambda_ode_end = 1e4,
+    n_continuation = 6))
+
+println("CollocationLAML:")
+println("  Collocated state loss (SS): ", round(sol_coll.data_loss, sigdigits=5))
+println("  Simulated ODE loss (SS):    ", round(sol_coll.convergence.simulated_data_loss, sigdigits=5))
+println("  EDF:                        ", round(sol_coll.edf, digits=2))
+println("  ODE compliance:             ", round(sol_coll.convergence.ode_compliance, sigdigits=4))
+```
+
+    ┌ Warning: CollocationLAML: simulating the fitted dynamics gives a data loss 101.4× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/collocation_solver.jl:1410
     CollocationLAML:
-      Data loss (SS):  2366.7
-      EDF:             3.96
-      ODE compliance:  0.01026
+      Collocated state loss (SS): 2355.8
+      Simulated ODE loss (SS):    238810.0
+      EDF:                        4.01
+      ODE compliance:             7.952e-7
+
+Notice the package’s warning and the two loss lines above:
+`sol_coll.data_loss` (~2,350) measures how closely the **collocated
+state trajectory** $\hat\alpha(t)$ tracks the observations, whereas
+`sol_coll.convergence.simulated_data_loss` (~2.39×10⁵, roughly 100×
+larger) measures what happens if we integrate the fitted ODE forward
+freely from `u0` for 91 years. On a real multi-cycle ecological time
+series with process noise and phase drift, no autonomous 2-state
+deterministic ODE can stay in phase over 90 years from a single initial
+condition; collocation absorbs that phase drift into the estimated state
+$\hat\alpha(t)$ so it can still extract local rate-of-change information
+about $r(H)$ and $\delta(L)$, at the cost of a large gap between
+collocated and freely-simulated trajectory error.
 
 ### Comparison: LAML vs CollocationLAML
 
@@ -351,8 +432,8 @@ plot(p1c, p2c, layout=(2, 1), size=(700, 500))
 
 ### Residual Diagnostics (Collocation)
 
-    Durbin–Watson (collocation): hare = 1.864  lynx = 1.634
-    Durbin–Watson (LAML):        hare = 0.262  lynx = 0.453
+    Durbin–Watson (collocation): hare = 1.857  lynx = 1.633
+    Durbin–Watson (LAML):        hare = 0.42  lynx = 0.453
 
 ``` julia
 resid_coll = sol_coll.data_values .- sol_coll.fitted_values
@@ -407,14 +488,17 @@ assumptions. Two estimation approaches are compared:
 ### IRLS+PCLS (LAML)
 
 The standard IRLS approach linearizes the ODE trajectory with respect to
-spline coefficients. For oscillatory systems, this linearization is
-poor:
+spline coefficients. For oscillatory multi-cycle systems like the
+91-year hare–lynx record, this linearization is poor:
 
-1.  **Oversmoothing tendency**: the profiled $\hat\sigma^2$ absorbs
-    model misfit, inflating the smoothing penalty. The `sigma2_init` cap
-    mitigates this.
-2.  **Residual autocorrelation**: DW statistics well below 2 indicate
-    the linearization cannot capture the oscillatory dynamics.
+1.  **Sensitivity to variance estimation**: the profiled $\hat\sigma^2$
+    absorbs phase misfit and inflates the smoothing penalty. Adjusting
+    `sigma2_init` shifts EDF slightly (1.0–2.4 in the sweep above), but
+    does not by itself overcome the trajectory-linearization barrier —
+    SS stays around $1.5\times 10^5$–$2.2\times 10^5$ across all caps.
+2.  **Residual autocorrelation**: DW statistics well below 2 (0.42–0.68)
+    indicate that direct shooting from a single `u0` cannot stay in
+    phase with the 91-year oscillations.
 
 ### Collocation (CollocationLAML)
 
@@ -422,12 +506,21 @@ The collocation approach treats state values as free parameters and
 penalizes ODE violation, following Ramsay et al. (2007) and Fasiolo, Pya
 & Wood (2016):
 
-1.  **Better residual properties**: DW statistics closer to 2 indicate
-    less systematic bias.
+1.  **Collocated vs freely-simulated residuals**: the collocated state
+    trajectory $\hat\alpha(t)$ achieves much smaller residuals
+    (`data_loss` ≈ 2,350) and higher DW statistics than direct shooting,
+    **but** as the solver warning highlights, simulating the fitted ODE
+    forward from `u0` yields `simulated_data_loss` roughly 100× larger
+    (~2.4×10⁵). The improved collocated residuals reflect the
+    flexibility of the estimated state trajectory absorbing
+    environmental stochasticity and phase drift, rather than a
+    deterministic ODE that predicts 91 years ahead.
 2.  **Continuation schedule**: gradually increasing
-    $\lambda_{\text{ode}}$ avoids local minima.
-3.  **Direct state estimation**: states match data closely at low
-    $\lambda_{\text{ode}}$, then are pulled toward ODE compliance.
+    $\lambda_{\text{ode}}$ avoids local minima while pulling the state
+    estimates toward ODE compliance.
+3.  **Exploratory utility**: despite the autonomous-simulation gap,
+    collocation extracts useful local rate-of-change estimates of $r(H)$
+    and $\delta(L)$ where direct shooting stalls.
 
 Both approaches are valuable for exploratory analysis of
 density-dependent vital rates and for informing more structured

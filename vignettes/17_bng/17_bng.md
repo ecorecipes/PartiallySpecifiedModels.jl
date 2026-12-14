@@ -1,6 +1,6 @@
 # Fast Gradient Matching with BNGSolver
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Lotka-Volterra with Unknown
@@ -117,16 +117,13 @@ uf = BSplineApproximator(:g, (0.0, 120.0), 10; initial=H -> 0.015 * H)
 prob = PSMProblem(lv!, [50.0, 10.0], (0.0, 30.0), [uf];
     data_times=t_data, data_values=Float64.(data_matrix),
     obs_to_state=[1, 2], known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 sol_bng = solve(prob, BNGSolver(maxiters=3000, lr=0.01, rng_seed=1, verbose=false));
 ```
 
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
     ┌ Warning: BNGSolver: integrating the fitted dynamics from u0 failed (retcode MaxIters). Reporting the base data smoother as `fitted_values`; `data_loss` therefore measures the SMOOTHER, not the model fit. See `convergence.simulation_failed`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/bng_solver.jl:388
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/bng_solver.jl:455
 
 ### Compare with AdamSolver
 
@@ -173,9 +170,7 @@ visualises the residual distribution, and “Observed vs Fitted” checks
 overall calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_bng)
+diag = psm_appraise(sol_bng)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

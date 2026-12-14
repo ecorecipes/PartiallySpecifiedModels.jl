@@ -1,6 +1,6 @@
 # Separating Process Noise from Observation Error: Stochastic SDE PSMs
 Simon Frost
-2026-11-27
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -47,11 +47,13 @@ nonlinear density-dependent drift $f(N)$ plus environmental process
 noise $\sigma_{\text{proc}}\,dW_t$, observed with measurement noise
 $\sigma_{\text{obs}} = 0.20$ and three missing sampling dates (`NaN`):
 
-$$dN_t = f(N_t)\,dt + \sigma_{\text{proc}}\,dW_t, \qquad y_i = N_{t_i} + \varepsilon_i, \quad \varepsilon_i \sim \mathcal{N}(0, \sigma_{\text{obs}}^2).$$
+$$
+dN_t = f(N_t)\,dt + \sigma_{\text{proc}}\,dW_t, \qquad y_i = N_{t_i} + \varepsilon_i, \quad \varepsilon_i \sim \mathcal{N}(0, \sigma_{\text{obs}}^2).
+$$
 
 ``` julia
 rng = Random.Xoshiro(4801)
-ts = collect(range(0.0, 20.0, length=61))
+ts = collect(range(0.0, 20.0, length=121))
 f_true(N) = 0.75 * N * (1.0 - N / 8.0)   # logistic drift peaking at N = 4
 
 sde_drift!(du, u, p, t) = (du[1] = p.f(u[1]); nothing)
@@ -66,11 +68,11 @@ states_true, y_sde = simulate_sde(prob_gen, beta_true; rng=rng, dt=0.005,
 
 # Mask 3 missing survey dates with NaN
 y_masked = copy(y_sde)
-y_masked[[15, 30, 45], 1] .= NaN
+y_masked[[30, 60, 90], 1] .= NaN
 println("Simulated $(length(ts)) censuses with 3 missing (NaN) dates")
 ```
 
-    Simulated 61 censuses with 3 missing (NaN) dates
+    Simulated 121 censuses with 3 missing (NaN) dates
 
 ## Fitting with Continuous-Discrete EKF + Laplace Smoothing
 
@@ -91,10 +93,10 @@ println("Estimated obs noise σ_obs:    ", round(sol_sde.convergence.obs_noise[1
 println("Effective degrees of freedom: ", round(sol_sde.edf, digits=2))
 ```
 
-    EKF marginal log-likelihood:  -7.66
-    Estimated process noise σ_p:  0.559 (true 0.350)
-    Estimated obs noise σ_obs:    0.002 (true 0.200)
-    Effective degrees of freedom: 3.18
+    EKF marginal log-likelihood:  -11.85
+    Estimated process noise σ_p:  0.342 (true 0.350)
+    Estimated obs noise σ_obs:    0.198 (true 0.200)
+    Effective degrees of freedom: 3.5
 
 ## Comparing Latent State Recovery vs Deterministic ODE Fit
 
@@ -122,18 +124,23 @@ tbl = compare_models(sol_ode => prob_ode, sol_sde => prob_sde;
 println(tbl)
 ```
 
-    Latent state RMSE — SDE CD-EKF smoother: 0.188  vs  Deterministic ODE: 0.286
-    Recovered drift f(N) RMSE on [2.0, 8.5]: 0.173
+    Latent state RMSE — SDE CD-EKF smoother: 0.124  vs  Deterministic ODE: 0.278
+    Recovered drift f(N) RMSE on [2.0, 8.5]: 0.141
     ModelComparisonTable (2 models, sorted by :aicc):
       Model                |  EDF  |    LogLik   |     AIC     |    AICc     |   ΔAICc  | Weight |     BIC
       ----------------------------------------------------------------------------------------------------
-      SDE CD-EKF           |  3.18 |      -7.656 |      21.677 |      22.171 |    0.000 |  1.000 |      28.233
-      Deterministic ODE    |  3.77 |     -15.899 |      41.344 |      42.399 |   20.228 |  0.000 |      51.178
+      SDE CD-EKF           |  3.50 |     -11.850 |      30.703 |      30.981 |    0.000 |  1.000 |      40.404
+      Deterministic ODE    |  3.95 |     -34.231 |      78.352 |      78.877 |   47.896 |  0.000 |      92.054
 
 ## Summary
 
 - `SDEPSMProblem` and `EKFSolver` separate environmental process noise
-  from observation noise while interpolating smoothly across missing
-  `NaN` observations via RTS smoothing.
+  ($\hat\sigma_p \approx 0.34$ vs true $0.35$) from observation noise
+  ($\hat\sigma_{\text{obs}} \approx 0.20$ vs true $0.20$) on a
+  sufficiently sampled series ($n = 121$), while interpolating smoothly
+  across missing `NaN` observations via RTS smoothing. Note that on
+  shorter or coarser series (e.g., $n \le 60$), process and observation
+  variance can trade off weakly in state-space models (Dennis et
+  al. 2006; Auger-Méthé et al. 2016).
 - `compare_models` compares deterministic ODE and stochastic SDE PSMs
   directly on a common information-criterion scale.

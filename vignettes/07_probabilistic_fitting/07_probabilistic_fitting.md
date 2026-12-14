@@ -1,6 +1,6 @@
 # Probabilistic ODE Fitting with RodeoSolver
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -64,7 +64,9 @@ Random.seed!(42)
 We fit an SIR model with an unknown prevalence-dependent transmission
 rate $\beta(I/N)$:
 
-$$\frac{dS}{dt} = -\beta(I/N) \cdot S \cdot I/N, \quad \frac{dI}{dt} = \beta(I/N) \cdot S \cdot I/N - \gamma I, \quad \frac{dR}{dt} = \gamma I$$
+$$
+\frac{dS}{dt} = -\beta(I/N) \cdot S \cdot I/N, \quad \frac{dI}{dt} = \beta(I/N) \cdot S \cdot I/N - \gamma I, \quad \frac{dR}{dt} = \gamma I
+$$
 
 The true transmission rate declines with prevalence:
 $\beta(\text{prev}) = 0.5 \, e^{-3 \cdot \text{prev}}$.
@@ -113,7 +115,7 @@ prob = PSMProblem(sir!, u0, tspan, [approx_β];
     obs_to_state=[1, 2], known_params=(γ=0.25,), solver=Tsit5())
 ```
 
-    PSMProblem{typeof(sir!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(sir!, [990.0, 10.0, 0.0], (0.0, 60.0), BSplineApproximator[BSplineApproximator(:β, (0.0, 0.15), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.4))], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.35354655287034 3.2084058156376694; 323.05533131939933 5.286766967095861], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (γ = 0.25,), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(sir!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(sir!, [990.0, 10.0, 0.0], (0.0, 60.0), BSplineApproximator[BSplineApproximator(:β, (0.0, 0.15), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.4))], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.3535465528707 3.2084058156376756; 323.05533131939967 5.286766967095868], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (γ = 0.25,), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ## Fitting with RodeoSolver
 
@@ -145,38 +147,36 @@ sol = solve(prob, RodeoSolver(
     Stage 1: Nelder-Mead (derivative-free)...
     Iter     Function value    √(Σ(yᵢ-ȳ)²)/n 
     ------   --------------    --------------
-         0     5.570809e+02     1.602484e+02
-     * time: 0.01381993293762207
-        40     4.620297e+02     1.787995e+00
-     * time: 0.2457408905029297
-        80     4.557684e+02     2.250911e-01
-     * time: 0.3637669086456299
-       120     4.554846e+02     1.134261e-02
-     * time: 0.4789090156555176
-       160     4.554355e+02     1.823731e-03
-     * time: 0.6022639274597168
-       200     4.554273e+02     6.765019e-04
-     * time: 0.7089879512786865
-      NM loss: 455.43
+         0     7.306253e+02     3.034873e+03
+     * time: 0.008891105651855469
+        40     5.681428e+02     2.243198e+01
+     * time: 0.16342616081237793
+        80     4.780680e+02     3.211283e+00
+     * time: 0.224290132522583
+       120     4.664989e+02     8.735910e-01
+     * time: 0.28255200386047363
+       160     4.631972e+02     2.943455e-01
+     * time: 0.3336520195007324
+       200     4.581141e+02     4.119244e-01
+     * time: 0.3840510845184326
+      NM loss: 457.99
 
     Stage 2: L-BFGS refinement...
     Iter     Function value   Gradient norm 
-         0     4.554273e+02     4.629236e+00
-     * time: 7.009506225585938e-5
-        20     4.553973e+02     5.203472e+00
-     * time: 0.8147342205047607
-        40     4.553393e+02     2.516973e-01
-     * time: 1.8832621574401855
+         0     4.579942e+02     5.509055e+02
+     * time: 3.0994415283203125e-5
+        20     4.554538e+02     2.470572e+00
+     * time: 0.4649519920349121
       Converged: true
-      Final -loglik: 455.34
-      FS cycle 1: λ = [2.65]
-      FS cycle 2: λ = [63500.0]
-      FS cycle 3: λ = [63500.0]
-      Final λ after FS: [63500.0]
+      Final -loglik: 455.45
+      FS cycle 1: λ = [0.0223]
+      FS cycle 2: λ = [0.00601]
+      FS cycle 3: λ = [0.00272]
+      Final λ after FS: [0.00272]
 
-    Final: data_SS=1505.9 -loglik=455.34
+    Final: data_SS=1442.7 -loglik=455.37
 
-    PSMSolution((β = [0.4968315671491378, 0.4689211728084287, 0.44101077810659517, 0.4131003822248754, 0.385189984654349, 0.3572795860204596, 0.3293691871926964, 0.30145878819263017]), -455.4611765108434, 1505.921392506522, 2.0000707328344913, [63456.84878183671], [990.0 10.0; 985.2521902546524 12.256277434385707; … ; 328.9885658616604 6.1045232712932975; 328.14003201461315 5.633239956761509], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.35354655287034 3.2084058156376694; 323.05533131939933 5.286766967095861], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], Dict{Symbol, Any}(:β => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Float64}([0.4968315671491378, 0.4689211728084287, 0.44101077810659517, 0.4131003822248754, 0.385189984654349, 0.3572795860204596, 0.3293691871926964, 0.30145878819263017], [0.0, 0.02142857142857143, 0.04285714285714286, 0.06428571428571428, 0.08571428571428572, 0.10714285714285714, 0.12857142857142856, 0.15], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}}(Float64[], Float64[]), [0.0, 0.02142857142857143, 0.02142857142857143, 0.021428571428571422, 0.021428571428571436, 0.021428571428571422, 0.021428571428571422, 0.021428571428571436], [0.0, -5.130911927380811e-7, -2.666328220948428e-6, -4.238776285451868e-6, -2.445639244974729e-6, 1.267230562865455e-7, -5.945373772411704e-7, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.0, 0.02142857142857143, 0.04285714285714286, 0.06428571428571428, 0.08571428571428572, 0.10714285714285714, 0.12857142857142856, 0.15], Base.RefValue{Int64}(1), true), false, false)), (converged = true, iterations = 49, neg_loglik = 455.4611765108434, method = :basic, obs_var = 265.66511626326957, sigma = [6.651278812733418, 0.8957443840642172, 1.0], sol_variance = [0.0 0.0 0.0; 7.910720552665385e-6 1.684391947336591e-7 1.810735457582506e-7; … ; 0.00019857592438454145 8.848707630028761e-7 0.00010176827005959873; 0.00020463198842005824 8.963360587376518e-7 0.00010350137037906655]))
+    PSMSolution((β = [0.48621316489397814, 0.466785260138856, 0.4450766673134762, 0.41701687553542893, 0.3832726573257731, 0.3479606067946539, 0.3126428137689441, 0.2773240004286287]), 455.36684243383405, 1442.6834205917921, 2.6518531761707087, [0.0027221142610159327], [990.0 10.0; 985.3160925822083 12.194411101315955; … ; 328.3944967415623 5.978754949445906; 327.5797297439631 5.502580380263738], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.3535465528707 3.2084058156376756; 323.05533131939967 5.286766967095868], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], Dict{Symbol, Any}(:β => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([0.48621316489397814, 0.466785260138856, 0.4450766673134762, 0.41701687553542893, 0.3832726573257731, 0.3479606067946539, 0.3126428137689441, 0.2773240004286287], [0.0, 0.02142857142857143, 0.04285714285714286, 0.06428571428571428, 0.08571428571428572, 0.10714285714285714, 0.12857142857142856, 0.15], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}(Float64[], Float64[]), [0.0, 0.02142857142857143, 0.02142857142857143, 0.021428571428571422, 0.021428571428571436, 0.021428571428571422, 0.021428571428571422, 0.021428571428571436], [0.0, -3.350239732193943, -16.400031855924347, -14.038632492297529, -1.7219435479035778, 0.4400643501237985, -0.11334911524244509, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.0, 0.02142857142857143, 0.04285714285714286, 0.06428571428571428, 0.08571428571428572, 0.10714285714285714, 0.12857142857142856, 0.15], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (converged = true, iterations = 31, neg_loglik = 455.36684243383405, method = :basic, obs_var = 265.6651162632691, sigma = [6.651278812733415, 0.8957443840642167, 1.0], sol_variance = [0.0 0.0 0.0; 1.2416047083429103e-6 2.640914208059091e-8 2.8418386391969e-8; … ; 3.1033353812713935e-5 1.3642951555445546e-7 1.614452037867667e-5; 3.199716687142751e-5 1.380253373179648e-7 1.641516256522879e-5]))
 
 ### Solution uncertainty
 
@@ -184,8 +184,8 @@ The RodeoSolver stores the posterior variance from the Kalman smoother
 in `sol.convergence.sol_variance`:
 
     Solution variance matrix: (61, 3) (n_times × n_observed)
-    Max std(S): 0.0143
-    Max std(I): 0.002
+    Max std(S): 0.0057
+    Max std(I): 0.0008
 
 ### Posterior credible bands
 
@@ -287,10 +287,32 @@ The RodeoSolver implements a **state-space model** where:
 
 You can access the raw probabilistic solver output:
 
+``` julia
+# Direct access to probsolve
+function sir_ode!(du, u, p, t)
+    S, I, R = u; N = S + I + R; prev = I / N
+    β = sol.unknown_functions[:β](prev)
+    foi = max(β, 0.001) * S * I / N
+    du[1] = -foi; du[2] = foi - 0.25 * I; du[3] = 0.25 * I
+end
+
+μ_smooth, Σ_smooth, times = probsolve(
+    sir_ode!, nothing, u0, tspan, 200, 3, fill(10.0, 3))
+
+# μ_smooth[n][k] = [x_k, x_k', x_k'', ...] at time n
+# Σ_smooth[n][k] = covariance matrix for derivatives of x_k at time n
+println("Solution at t=30:")
+idx = searchsortedfirst(times, 30.0)
+for k in 1:3
+    println("  State $k: mean=$(round(μ_smooth[idx][k][1], digits=2)), ",
+            "std=$(round(sqrt(Σ_smooth[idx][k][1,1]), digits=4))")
+end
+```
+
     Solution at t=30:
-      State 1: mean=460.51, std=0.0056
-      State 2: mean=61.23, std=0.0018
-      State 3: mean=478.26, std=0.0091
+      State 1: mean=461.35, std=0.0018
+      State 2: mean=61.41, std=0.0006
+      State 3: mean=477.25, std=0.003
 
 ## Method Variants
 
@@ -320,9 +342,7 @@ A standard 4-panel diagnostic display assesses residual behaviour for
 the probabilistic fit.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol)
+diag = psm_appraise(sol)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -350,7 +370,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](07_probabilistic_fitting_files/figure-commonmark/cell-11-output-1.svg)
 
-    Durbin-Watson: 1.404, 2.009
+    Durbin-Watson: 1.493, 1.945
 
 ## Key Takeaways
 

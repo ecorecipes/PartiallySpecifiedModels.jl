@@ -98,7 +98,7 @@ println("B-spline domain: $foi_domain")
 
 ## Section 1: Fit the PSM
 
-We model $\lambda(I/N)$ with a shape-constrained B-spline (8 knots, increasing with $\lambda(0) = 0$). The `inc_zero_left` constraint is biologically motivated: the force of infection must be zero when there are no infected individuals, and should increase with prevalence.
+We model $\lambda(I/N)$ with a shape-constrained B-spline (10 knots, increasing with $\lambda(0) = 0$). The `inc_zero_left` constraint is biologically motivated: the force of infection must be zero when there are no infected individuals, and should increase with prevalence.
 
 ```{julia}
 function sir_psm!(du, u, p, t)
@@ -347,8 +347,8 @@ end
 
 **Interpretation:**
 
-- **Parametric** CIs tend to be narrower because they assume the correct error model.
-- **Nonparametric** CIs are slightly wider because resampled residuals capture any non-Gaussian features.
+- On this dataset (`n = 41`, `nboot = 50`), the **parametric** bootstrap produces somewhat wider intervals and higher unknown-function coverage than the **nonparametric** residual bootstrap. Two effects contribute: the parametric sampler draws fresh Gaussian noise with degrees-of-freedom–adjusted variance $\hat\sigma^2 = \text{RSS}/(n - \text{EDF})$ (including normal tails), whereas raw residual resampling draws from the finite set of $n$ in-sample residuals (whose variance is shrunk by $(n - \text{EDF})/n$ because the fitted curve absorbs part of the noise).
+- Both methods achieve 100% replicate convergence and closely track the true epidemic trajectory; their differences shrink as $n$ and `nboot` grow.
 
 ::: {.callout-important}
 ## Bootstrap coverage and smoothing bias
@@ -493,7 +493,7 @@ A Durbin-Watson statistic near 2 indicates no strong autocorrelation in the resi
 
 | Scenario | Recommended method |
 |----------|-------------------|
-| Gaussian noise, well-specified model | `:parametric` — narrowest CIs |
+| Gaussian noise, well-specified model | `:parametric` — accounts for EDF-adjusted variance and Gaussian tails |
 | Count data (Poisson, NegBin) | `:parametric` — respects variance–mean relationship |
 | Suspect non-Gaussian errors | `:nonparametric` — no distributional assumption |
 | Quick exploratory analysis | `:parametric` with `nboot=50` |

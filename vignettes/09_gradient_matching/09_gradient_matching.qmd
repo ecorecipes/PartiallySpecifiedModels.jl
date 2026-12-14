@@ -78,7 +78,6 @@ prob = PSMProblem(sir!, u0, tspan, [approx_β];
 ### Fit with all approaches
 
 ```{julia}
-#| echo: false
 # Integration-free methods
 t_gm = @elapsed sol_gm = solve(prob, GradientMatching(maxiters=200, verbose=false))
 t_agm = @elapsed sol_agm = solve(prob, AdaptiveGradientMatching(maxiters=200, verbose=false))

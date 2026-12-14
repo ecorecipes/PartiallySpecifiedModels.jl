@@ -2383,6 +2383,35 @@ end
         end
     end
 
+    @testset "DaltonSolver — logistic growth upper-bound guard" begin
+        # On logistic growth with constant positive initial r(N) = 0.3, an
+        # unguarded `logYZ - logZ` can exceed the exact Gaussian marginal
+        # log-likelihood upper bound -(n/2)log(2π*obs_var) when the ODE-only
+        # pass explodes, driving Nelder-Mead to data_loss ~ 1e11.
+        r_true_dl(N) = 0.5 * (1.0 - N / 10.0)
+        logistic_dl!(du, u, p, t) = (du[1] = p.r(u[1]) * u[1])
+        rng_dl = Random.Xoshiro(42)
+        sol_dl_true = OrdinaryDiffEq.solve(
+            ODEProblem(logistic_dl!, [1.0], (0.0, 15.0), (; r = r_true_dl)),
+            Tsit5(); saveat = 0.5
+        )
+        t_dl = collect(sol_dl_true.t)
+        y_dl = reshape(
+            max.([sol_dl_true.u[i][1] + 0.1 * randn(rng_dl) for i in eachindex(t_dl)], 0.01),
+            :, 1
+        )
+        uf_dl = BSplineApproximator(:r, (0.0, 11.0), 8; initial = x -> 0.3)
+        prob_dl = PSMProblem(
+            logistic_dl!, [1.0], (0.0, 15.0), [uf_dl];
+            data_times = t_dl, data_values = Float64.(y_dl),
+            obs_to_state = [1], known_params = NamedTuple(),
+            likelihood = PartiallySpecifiedModels.GaussianLikelihood()
+        )
+        sol_dl = solve(prob_dl, DaltonSolver(n_steps = 200, maxiters = 500, verbose = false))
+        @test sol_dl.data_loss < 2.0
+        @test abs(sol_dl.unknown_functions[:r](5.0) - 0.25) < 0.05
+    end
+
     @testset "PseudoMarginalSolver — logistic growth" begin
         r_true_pm(N) = 0.5 * (1.0 - N / 10.0)
         function logistic_pm!(du, u, p, t)

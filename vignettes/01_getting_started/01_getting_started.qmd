@@ -145,7 +145,6 @@ prob = PSMProblem(
 The `LAML()` algorithm estimates the spline coefficients and the smoothing parameter $\lambda$ simultaneously. For Gaussian data, LAML is equivalent to **Restricted Maximum Likelihood (REML)**.
 
 ```{julia}
-#| echo: false
 sol = solve(prob, LAML(maxiters=80, verbose=false))
 println("Data loss (SS): ", round(sol.data_loss, digits=2))
 println("EDF:            ", round(sol.edf, digits=2))

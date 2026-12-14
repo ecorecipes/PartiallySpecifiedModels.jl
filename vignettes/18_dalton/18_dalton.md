@@ -1,6 +1,6 @@
 # Probabilistic ODE Solving with DaltonSolver
 Simon Frost
-2026-09-15
+2026-12-13
 
 - [Overview](#overview)
 - [Logistic Growth with Unknown Per-Capita
@@ -76,21 +76,21 @@ data_matrix = reshape(max.(data_N, 0.01), :, 1)
     31×1 Matrix{Float64}:
       1.0788355601604291
       1.1605772282016233
-      1.4609018803046872
+      1.4609018803046874
       1.830964168555268
-      2.2494751109754154
-      2.787177904975914
-      3.232988782145511
-      3.9633895011880202
-      4.652430282861129
-      5.0964616704520465
+      2.2494751109754167
+      2.7871779049759144
+      3.232988782145512
+      3.9633895011880194
+      4.652430282861131
+      5.0964616704520385
       ⋮
       9.674117688772498
       9.568487749761156
       9.803623047868273
       9.768192642939432
       9.931372584493301
-     10.029457191674403
+     10.029457191674402
       9.852147135390531
       9.835900079757396
      10.031178231752104
@@ -113,7 +113,7 @@ uf = BSplineApproximator(:r, (0.0, 11.0), 8; initial=x -> 0.3)
 prob = PSMProblem(logistic!, [1.0], (0.0, 15.0), [uf];
     data_times=t_data, data_values=Float64.(data_matrix),
     obs_to_state=[1], known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 sol_dalton = solve(prob, DaltonSolver(n_steps=200, maxiters=500, verbose=false));
 ```
@@ -125,8 +125,8 @@ sol_laml = solve(prob, LAML(maxiters=100, verbose=false));
 sol_rodeo = solve(prob, RodeoSolver(n_steps=200, method=:fenrir, maxiters=500, verbose=false));
 ```
 
-    DaltonSolver: SS=1.46e11, r(5)=0.378
-    RodeoSolver:  SS=0.1636, r(5)=0.237
+    DaltonSolver: SS=0.2032, r(5)=0.25
+    RodeoSolver:  SS=0.191, r(5)=0.251
     LAML:         SS=0.1998, EDF=2.0, r(5)=0.25
     True r(5) = 0.25
 
@@ -250,7 +250,7 @@ uf_lv = BSplineApproximator(:g, (0.3, 5.5), 10; initial=x -> 0.1)
 prob_lv = PSMProblem(lv!, [0.5, 0.5], (0.0, 30.0), [uf_lv];
     data_times=t_lv, data_values=Float64.(data_lv),
     obs_to_state=[1, 2], known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 sol_lv_dalton = solve(prob_lv, DaltonSolver(n_steps=300, maxiters=500, verbose=false));
 sol_lv_rodeo = solve(prob_lv, RodeoSolver(n_steps=300, method=:fenrir, maxiters=500, verbose=false));
@@ -293,9 +293,7 @@ residual distribution, and “Observed vs Fitted” checks overall
 calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_dalton)
+diag = psm_appraise(sol_dalton)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -323,7 +321,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](18_dalton_files/figure-commonmark/cell-15-output-1.svg)
 
-    Durbin-Watson: 2.115
+    Durbin-Watson: 1.981
 
 ## Summary
 

@@ -92,7 +92,6 @@ scatter!(times, data, label="Observed", ms=4, color=:steelblue, alpha=0.7)
 ### Fit with LAML
 
 ```{julia}
-#| echo: false
 function ricker_psm!(u_next, u, p, t)
     N = u[1]
     f_N = p.f(N)
@@ -120,7 +119,6 @@ option runs a short forward-simulation refinement to correct the function
 in regions where derivative matching alone is insufficient:
 
 ```{julia}
-#| echo: false
 prob_gm = PSMProblem(
     DiscreteProblem(ricker_psm!, N0, tspan),
     [BSplineApproximator(:f, (0.0, 150.0), 10; initial=x -> 0.5 * (1.0 - x / 100.0))];
@@ -195,7 +193,6 @@ data_bh = max.(data_bh, 1.0)
 ### Fit with AdamSolver
 
 ```{julia}
-#| echo: false
 function bh_psm!(u_next, u, p, t)
     N = u[1]
     u_next[1] = p.f(N)
@@ -217,7 +214,6 @@ println("Adam — Data loss: $(round(sol_adam.data_loss, sigdigits=4))")
 ### Fit with LAML
 
 ```{julia}
-#| echo: false
 sol_bh_laml = solve(prob_bh, LAML(maxiters=200, verbose=false))
 println("LAML — Data loss: $(round(sol_bh_laml.data_loss, sigdigits=4))")
 ```
@@ -294,7 +290,6 @@ p_data
 not the theoretical range. This avoids extrapolation artefacts at boundaries.
 
 ```{julia}
-#| echo: false
 # Known: r1, K1 for species 1; r2, K2, α21 for species 2
 # Unknown: g(N2) — the interspecific competition effect on species 1
 # True: g(N2) = -r1 * α12 * N2 / K1 = -0.0032 * N2
@@ -324,7 +319,6 @@ println("LAML — Data loss: $(round(sol_laml.data_loss, sigdigits=4)), EDF: $(r
 ### Compare with GradientMatching
 
 ```{julia}
-#| echo: false
 sol_gm = solve(make_comp_prob(), GradientMatching(maxiters=200, refine_iters=100, verbose=false))
 println("GradientMatching — Data loss: $(round(sol_gm.data_loss, sigdigits=4)), EDF: $(round(sol_gm.edf, digits=1))")
 ```

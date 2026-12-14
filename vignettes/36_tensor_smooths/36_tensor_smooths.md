@@ -1,6 +1,6 @@
 # Bivariate Interaction Surfaces
 Simon Frost
-2026-09-01
+2026-12-13
 
 - [Overview](#overview)
 - [A predator–prey system with
@@ -83,14 +83,14 @@ approx = TensorBSplineApproximator(:g, (0.0, 6.5), (0.0, 2.5), 4, 4;
                                    initial = (N, P) -> 0.3N)
 prob = PSMProblem(pp!, [2.0, 0.6], (0.0, 40.0), [approx];
     data_times=collect(st.t), data_values=Y, obs_to_state=[1, 2],
-    known_params=NamedTuple(), likelihood=Gaussian(), solver=Tsit5())
+    known_params=NamedTuple(), likelihood=GaussianLikelihood(), solver=Tsit5())
 
 sol = solve(prob, LAML(maxiters=40, verbose=false))
 (; data_loss=sol.data_loss, edf=sol.edf,
    converged=sol.convergence.converged)
 ```
 
-    (data_loss = 0.20481606236233083, edf = 4.267575651318284, converged = true)
+    (data_loss = 0.20486448297478388, edf = 4.258205691011518, converged = true)
 
 `4, 4` knots per margin is 16 coefficients. That is a lot to ask of 41
 observations, and it is worth being deliberate: a bivariate smooth has
@@ -112,7 +112,7 @@ errs = [abs(ghat(N, P) - g_true(N, P)) for (N, P) in visited]
 (; max_error_on_path = maximum(errs), mean_error_on_path = sum(errs)/length(errs))
 ```
 
-    (max_error_on_path = 0.0825769441679115, mean_error_on_path = 0.009700277979629059)
+    (max_error_on_path = 0.08156457088734437, mean_error_on_path = 0.00965030835808881)
 
 ``` julia
 Ns = range(0.2, 6.0, length=60)

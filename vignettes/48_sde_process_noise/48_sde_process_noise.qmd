@@ -41,7 +41,7 @@ $$
 
 ```{julia}
 rng = Random.Xoshiro(4801)
-ts = collect(range(0.0, 20.0, length=61))
+ts = collect(range(0.0, 20.0, length=121))
 f_true(N) = 0.75 * N * (1.0 - N / 8.0)   # logistic drift peaking at N = 4
 
 sde_drift!(du, u, p, t) = (du[1] = p.f(u[1]); nothing)
@@ -56,7 +56,7 @@ states_true, y_sde = simulate_sde(prob_gen, beta_true; rng=rng, dt=0.005,
 
 # Mask 3 missing survey dates with NaN
 y_masked = copy(y_sde)
-y_masked[[15, 30, 45], 1] .= NaN
+y_masked[[30, 60, 90], 1] .= NaN
 println("Simulated $(length(ts)) censuses with 3 missing (NaN) dates")
 ```
 
@@ -105,5 +105,5 @@ println(tbl)
 
 ## Summary
 
-- `SDEPSMProblem` and `EKFSolver` separate environmental process noise from observation noise while interpolating smoothly across missing `NaN` observations via RTS smoothing.
+- `SDEPSMProblem` and `EKFSolver` separate environmental process noise ($\hat\sigma_p \approx 0.34$ vs true $0.35$) from observation noise ($\hat\sigma_{\text{obs}} \approx 0.20$ vs true $0.20$) on a sufficiently sampled series ($n = 121$), while interpolating smoothly across missing `NaN` observations via RTS smoothing. Note that on shorter or coarser series (e.g., $n \le 60$), process and observation variance can trade off weakly in state-space models (Dennis et al. 2006; Auger-Méthé et al. 2016).
 - `compare_models` compares deterministic ODE and stochastic SDE PSMs directly on a common information-criterion scale.

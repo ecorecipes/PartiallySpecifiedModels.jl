@@ -1,6 +1,6 @@
 # MAGI: Manifold-Constrained Gaussian Process Inference
 Simon Frost
-2026-11-21
+2026-12-13
 
 - [Overview](#overview)
 - [Example 1: SIR Model (Fully
@@ -104,19 +104,19 @@ I_true = [sol_true.u[i][2] for i in 1:length(sol_true.t)]
      0.021784934635223737
      0.03182285803804493
      0.04597475471170783
-     0.0653926228482985
+     0.06539262284829848
      0.09104385624411433
      0.12321500350597701
      0.16087652175445702
-     0.2012197591625484
+     0.20121975916254844
      ⋮
-     0.2936503268795184
+     0.29365032687951836
      0.3032531966247466
-     0.30134497913275166
+     0.3013449791327516
      0.2900296382132258
      0.2720298642908939
-     0.2500001778874217
-     0.22607674059778446
+     0.2500001778874216
+     0.22607674059778418
      0.2018689765405344
      0.17847135397622202
 
@@ -156,7 +156,7 @@ prob_sir = PSMProblem(sir!, [0.99, 0.01, 0.0], (0.0, 40.0), [uf_β];
     data_values=Float64.(data_SI),
     obs_to_state=[1, 2],
     known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 sol_sir = solve(prob_sir, MagiSolver(
     n_samples=150, n_warmup=150,
@@ -164,9 +164,9 @@ sol_sir = solve(prob_sir, MagiSolver(
     obs_var=noise^2, preoptimize=true, verbose=false))
 ```
 
-    [ Info: Found initial step size 0.0003662109375
+    [ Info: Found initial step size 9.765625e-5
 
-    PSMSolution((β = [0.2725673644645188, 0.298267636742948, 0.33767223562347426, 0.2931309575371555, 0.23389694762555593, 0.17865961037369296]), 112.5745843075786, 0.0015013897386099862, 6.0, Float64[], [0.9866847759340766 0.010543900052408045; 0.9796282128561605 0.015750617373829028; … ; 0.13333034527701426 0.20298918818649966; 0.11811138676898479 0.18073401588600882], [0.9867713466394801 0.002683743105555393; 0.9746336282649084 0.013710526549528701; … ; 0.1364645152671229 0.19328337605363627; 0.12652759050099283 0.18421483813613673], [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0  …  22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0, 40.0], Dict{Symbol, Any}(:β => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([0.2725673644645188, 0.298267636742948, 0.33767223562347426, 0.2931309575371555, 0.23389694762555593, 0.17865961037369296], [0.0, 0.1, 0.2, 0.3, 0.4, 0.5], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}}(Float64[], Float64[]), [0.0, 0.1, 0.1, 0.09999999999999998, 0.10000000000000003, 0.09999999999999998], [0.0, 5.637883763423692, -14.328939092436515, 1.3103464262153468, 0.2719142924066487, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.0, 0.1, 0.2, 0.3, 0.4, 0.5], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (method = :magi, chains = MCMC chain (150×6×1 Array{Float64, 3}), state_mean = [0.9866847759340766 0.010543900052408045 -0.7102883376785912; 0.9834426278958378 0.012897710193773778 -0.7059343786170902; … ; 0.12522644006339417 0.19178268491799305 -0.04353597701369357; 0.11811138676898479 0.18073401588600882 -0.02458991695625233], mean_logposterior = -112.5745843075786, converged = false, reason = :maxiters, iterations = 300))
+    PSMSolution((β = [0.27219080221602543, 0.3005465260322629, 0.30559831551696764, 0.3015705031346758, 0.3032509378845591, 0.32035236048036303]), 105.11441058164873, 0.0003864947382467306, 6.0, Float64[], [0.9858956702937808 0.009144962641113571; 0.9787668746162538 0.015202786321810432; … ; 0.1373165408400727 0.20029309384617114; 0.12369445674347579 0.1795892488855977], [0.9867713466394801 0.002683743105555393; 0.9746336282649084 0.013710526549528701; … ; 0.1364645152671229 0.19328337605363627; 0.12652759050099283 0.18421483813613673], [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0  …  22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0, 40.0], Dict{Symbol, Any}(:β => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([0.27219080221602543, 0.3005465260322629, 0.30559831551696764, 0.3015705031346758, 0.3032509378845591, 0.32035236048036303], [0.0, 0.1, 0.2, 0.3, 0.4, 0.5], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}(Float64[], Float64[]), [0.0, 0.1, 0.1, 0.09999999999999998, 0.10000000000000003, 0.09999999999999998], [0.0, -3.334203714482594, -0.6455457409892525, 0.468625558241657, 2.195991787327686, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.0, 0.1, 0.2, 0.3, 0.4, 0.5], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (method = :magi, chains = MCMC chain (150×6×1 Array{Float64, 3}), state_mean = [0.9858956702937808 0.009144962641113571 -0.26033723308156975; 0.9827260553075876 0.012131052035268054 -0.2591114682945932; … ; 0.13022929154249577 0.19031834363946915 0.4190387915538157; 0.12369445674347579 0.1795892488855977 0.4383755076782553], grid_times = [0.0, 1.0256410256410255, 2.0, 2.051282051282051, 3.076923076923077, 4.0, 4.102564102564102, 5.128205128205129, 6.0, 6.153846153846154  …  33.84615384615385, 34.0, 34.87179487179487, 35.8974358974359, 36.0, 36.92307692307692, 37.94871794871795, 38.0, 38.97435897435897, 40.0], obs_indices = [1, 3, 6, 9, 12, 15, 18, 21, 24, 27  …  33, 36, 39, 42, 45, 48, 51, 54, 57, 59], temper = 4.214285714285714, mean_logposterior = -105.11441058164873, converged = false, reason = :maxiters, iterations = 300))
 
 ### Posterior Trajectories
 
@@ -177,7 +177,7 @@ each posterior sample:
 chains_sir = sol_sir.convergence.chains
 sample_sir = Array(chains_sir)
 n_samp_sir = size(sample_sir, 1)
-np_sir = nparams(uf_β)
+np_sir = PartiallySpecifiedModels.nparams(uf_β)
 n_traj = min(n_samp_sir, 100)
 
 t_pred_sir = collect(range(0.0, 40.0, length=100))
@@ -256,26 +256,26 @@ end
 ```
 
     60-element Vector{Float64}:
-     0.3245749222922434
-     0.320642063378897
-     0.3156937958930904
-     0.311817515539971
-     0.30880696891017967
-     0.3061220254729179
-     0.30595431654170757
-     0.30406561188106856
-     0.3045500048383153
-     0.30731443582150786
+     0.3599703861306784
+     0.35338546598082343
+     0.3461511640389346
+     0.33981520856560055
+     0.334142846734215
+     0.3281090592325726
+     0.3227367858476849
+     0.31912888260224165
+     0.3183940389052428
+     0.3193678849420165
      ⋮
-     0.36526403855115647
-     0.3746788065497638
-     0.38932926787678057
-     0.40086838249500323
-     0.40780406198738817
-     0.41418381108285096
-     0.420498255012577
-     0.42596584594036857
-     0.43077131131151514
+     0.46041522098620935
+     0.4757901228077518
+     0.4915369909739859
+     0.5076026874356697
+     0.5239340741435619
+     0.5404780130484207
+     0.5571813661010044
+     0.5739909952520714
+     0.5908537624523801
 
 ``` julia
 I_data_max = maximum(data_SI[:, 2])
@@ -356,26 +356,26 @@ prey_matrix = reshape(prey_data, :, 1)
 ```
 
     21×1 Matrix{Float64}:
-     1.8704759812320613
-     3.392603252751341
-     4.191426554920289
-     4.617582163495093
-     4.772456336278946
-     4.836202164663587
-     4.771290887116561
-     4.920471034537855
-     4.880041046507073
-     4.834511574749956
+     1.956533025514312
+     3.2672740103773275
+     4.1919684641946215
+     4.599069299318835
+     4.799014839970505
+     4.8398221860336115
+     4.891769680710321
+     4.855171206698394
+     4.769234382716286
+     4.795231359278052
      ⋮
-     4.889448033063627
-     4.9375772976834975
-     5.035427569730906
-     4.937839746264299
-     4.862289706017904
-     4.976549305442561
-     4.943829782445786
-     4.948065253635994
-     5.04146753621536
+     4.9294745939772096
+     4.937172091460485
+     5.0217506723869
+     4.995469866455103
+     5.0150061285459975
+     5.014655315020105
+     4.900381386440824
+     4.914143037252049
+     4.91281400714655
 
 ### Plot the Data
 
@@ -413,7 +413,7 @@ prob_lv = PSMProblem(lv!, [2.0, 1.0], (0.0, 30.0), [uf_g];
     data_values=Float64.(prey_matrix),
     obs_to_state=[1],       # only prey observed!
     known_params=NamedTuple(),
-    likelihood=PartiallySpecifiedModels.Gaussian())
+    likelihood=GaussianLikelihood())
 
 sol_lv = solve(prob_lv, MagiSolver(
     n_samples=150, n_warmup=150,
@@ -421,9 +421,9 @@ sol_lv = solve(prob_lv, MagiSolver(
     obs_var=0.0025, preoptimize=true, verbose=false))
 ```
 
-    [ Info: Found initial step size 0.00625
+    [ Info: Found initial step size 0.003125
 
-    PSMSolution((g = [1.7129590880682444, 1.5384940035660235, 1.359012511842996, 1.180352319386026, 0.9977517206511007, 0.8075199720161504, 0.6051317265532498, 0.3952792399902134]), 57.31862856984498, 0.027489526869619245, 8.0, Float64[], [1.9093108203186162; 3.342010434878031; … ; 4.966881921613982; 4.989041632920878;;], [1.8704759812320613; 3.392603252751341; … ; 4.948065253635994; 5.04146753621536;;], [0.0, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 13.5  …  16.5, 18.0, 19.5, 21.0, 22.5, 24.0, 25.5, 27.0, 28.5, 30.0], Dict{Symbol, Any}(:g => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([1.7129590880682444, 1.5384940035660235, 1.359012511842996, 1.180352319386026, 0.9977517206511007, 0.8075199720161504, 0.6051317265532498, 0.3952792399902134], [0.0, 0.7142857142857143, 1.4285714285714286, 2.142857142857143, 2.857142857142857, 3.5714285714285716, 4.285714285714286, 5.0], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}}(Float64[], Float64[]), [0.0, 0.7142857142857143, 0.7142857142857143, 0.7142857142857142, 0.7142857142857144, 0.7142857142857144, 0.714285714285714, 0.7142857142857144], [0.0, -0.017095858328613957, 0.009390484397770665, -0.010807599893635996, -0.012499262651976662, -0.028937672322752798, -0.014710450753710273, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.0, 0.7142857142857143, 1.4285714285714286, 2.142857142857143, 2.857142857142857, 3.5714285714285716, 4.285714285714286, 5.0], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (method = :magi, chains = MCMC chain (150×8×1 Array{Float64, 3}), state_mean = [1.9093108203186162 0.5216684768428231; 2.6508465501860017 0.5088596125882734; … ; 4.975830100994982 0.051803711348283404; 4.989041632920878 0.04758351590011138], mean_logposterior = -57.31862856984498, converged = false, reason = :maxiters, iterations = 300))
+    PSMSolution((g = [1.6620222479924238, 1.4860031118280823, 1.309398062751708, 1.1335778386435436, 0.9601913891499579, 0.7783684188085638, 0.5979012942944179, 0.41488435935927953]), 68.3290883263053, 0.009556795859680911, 8.0, Float64[], [1.9582894797052748; 3.2668542263450586; … ; 4.9276414622814455; 4.926920885099591;;], [1.956533025514312; 3.2672740103773275; … ; 4.914143037252049; 4.91281400714655;;], [0.0, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0, 13.5  …  16.5, 18.0, 19.5, 21.0, 22.5, 24.0, 25.5, 27.0, 28.5, 30.0], Dict{Symbol, Any}(:g => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([1.6620222479924238, 1.4860031118280823, 1.309398062751708, 1.1335778386435436, 0.9601913891499579, 0.7783684188085638, 0.5979012942944179, 0.41488435935927953], [0.0, 0.7142857142857143, 1.4285714285714286, 2.142857142857143, 2.857142857142857, 3.5714285714285716, 4.285714285714286, 5.0], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}(Float64[], Float64[]), [0.0, 0.7142857142857143, 0.7142857142857143, 0.7142857142857142, 0.7142857142857144, 0.7142857142857144, 0.714285714285714, 0.7142857142857144], [0.0, -0.0014148686064465324, -0.0012308614197208934, 0.015567855911480457, -0.03241937275875461, 0.014896149953309346, -0.011220480126044685, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.0, 0.7142857142857143, 1.4285714285714286, 2.142857142857143, 2.857142857142857, 3.5714285714285716, 4.285714285714286, 5.0], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (method = :magi, chains = MCMC chain (150×8×1 Array{Float64, 3}), state_mean = [1.9582894797052748 0.33990342063498186; 2.641369735552452 0.37983127118307686; … ; 4.929637109156457 0.11724560477273704; 4.926920885099591 0.10968269132290329], grid_times = [0.0, 0.7692307692307693, 1.5, 1.5384615384615385, 2.3076923076923075, 3.0, 3.076923076923077, 3.8461538461538463, 4.5, 4.615384615384615  …  25.384615384615383, 25.5, 26.153846153846153, 26.923076923076923, 27.0, 27.692307692307693, 28.46153846153846, 28.5, 29.23076923076923, 30.0], obs_indices = [1, 3, 6, 9, 12, 15, 18, 21, 24, 27  …  33, 36, 39, 42, 45, 48, 51, 54, 57, 59], temper = 5.619047619047619, mean_logposterior = -68.3290883263053, converged = false, reason = :maxiters, iterations = 300))
 
 ### Posterior Trajectories
 
@@ -431,7 +431,7 @@ sol_lv = solve(prob_lv, MagiSolver(
 chains_lv = sol_lv.convergence.chains
 sample_lv = Array(chains_lv)
 n_samp_lv = size(sample_lv, 1)
-np_lv = nparams(uf_g)
+np_lv = PartiallySpecifiedModels.nparams(uf_g)
 n_traj_lv = min(n_samp_lv, 100)
 
 t_pred_lv = collect(range(0.0, 30.0, length=100))
@@ -457,7 +457,7 @@ end
 println("$(count(isnan, traj_H[:, 1])) of $(n_traj_lv) posterior draws could not be integrated and are left out")
 ```
 
-    43 of 100 posterior draws could not be integrated and are left out
+    60 of 100 posterior draws could not be integrated and are left out
 
 ``` julia
 H_med = [nanmed(traj_H[:, j]) for j in 1:length(t_pred_lv)]
@@ -554,11 +554,11 @@ Figure 7: Posterior credible interval for functional response g(H)
 </div>
 
     Posterior mean g(H) vs. true Holling Type II:
-      g(0.5) = 1.138  [-0.1617, 4.9251] (true: 0.1667)
-      g(1.0) = 1.0642  [-0.0522, 4.3443] (true: 0.25)
-      g(2.0) = 0.9427  [0.1398, 3.3169] (true: 0.3333)
-      g(3.0) = 0.84  [0.2201, 2.3947] (true: 0.375)
-      g(4.0) = 0.6397  [0.2794, 1.3803] (true: 0.4)
+      g(0.5) = 1.3812  [0.1672, 3.1929] (true: 0.1667)
+      g(1.0) = 1.2861  [0.2537, 2.8141] (true: 0.25)
+      g(2.0) = 1.0417  [0.3905, 2.2155] (true: 0.3333)
+      g(3.0) = 0.8533  [0.4597, 1.6906] (true: 0.375)
+      g(4.0) = 0.6301  [0.435, 1.1037] (true: 0.4)
 
 Note that in this partially observed example the posterior misses the
 true functional response — the medians sit well above the truth at low
@@ -619,9 +619,7 @@ histogram visualises the residual distribution, and “Observed vs Fitted”
 checks overall calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_sir)
+diag = psm_appraise(sol_sir)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -649,7 +647,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](15_magi_files/figure-commonmark/cell-22-output-1.svg)
 
-    Durbin-Watson: 1.865, 1.738
+    Durbin-Watson: 2.825, 2.108
 
 ## Summary
 

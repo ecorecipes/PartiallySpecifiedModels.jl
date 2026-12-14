@@ -1,6 +1,6 @@
 # Variational Inference for PSMs
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Logistic Growth with Unknown
@@ -63,15 +63,15 @@ data_matrix = reshape(max.(data_N, 0.01), :, 1)
     16×1 Matrix{Float64}:
      1.274007414296277
      1.4645379737327895
-     2.4093099507399915
-     3.5333428841228938
-     4.828137394120331
-     5.964074176452514
-     6.770285162981017
+     2.409309950739993
+     3.5333428841228947
+     4.828137394120333
+     5.964074176452511
+     6.770285162981015
      8.320197574402293
-     8.556931479890915
-     9.179132164054055
-     9.692429469066612
+     8.556931479890913
+     9.179132164054051
+     9.69242946906661
      9.368315794503628
      9.646430195211575
      9.838729183117538
@@ -92,7 +92,7 @@ sol_vi = solve(prob, VariationalSolver(maxiters=3000, n_elbo_samples=20,
 sol_laml = solve(prob, LAML(maxiters=100, verbose=false))
 ```
 
-    PSMSolution((r = [0.4978873943571183, 0.42164605048994713, 0.3454047065611383, 0.2691633627622516, 0.19292201926017238, 0.11668067446433086, 0.04043932523850077, -0.03580202700498679]), 0.24606215775801868, 0.4921245256572658, 1.9999790377412119, [788977.206109403], [1.0; 1.5789375040942202; … ; 9.773376866955742; 9.796070380092521;;], [1.274007414296277; 1.4645379737327895; … ; 9.734267115654383; 9.675865210104417;;], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0], Dict{Symbol, Any}(:r => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}, Float64}([0.4978873943571183, 0.42164605048994713, 0.3454047065611383, 0.2691633627622516, 0.19292201926017238, 0.11668067446433086, 0.04043932523850077, -0.03580202700498679], [0.5, 1.9285714285714286, 3.357142857142857, 4.785714285714286, 6.214285714285714, 7.642857142857143, 9.071428571428571, 10.5], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}}(Float64[], Float64[]), [0.0, 1.4285714285714286, 1.4285714285714286, 1.4285714285714284, 1.4285714285714288, 1.4285714285714288, 1.428571428571428, 1.4285714285714288], [0.0, -5.4442745105826e-11, 3.6556320478830974e-11, 2.9018849022080553e-10, -3.2469627253317715e-10, -2.795064541698444e-9, -1.5192120781676536e-9, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.5, 1.9285714285714286, 3.357142857142857, 4.785714285714286, 6.214285714285714, 7.642857142857143, 9.071428571428571, 10.5], Base.RefValue{Int64}(1), true), false, false)), (V_beta = [0.0019482849276920788 0.0015614663197365483 … -0.0003725635901810302 -0.0007593602293629457; 0.0015614663197365483 0.00126035504773139 … -0.00024517949242125096 -0.0005462812855503924; … ; -0.0003725635901810302 -0.00024517949242125096 … 0.0003917410276695336 0.0005191245038421484; -0.0007593602293629457 -0.0005462812855503924 … 0.0005191245038421484 0.0007322112757737894], sigma2 = 0.03515169919987502, converged = true, iterations = 9, reason = :converged_tol, laml_failures = 0, criterion = :working, laml = 17.408997898168067, stationarity = 3.406523891117767e-7, smoothing_advanced = true))
+    PSMSolution((r = [0.49788737506875996, 0.4216460352665418, 0.3454046954352204, 0.26916335566526955, 0.1929220160355443, 0.11668067579489509, 0.040439333462139716, -0.03580201029572526]), 0.2460622845392446, 0.49212453567227815, 1.9999762338569138, [1.6705248127021138e6], [1.0; 1.5789374780727898; … ; 9.77337707276336; 9.796070596840991;;], [1.274007414296277; 1.4645379737327895; … ; 9.734267115654383; 9.675865210104417;;], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0], Dict{Symbol, Any}(:r => DataInterpolations.CubicSpline{Vector{Float64}, Vector{Float64}, Vector{Float64}, DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}, Vector{Float64}, Vector{Float64}, Float64, FindFirstFunctions.SearchProperties{Float64}}([0.49788737506875996, 0.4216460352665418, 0.3454046954352204, 0.26916335566526955, 0.1929220160355443, 0.11668067579489509, 0.040439333462139716, -0.03580201029572526], [0.5, 1.9285714285714286, 3.357142857142857, 4.785714285714286, 6.214285714285714, 7.642857142857143, 9.071428571428571, 10.5], Float64[], DataInterpolations.CubicSplineParameterCache{Vector{Float64}, Vector{Float64}}(Float64[], Float64[]), [0.0, 1.4285714285714286, 1.4285714285714286, 1.4285714285714284, 1.4285714285714288, 1.4285714285714288, 1.428571428571428, 1.4285714285714288], [0.0, -2.57074053864624e-11, 1.726597648777636e-11, 1.37072959696779e-10, -1.5329452510226043e-10, -1.3200112537912366e-9, -7.174527185849727e-10, 0.0], DataInterpolations.ExtrapolationType.Linear, DataInterpolations.ExtrapolationType.Linear, FindFirstFunctions.Guesser{Vector{Float64}}([0.5, 1.9285714285714286, 3.357142857142857, 4.785714285714286, 6.214285714285714, 7.642857142857143, 9.071428571428571, 10.5], Base.RefValue{Int64}(1), true), FindFirstFunctions.SearchProperties{Float64}(true, false, false, false, false, 0.0, 0.0), FindFirstFunctions.KIND_LINEAR_SCAN, false)), (V_beta = [0.0019482697900462958 0.0015614589453390492 … -0.00037256546220556266 -0.0007593659311521353; 0.0015614589453390492 0.0012603505693797555 … -0.0002451810048838553 -0.0005462849039865814; … ; -0.00037256546220556266 -0.0002451810048838553 … 0.00039174129649206135 0.0005191254602438564; -0.0007593659311521353 -0.0005462849039865814 … 0.0005191254602438564 0.0007322101845716577], sigma2 = 0.03515169287515111, converged = true, iterations = 9, reason = :converged_tol, laml_failures = 0, criterion = :working, laml = 17.410142094550864, stationarity = 1.5327770149416628e-7, smoothing_advanced = true, smoothing_fixed = false, solver = :LAML, smoothing_state = (beta = [0.49788737506875996, 0.4216460352665418, 0.3454046954352204, 0.26916335566526955, 0.1929220160355443, 0.11668067579489509, 0.040439333462139716, -0.03580201029572526], lambda = [1.6705248127021138e6], penalties = [[551.4393679148059 -1250.6362074888355 … 4.241841291652356 -0.7069735486087253; -1250.6362074888355 3387.8172449330127 … -25.451047749914135 4.241841291652352; … ; 4.2418412916523565 -25.45104774991414 … 3387.817244933013 -1250.636207488835; -0.7069735486087253 4.241841291652352 … -1250.636207488835 551.4393679148054]], offsets = [0], sizes = [8], ranks = [6], information = [4.34916006497211 25.741663621056247 … 9.440243746429458 0.4954876755216864; 25.741663621056247 158.6114707195132 … 58.74775634552097 2.6345642784903336; … ; 9.440243746429458 58.74775634552097 … 1413.396768158987 313.73867227854896; 0.4954876755216864 2.6345642784903336 … 313.73867227854896 105.58965628752789], rss = 0.49212453567227815, residual_dof = 14, covariance_ridge = [0.000921193151152613, 0.005659432927173183, 0.00804036281871285, 0.008210429247489638, 0.008210429268102601, 0.00804036296008561, 0.005659434181958481, 0.0009211932523931085], coefficient_score = [2.730141986188178e-5, 0.0001426827720774626, -0.00022642468825154194, -0.0052353462014879115, 0.009324968418569002, 0.011781722867211464, -0.01651299710427237, 0.0015807156961068491], names = (:r,), data_weights = [1.0; 1.0; … ; 1.0; 1.0;;], jac = :auto), ridge = false, final_parameter_step = 7.387604596071045e-6, deferral_cap_hits = 0))
 
 ### Posterior Mean vs LAML Estimate
 
@@ -145,12 +145,12 @@ p2
 
 ![](24_variational_files/figure-commonmark/cell-6-output-1.svg)
 
-Note how the uncertainty bands are narrowest in the mid-range (N ≈ 2–7)
-where the trajectory is most dynamic and data is most informative about
-the per-capita rate. Near carrying capacity (N ≈ 10), the bands widen
-considerably — this is correct Bayesian behavior because
-`dN/dt = r(N)·N ≈ 0` when N is near K, making r(N) weakly identified
-from trajectory data alone.
+Note how the uncertainty bands are narrowest in the middle and
+upper-middle population range ($N \approx 2\text{--}9$) where
+observations span the dynamic trajectory, and widen at both boundaries:
+at the lower boundary ($N < 1$, below the initial condition $N(0) = 1$)
+where no data fall, and near/above carrying capacity ($N \approx 10$)
+where $dN/dt = r(N)\cdot N \approx 0$ weakens identifiability.
 
 ### Posterior Standard Deviations
 
@@ -159,8 +159,11 @@ println("Posterior standard deviations per spline coefficient:")
 for i in 1:length(post_std)
     println("  β[$i]: μ=$(round(post_mu[i], digits=3)) ± $(round(post_std[i], digits=3))")
 end
-println("\nThe last coefficients (controlling r(N) near carrying capacity)")
-println("have the largest uncertainty — reflecting weak identifiability.")
+i_max = argmax(post_std)
+i_min = argmin(post_std)
+println("\nLargest posterior uncertainty is at boundary knot β[$i_max] (sd = $(round(post_std[i_max], digits=3)), " *
+        "followed by upper boundary β[$(length(post_std))] with sd = $(round(post_std[end], digits=3))), " *
+        "while interior knot β[$i_min] is most tightly constrained (sd = $(round(post_std[i_min], digits=3))).")
 ```
 
     Posterior standard deviations per spline coefficient:
@@ -173,8 +176,7 @@ println("have the largest uncertainty — reflecting weak identifiability.")
       β[7]: μ=0.047 ± 0.008
       β[8]: μ=-0.067 ± 0.024
 
-    The last coefficients (controlling r(N) near carrying capacity)
-    have the largest uncertainty — reflecting weak identifiability.
+    Largest posterior uncertainty is at boundary knot β[1] (sd = 0.053, followed by upper boundary β[8] with sd = 0.024), while interior knot β[7] is most tightly constrained (sd = 0.008).
 
 ### ELBO Convergence
 
@@ -212,9 +214,7 @@ residual distribution, and “Observed vs Fitted” checks overall
 calibration.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_vi)
+diag = psm_appraise(sol_vi)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

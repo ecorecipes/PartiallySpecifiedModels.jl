@@ -1,6 +1,6 @@
 # Kolmogorov-Arnold Networks as Functional Responses
 Simon Frost
-2026-09-15
+2026-12-13
 
 - [A representation, not a different differential-equation
   solver](#a-representation-not-a-different-differential-equation-solver)
@@ -48,7 +48,9 @@ BLAS.set_num_threads(1)
 We observe two trajectories of the same model from different initial
 populations:
 
-$$\frac{dN_j}{dt}=r(N_j)N_j,\qquad j=1,2.$$
+$$
+\frac{dN_j}{dt}=r(N_j)N_j,\qquad j=1,2.
+$$
 
 The synthetic truth is nonlinear in density. The solver does not receive
 that formula:
@@ -91,14 +93,14 @@ problem = make_problem(kan)
 algorithm = LAML(maxiters=40, jac=:forwarddiff)
 fit = solve(problem, algorithm)
 
-(parameters=nparams(kan), weighted_RSS=fit.data_loss,
+(parameters=PartiallySpecifiedModels.nparams(kan), weighted_RSS=fit.data_loss,
  smoothing=fit.smoothing_params, EDF=fit.edf,
  stability=fit.convergence.converged,
  stationarity=fit.convergence.stationarity,
  smoothing_advanced=fit.convergence.smoothing_advanced)
 ```
 
-    (parameters = 12, weighted_RSS = 0.0074724479801954865, smoothing = [0.00011010338330627534], EDF = 4.8934305643755, stability = true, stationarity = 0.00023966775158763555, smoothing_advanced = true)
+    (parameters = 12, weighted_RSS = 0.0074281903522929685, smoothing = [8.266846058105767e-5], EDF = 5.059965244296979, stability = true, stationarity = 2.6088793691592114e-6, smoothing_advanced = true)
 
 `input_domains` maps the physical density interval onto the first
 layer’s logical grid coordinates. The grids remain fixed throughout
@@ -252,7 +254,7 @@ plot!(density_grid, rate_true.(density_grid); label="truth", c=:black, ls=:dash)
  coefficient_step=norm(correction.coefficient_step))
 ```
 
-    (log_smoothing_variance = 0.6161528855350749, mean_SE_ratio = 1.0583867175037753, mean_correction_trace = 868.9662674825697, root_correction_trace = 69007.63854845548, coefficient_step = 0.001478571428793333)
+    (log_smoothing_variance = 0.6759995301561712, mean_SE_ratio = 1.0556725674386476, mean_correction_trace = 1889.5696801847669, root_correction_trace = 113184.70149749046, coefficient_step = 0.0016629637896825532)
 
 The helper’s `.covariance` is already scaled. Its profiled-REML
 curvature includes the response of the coefficient optimum and profiled
@@ -284,7 +286,10 @@ plot!(x_band, point; label="KAN fit", lw=2)
 plot!(x_band, rate_true.(x_band); label="truth", c=:black, ls=:dash)
 ```
 
-![](41_kan_files/figure-commonmark/cell-12-output-1.svg)
+    ┌ Warning: bootstrap: of 30 successful replicate fits, 0 never advanced smoothing selection (λ̂ left at its initialization) and 8 converged on a flat ridge (parameters unpinned). Their intervals inherit that. See `n_smoothing_stalled` / `n_ridge` on the result.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/bootstrap.jl:597
+
+![](41_kan_files/figure-commonmark/cell-12-output-2.svg)
 
 Thirty replicates keep this tutorial short; use a larger declared
 replication budget for scientific intervals. These are pointwise
@@ -351,7 +356,7 @@ plot!(density_grid, rate_true.(density_grid); label="truth", c=:black, ls=:dash)
  scope=sim_bootstrap.scope, bootstrap_draws=sim_bootstrap.n_draws)
 ```
 
-    (covariance_critical = 2.94246641620836, bootstrap_critical = 2.722266279037937, scope = :function_grid, bootstrap_draws = 30)
+    (covariance_critical = 2.974625641649146, bootstrap_critical = 2.6533939188914992, scope = :function_grid, bootstrap_draws = 30)
 
 These bands are per function and per finite grid, not joint across
 different unknown functions or guaranteed over a continuum. Smoothing
@@ -369,7 +374,7 @@ sim_adjusted = confidence_band(fit, problem; unconditional=true,
  conditioning=sim_adjusted.conditioning)
 ```
 
-    (conditional_critical = 2.94246641620836, corrected_critical = 2.9514919838556617, conditioning = :smoothing_corrected)
+    (conditional_critical = 2.974625641649146, corrected_critical = 2.921568842980157, conditioning = :smoothing_corrected)
 
 Do not add the analytic correction to the full-refit bootstrap again.
 Thirty bootstrap draws remain illustrative, especially for a
@@ -391,11 +396,11 @@ interaction = KANApproximator(:g, Lux.Chain(layer(2, 3), layer(3, 1));
     input_domains=((0.0, 3.0), (0.0, 2.5)),
     penalty=:edge_curvature, nullspace_penalty=0.0, rng_seed=42)
 
-g_initial = build_evaluator(interaction, initial_params(interaction))
+g_initial = PartiallySpecifiedModels.build_evaluator(interaction, PartiallySpecifiedModels.initial_params(interaction))
 g_initial(1.0, 0.5)
 ```
 
-    0.0069896576947594425
+    0.00698965809004185
 
 In predator-prey dynamics, call this function as `p.g(N,P)`. A single
 two-input KAN layer is additive; composition is needed for general

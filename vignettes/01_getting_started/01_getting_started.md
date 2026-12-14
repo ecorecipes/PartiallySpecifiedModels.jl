@@ -1,6 +1,6 @@
 # Getting Started with PartiallySpecifiedModels.jl
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Vignette Guide](#vignette-guide)
@@ -56,7 +56,7 @@ This package includes 35 vignettes organized by topic:
 | **Count data** | 02 (likelihoods), 11 (epidemiological), 28 (fisheries) |
 | **Discrete time** | 12 (Ricker, Beverton-Holt), 28 (fisheries) |
 | **Delay equations** | 20 (DDE basics) |
-| **Diagnostics** | All vignettes include `appraise()` diagnostic plots |
+| **Diagnostics** | All vignettes include `psm_appraise()` diagnostic plots |
 
 ## Setup
 
@@ -75,7 +75,9 @@ Random.seed!(42)
 
 Consider a population $N(t)$ growing according to
 
-$$\frac{dN}{dt} = r(N) \cdot N$$
+$$
+\frac{dN}{dt} = r(N) \cdot N
+$$
 
 where $r(N)$ is the per-capita growth rate as a function of population
 size. In standard exponential growth, $r$ is constant. In logistic
@@ -159,12 +161,12 @@ prob = PSMProblem(
     data_times = data_times,
     data_values = reshape(observed_N, :, 1),  # n_times × 1 matrix
     obs_to_state = [1],             # observe state variable 1
-    likelihood = Gaussian(),        # Gaussian errors
+    likelihood = GaussianLikelihood(),        # Gaussian errors
     solver = Tsit5()                # ODE solver
 )
 ```
 
-    PSMProblem{typeof(growth!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(growth!, [0.5], (0.0, 15.0), BSplineApproximator[BSplineApproximator(:r, (0.0, 12.0), 8, var"#5#6"())], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0], [0.3909927555644667; 0.7085441461067901; … ; 10.156370498935743; 10.28914446913904;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(growth!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(growth!, [0.5], (0.0, 15.0), BSplineApproximator[BSplineApproximator(:r, (0.0, 12.0), 8, var"#5#6"())], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0], [0.3909927555644667; 0.7085441461067905; … ; 10.156370498935734; 10.289144469139032;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ### Solve with LAML
 
@@ -172,9 +174,16 @@ The `LAML()` algorithm estimates the spline coefficients and the
 smoothing parameter $\lambda$ simultaneously. For Gaussian data, LAML is
 equivalent to **Restricted Maximum Likelihood (REML)**.
 
+``` julia
+sol = solve(prob, LAML(maxiters=80, verbose=false))
+println("Data loss (SS): ", round(sol.data_loss, digits=2))
+println("EDF:            ", round(sol.edf, digits=2))
+println("Smoothing λ:    ", round.(sol.smoothing_params, sigdigits=4))
+```
+
     Data loss (SS): 2.66
     EDF:            2.0
-    Smoothing λ:    [2.012e6]
+    Smoothing λ:    [3.503e6]
 
 ### Inspect the solution
 
@@ -223,16 +232,16 @@ wiggliness.
 
 A `PSMProblem` combines:
 
-| Component       | Description                                             |
-|-----------------|---------------------------------------------------------|
-| `dynamics!`     | ODE right-hand side `f!(du, u, p, t)`                   |
-| `u0`            | Initial conditions (vector or function of `p`)          |
-| `tspan`         | Time interval `(t₀, t₁)`                                |
+| Component | Description |
+|----|----|
+| `dynamics!` | ODE right-hand side `f!(du, u, p, t)` |
+| `u0` | Initial conditions (vector or function of `p`) |
+| `tspan` | Time interval `(t₀, t₁)` |
 | `approximators` | Vector of `AbstractApproximator` (splines, neural nets) |
-| `data_times`    | Observation times                                       |
-| `data_values`   | Data matrix (n_times × n_obs)                           |
-| `likelihood`    | Error distribution (`Gaussian()`, `Poisson()`, etc.)    |
-| `solver`        | ODE solver from OrdinaryDiffEq.jl                       |
+| `data_times` | Observation times |
+| `data_values` | Data matrix (n_times × n_obs) |
+| `likelihood` | Error distribution (`GaussianLikelihood()`, `PoissonLikelihood()`, etc.) |
+| `solver` | ODE solver from OrdinaryDiffEq.jl |
 
 You can also construct a `PSMProblem` directly from a SciML problem
 type:
@@ -282,9 +291,7 @@ around zero), the histogram visualises the residual distribution, and
 the diagonal).
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol)
+diag = psm_appraise(sol)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

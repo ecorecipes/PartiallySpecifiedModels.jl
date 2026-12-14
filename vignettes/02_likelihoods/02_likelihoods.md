@@ -1,6 +1,6 @@
 # Likelihood Families
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -31,10 +31,10 @@ non-negative nature of the observations.
 
 | Family | Typical use | Variance function |
 |----|----|----|
-| `Gaussian()` | Continuous measurements | $\sigma^2$ (profiled) |
-| `Poisson()` | Count data, no overdispersion | $\mu$ |
-| `NegativeBinomial(θ)` | Overdispersed count data | $\mu + \mu^2/\theta$ |
-| `TruncatedNormal(sigma=σ)` | Non-negative continuous data | $\sigma^2(1 - \delta(\mu))$ |
+| `GaussianLikelihood()` | Continuous measurements | $\sigma^2$ (profiled) |
+| `PoissonLikelihood()` | Count data, no overdispersion | $\mu$ |
+| `NegativeBinomialLikelihood(θ)` | Overdispersed count data | $\mu + \mu^2/\theta$ |
+| `TruncatedNormalLikelihood(sigma=σ)` | Non-negative continuous data | $\sigma^2(1 - \delta(\mu))$ |
 | `CustomLikelihood(f)` | Any distribution | Via ForwardDiff |
 
 This vignette demonstrates each family on an SIR epidemic model with a
@@ -86,26 +86,26 @@ I_true = [sol_true(t)[2] for t in data_times]
 ```
 
     40-element Vector{Float64}:
-      16.669527851232353
+      16.66952785123236
       26.553862280324694
       40.47437576014847
       59.02810528571919
-      82.28130198842759
-     109.45238706403795
-     138.74130173692484
-     167.48655903253388
-     192.6935563523616
+      82.28130198842754
+     109.45238706403798
+     138.74130173692492
+     167.48655903253382
+     192.69355635236153
      211.7590450306315
        ⋮
-      17.804073419006215
-      15.174346282151912
-      12.937049849823216
-      11.035947855015564
-       9.421188555741582
-       8.049056449786535
-       6.882160505788482
-       5.889869188743626
-       5.045729281909004
+      17.804073419006276
+      15.174346282151962
+      12.93704984982326
+      11.035947855015598
+       9.421188555741612
+       8.04905644978658
+       6.8821605057885
+       5.889869188743642
+       5.045729281909017
 
 ### Generate three observation types
 
@@ -173,57 +173,138 @@ end
 The B-spline domain covers the range of $I/N$ observed in the data. We
 use a helper to create fresh approximators with a given knot count:
 
+``` julia
+Imax = maximum(I_true)
+foi_domain = (0.0, round(Imax / N * 1.2, digits=2))
+println("FOI domain: I/N ∈ ", foi_domain)
+
+make_approx(nk) = BSplineApproximator(:λ, foi_domain, nk;
+                                       initial = x -> 0.4 * x)
+```
+
     FOI domain: I/N ∈ (0.0, 0.27)
 
     make_approx (generic function with 1 method)
 
 ## Fitting with Gaussian Likelihood
 
-For continuous measurements, `Gaussian()` profiles out the scale
-parameter $\sigma^2$ in the REML objective:
+For continuous measurements, `GaussianLikelihood()` profiles out the
+scale parameter $\sigma^2$ in the REML objective:
 
-$$V_{\text{REML}}(\boldsymbol{\lambda}) = -\frac{n - M_p}{2}\log\hat\sigma^2 + \frac{1}{2}\log|S^\lambda|_+ - \frac{1}{2}\log|H|$$
+$$
+V_{\text{REML}}(\boldsymbol{\lambda}) = -\frac{n - M_p}{2}\log\hat\sigma^2 + \frac{1}{2}\log|S^\lambda|_+ - \frac{1}{2}\log|H|
+$$
 
-    Gaussian — SS: 925.4, EDF: 3.22, λ: [6090.0]
+``` julia
+prob_gauss = PSMProblem(sir_psm!, u0, tspan, [make_approx(8)];
+    data_times = data_times,
+    data_values = reshape(y_gauss, :, 1),
+    obs_to_state = [2],
+    known_params = (γ = γ, N = N),
+    likelihood = GaussianLikelihood(),
+    solver = Tsit5())
+
+sol_gauss = solve(prob_gauss, LAML(maxiters=80, verbose=false))
+println("Gaussian — SS: ", round(sol_gauss.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_gauss.edf, digits=2),
+        ", λ: ", round.(sol_gauss.smoothing_params, sigdigits=3))
+```
+
+    Gaussian — SS: 925.7, EDF: 3.21, λ: [6280.0]
 
 ## Fitting with Poisson Likelihood
 
-For count data, `Poisson()` uses the variance function $V(\mu) = \mu$.
-The IRLS working weights on the identity scale are
+For count data, `PoissonLikelihood()` uses the variance function
+$V(\mu) = \mu$. The IRLS working weights on the identity scale are
 $\tilde{w}_i = w_i / \mu_i$, giving more weight to observations where
 the mean is small (lower variance). The LAML objective uses the full
 Poisson log-likelihood rather than a profiled scale:
 
-$$V(\boldsymbol{\rho}) = \ell(\hat\beta) - \tfrac{1}{2}\hat\beta' S^\lambda \hat\beta + \tfrac{1}{2}\log|S^\lambda|_+ - \tfrac{1}{2}\log|H| + \tfrac{M_p}{2}\log 2\pi$$
+$$
+V(\boldsymbol{\rho}) = \ell(\hat\beta) - \tfrac{1}{2}\hat\beta' S^\lambda \hat\beta + \tfrac{1}{2}\log|S^\lambda|_+ - \tfrac{1}{2}\log|H| + \tfrac{M_p}{2}\log 2\pi
+$$
 
 For count data, the LAML solver uses Pearson-scaled Fellner-Schall
 updates and a Gaussian warm-start phase to ensure reliable convergence
 with identity-link IRLS weights.
 
+``` julia
+prob_poisson = PSMProblem(sir_psm!, u0, tspan,
+    [make_approx(8)];
+    data_times = data_times,
+    data_values = reshape(y_poisson, :, 1),
+    obs_to_state = [2],
+    known_params = (γ = γ, N = N),
+    likelihood = PoissonLikelihood(),
+    solver = Tsit5())
+
+sol_poisson = solve(prob_poisson, LAML(maxiters=80, verbose=false))
+println("Poisson — Loss: ", round(sol_poisson.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_poisson.edf, digits=2),
+        ", λ: ", round.(sol_poisson.smoothing_params, sigdigits=3))
+```
+
     Poisson — Loss: 4382.0, EDF: 2.86, λ: [248.0]
 
 ## Fitting with Negative Binomial Likelihood
 
-`NegativeBinomial(θ)` adds an overdispersion parameter $\theta$
-controlling the variance: $\text{Var}(Y) = \mu + \mu^2/\theta$. Smaller
-$\theta$ means more overdispersion.
+`NegativeBinomialLikelihood(θ)` adds an overdispersion parameter
+$\theta$ controlling the variance: $\text{Var}(Y) = \mu + \mu^2/\theta$.
+Smaller $\theta$ means more overdispersion.
 
-    NegBin — Loss: 114300.0, EDF: 2.0, λ: [2.34e9]
+``` julia
+prob_nb = PSMProblem(sir_psm!, u0, tspan,
+    [make_approx(8)];
+    data_times = data_times,
+    data_values = reshape(y_negbin, :, 1),
+    obs_to_state = [2],
+    known_params = (γ = γ, N = N),
+    likelihood = NegativeBinomialLikelihood(10.0),
+    solver = Tsit5())
+
+sol_nb = solve(prob_nb, LAML(maxiters=80, verbose=false))
+println("NegBin — Loss: ", round(sol_nb.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_nb.edf, digits=2),
+        ", λ: ", round.(sol_nb.smoothing_params, sigdigits=3))
+```
+
+    NegBin — Loss: 114300.0, EDF: 2.0, λ: [2.45e9]
 
 ## Fitting with Truncated Normal Likelihood
 
 For non-negative continuous measurements (e.g., population densities,
-concentrations), `TruncatedNormal(sigma=σ)` models data as drawn from a
-Normal($\mu$, $\sigma^2$) truncated below at 0. Unlike Gaussian, the
-truncation ensures the likelihood properly handles observations near
-zero without assigning probability to negative values.
+concentrations), `TruncatedNormalLikelihood(sigma=σ)` models data as
+drawn from a Normal($\mu$, $\sigma^2$) truncated below at 0. Unlike
+Gaussian, the truncation ensures the likelihood properly handles
+observations near zero without assigning probability to negative values.
 
 The log-likelihood for a single observation is:
 
-$$\ell(y_i \mid \mu_i, \sigma) = -\frac{(y_i - \mu_i)^2}{2\sigma^2} - \log\sigma - \frac{1}{2}\log 2\pi - \log\Phi\!\left(\frac{\mu_i}{\sigma}\right)$$
+$$
+\ell(y_i \mid \mu_i, \sigma) = -\frac{(y_i - \mu_i)^2}{2\sigma^2} - \log\sigma - \frac{1}{2}\log 2\pi - \log\Phi\!\left(\frac{\mu_i}{\sigma}\right)
+$$
 
 where $\Phi$ is the standard normal CDF. The IRLS weights use the Fisher
 information, which accounts for the truncation adjustment.
+
+``` julia
+# Truncated normal observations: Gaussian noise clipped at 0
+y_trnorm = max.(y_gauss, 0.0)
+
+prob_trnorm = PSMProblem(sir_psm!, u0, tspan,
+    [make_approx(8)];
+    data_times = data_times,
+    data_values = reshape(y_trnorm, :, 1),
+    obs_to_state = [2],
+    known_params = (γ = γ, N = N),
+    likelihood = TruncatedNormalLikelihood(sigma=5.0),
+    solver = Tsit5())
+
+sol_trnorm = solve(prob_trnorm, LAML(maxiters=80, verbose=false))
+println("TruncNormal — Loss: ", round(sol_trnorm.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_trnorm.edf, digits=2),
+        ", λ: ", round.(sol_trnorm.smoothing_params, sigdigits=3))
+```
 
     TruncNormal — Loss: 926.0, EDF: 3.17, λ: [280.0]
 
@@ -233,20 +314,48 @@ For distributions not built in, `CustomLikelihood` accepts a scalar
 log-likelihood function $\ell(y, \mu)$. IRLS working weights are derived
 automatically via **ForwardDiff**:
 
-$$\tilde{w}_i = w_i \cdot \left(-\frac{\partial^2 \ell}{\partial \mu^2}\bigg|_{\mu=\hat\mu_i}\right)$$
+$$
+\tilde{w}_i = w_i \cdot \left(-\frac{\partial^2 \ell}{\partial \mu^2}\bigg|_{\mu=\hat\mu_i}\right)
+$$
 
 Here we demonstrate with a **Laplace (double-exponential) likelihood**,
 which is more robust to outliers than the Gaussian. We create data with
 a few outlier observations:
 
+``` julia
+y_outlier = copy(y_gauss)
+y_outlier[15] += 80.0  # add outliers
+y_outlier[25] -= 60.0
+
+# Laplace log-likelihood: ℓ(y,μ) = -|y - μ| / b
+# We set b = 10 (scale parameter)
+laplace_ll = CustomLikelihood((y, μ) -> -abs(y - μ) / 10.0)
+
+prob_laplace = PSMProblem(sir_psm!, u0, tspan,
+    [make_approx(8)];
+    data_times = data_times,
+    data_values = reshape(y_outlier, :, 1),
+    obs_to_state = [2],
+    known_params = (γ = γ, N = N),
+    likelihood = laplace_ll,
+    solver = Tsit5())
+
+sol_laplace = solve(prob_laplace, LAML(maxiters=80, verbose=false))
+println("Laplace — Loss: ", round(sol_laplace.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_laplace.edf, digits=2))
+```
+
+    ┌ Warning: LAML: the objective converged but the parameters did not — one more PCLS step from the reported fit moves β by 1.0 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/solver.jl:2615
     Laplace — Loss: 573500.0, EDF: 0.0
 
 > [!NOTE]
 >
-> The built-in `Gaussian()` profiles out the scale parameter $\sigma^2$
-> in the REML objective, making it scale-free. Custom likelihoods use
-> the raw log-likelihood without scale profiling, so you need to choose
-> the scale parameter (here $b=10$) appropriately for your data.
+> The built-in `GaussianLikelihood()` profiles out the scale parameter
+> $\sigma^2$ in the REML objective, making it scale-free. Custom
+> likelihoods use the raw log-likelihood without scale profiling, so you
+> need to choose the scale parameter (here $b=10$) appropriately for
+> your data.
 
 ## Comparing Recovered $\lambda(I)$
 
@@ -340,9 +449,7 @@ A standard 4-panel diagnostic display assesses residual behaviour for
 the Gaussian fit, which serves as the baseline likelihood.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_gauss)
+diag = psm_appraise(sol_gauss)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -370,7 +477,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](02_likelihoods_files/figure-commonmark/cell-14-output-1.svg)
 
-    Durbin-Watson: 2.401
+    Durbin-Watson: 2.4
 
 > [!TIP]
 >
@@ -386,10 +493,10 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 | Likelihood | When to use | LAML behaviour |
 |----|----|----|
-| `Gaussian()` | Continuous, symmetric errors | Profiled REML ($\sigma^2$ estimated) |
-| `Poisson()` | Counts, variance ≈ mean | Full marginal likelihood, IRLS weights $w/\mu$ |
-| `NegativeBinomial(θ)` | Overdispersed counts | Full ML, IRLS weights $w/(\mu + \mu^2/\theta)$ |
-| `TruncatedNormal(sigma=σ)` | Non-negative continuous | Full ML, Fisher-information weights |
+| `GaussianLikelihood()` | Continuous, symmetric errors | Profiled REML ($\sigma^2$ estimated) |
+| `PoissonLikelihood()` | Counts, variance ≈ mean | Full marginal likelihood, IRLS weights $w/\mu$ |
+| `NegativeBinomialLikelihood(θ)` | Overdispersed counts | Full ML, IRLS weights $w/(\mu + \mu^2/\theta)$ |
+| `TruncatedNormalLikelihood(sigma=σ)` | Non-negative continuous | Full ML, Fisher-information weights |
 | `CustomLikelihood(f)` | Any distribution | Autodiff for IRLS weights |
 
 For Gaussian data, LAML is exactly equivalent to REML. For non-Gaussian

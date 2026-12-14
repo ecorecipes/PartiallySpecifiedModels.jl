@@ -112,7 +112,7 @@ plot!(p2, N_plot, r_mean, ribbon=(r_mean .- r_lo, r_hi .- r_mean),
 p2
 ```
 
-Note how the uncertainty bands are narrowest in the mid-range (N ≈ 2–7) where the trajectory is most dynamic and data is most informative about the per-capita rate. Near carrying capacity (N ≈ 10), the bands widen considerably — this is correct Bayesian behavior because `dN/dt = r(N)·N ≈ 0` when N is near K, making r(N) weakly identified from trajectory data alone.
+Note how the uncertainty bands are narrowest in the middle and upper-middle population range ($N \approx 2\text{--}9$) where observations span the dynamic trajectory, and widen at both boundaries: at the lower boundary ($N < 1$, below the initial condition $N(0) = 1$) where no data fall, and near/above carrying capacity ($N \approx 10$) where $dN/dt = r(N)\cdot N \approx 0$ weakens identifiability.
 
 ### Posterior Standard Deviations
 
@@ -121,8 +121,11 @@ println("Posterior standard deviations per spline coefficient:")
 for i in 1:length(post_std)
     println("  β[$i]: μ=$(round(post_mu[i], digits=3)) ± $(round(post_std[i], digits=3))")
 end
-println("\nThe last coefficients (controlling r(N) near carrying capacity)")
-println("have the largest uncertainty — reflecting weak identifiability.")
+i_max = argmax(post_std)
+i_min = argmin(post_std)
+println("\nLargest posterior uncertainty is at boundary knot β[$i_max] (sd = $(round(post_std[i_max], digits=3)), " *
+        "followed by upper boundary β[$(length(post_std))] with sd = $(round(post_std[end], digits=3))), " *
+        "while interior knot β[$i_min] is most tightly constrained (sd = $(round(post_std[i_min], digits=3))).")
 ```
 
 ### ELBO Convergence

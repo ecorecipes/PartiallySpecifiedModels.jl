@@ -110,7 +110,6 @@ end
 The B-spline domain should closely match the **observed prevalence range** to avoid boundary artefacts.  The epidemic starts at `I/N = 0.01` and peaks around `I/N ≈ 0.10`, so we use `(0.005, 0.11)`:
 
 ```{julia}
-#| echo: false
 function sir!(du, u, p, t)
     S, I = u; N = 1000.0
     prev = I / N
@@ -134,7 +133,6 @@ Each likelihood gets a fresh approximator:
 ### Gaussian (standard, but wrong for counts)
 
 ```{julia}
-#| echo: false
 prob_gauss = PSMProblem(sir!, u0, tspan,
     [BSplineApproximator(:β, (0.005, 0.11), 8; initial=0.4)];
     data_times=data_t, data_values=data,
@@ -149,7 +147,6 @@ println("Gaussian: data_loss = ", round(sol_gauss.data_loss, digits=1),
 ### Poisson (correct variance structure for counts)
 
 ```{julia}
-#| echo: false
 prob_pois = PSMProblem(sir!, u0, tspan,
     [BSplineApproximator(:β, (0.005, 0.11), 8; initial=0.4)];
     data_times=data_t, data_values=data,
@@ -164,12 +161,11 @@ println("Poisson: data_loss = ", round(sol_pois.data_loss, digits=1),
 ### Negative Binomial (accounts for overdispersion)
 
 ```{julia}
-#| echo: false
 prob_nb = PSMProblem(sir!, u0, tspan,
     [BSplineApproximator(:β, (0.005, 0.11), 8; initial=0.4)];
     data_times=data_t, data_values=data,
     obs_to_state=[1, 2], known_params=(γ=0.25,),
-    likelihood=NegativeBinomialLikelihood(), solver=Tsit5())
+    likelihood=NegativeBinomialLikelihood(5.0), solver=Tsit5())
 
 sol_nb = solve(prob_nb, LAML(maxiters=100))
 println("NegBin: data_loss = ", round(sol_nb.data_loss, digits=1),
@@ -240,7 +236,6 @@ end
 The RodeoSolver can also be used with count-like data, treating the observations as Gaussian with an appropriate observation variance:
 
 ```{julia}
-#| echo: false
 # Use Rodeo with variance scaled to match overdispersion
 obs_var_est = var(I_counts[I_counts .> 0]) / mean(I_counts[I_counts .> 0])
 sol_rodeo = solve(prob_gauss, RodeoSolver(
@@ -262,9 +257,9 @@ end
 | Data type | Recommended | Rationale |
 |-----------|-------------|-----------|
 | Continuous measurements (concentrations, biomass) | `GaussianLikelihood()` | Constant variance assumption reasonable |
-| Count data with no overdispersion | `PoissonLikelihood()` | Variance = mean; fails badly if data are overdispersed |
-| Overdispersed counts (aggregated reports, surveillance) | `NegativeBinomialLikelihood()` | Extra variance parameter handles clustering |
-| Mixed or uncertain variance structure | `NegativeBinomialLikelihood()` or `GaussianLikelihood()` | Both are robust; Poisson is fragile to misspecification |
+| Count data with no overdispersion | `PoissonLikelihood()` | Variance = mean; understates variance (and narrows CIs) if data are overdispersed |
+| Overdispersed counts (aggregated reports, surveillance) | `NegativeBinomialLikelihood(θ)` | Extra dispersion parameter $\theta$ handles overdispersion |
+| Mixed or uncertain variance structure | `NegativeBinomialLikelihood(θ)` or `GaussianLikelihood()` | Both accommodate extra-Poisson variance |
 
 ### Log-link for positive-constrained rates
 
@@ -283,7 +278,7 @@ approx_log_β = BSplineApproximator(:log_β, (0.005, 0.11), 8; initial=log(0.4))
 prob_log = PSMProblem(sir_log!, u0, tspan, [approx_log_β];
     data_times=data_t, data_values=data,
     obs_to_state=[1, 2], known_params=(γ=0.25,),
-    likelihood=NegativeBinomialLikelihood(), solver=Tsit5())
+    likelihood=NegativeBinomialLikelihood(5.0), solver=Tsit5())
 
 sol_log = solve(prob_log, LAML(maxiters=100))
 
@@ -332,8 +327,8 @@ println("Durbin-Watson: ", join(["$(round(d, digits=3))" for d in diag.durbin_wa
 
 ## Key Takeaways
 
-1. **Set the B-spline domain to match the data range** — extending beyond the observed prevalence causes severe boundary artefacts.  Inspect the data to determine the actual range.
-2. **NegativeBinomial handles overdispersion** — crucial for real-world surveillance data. Poisson assumes $\text{Var}(Y) = \mu$, so it severely underestimates the true noise when data are overdispersed, leading to under-smoothed estimates (EDF ≈ number of knots).
+1. **Set the B-spline domain to match the data range** — extending beyond the observed prevalence causes severe boundary artefacts. Inspect the data to determine the actual range.
+2. **Smoothness can mask likelihood differences in point estimates, but not in uncertainty** — on this example, $\beta(\text{prev}) = 0.5\,e^{-2\,\text{prev}}$ is nearly linear across $[0.005, 0.11]$, so all three likelihoods (`GaussianLikelihood`, `PoissonLikelihood`, and `NegativeBinomialLikelihood(5.0)`) are pulled into the two-parameter linear null space (`EDF ≈ 2.0`) and recover very similar point estimates and data loss. Even when point estimates agree, however, `PoissonLikelihood()` assumes $\text{Var}(Y) = \mu$ and therefore understates residual variance on overdispersed counts (which leads to overly narrow uncertainty intervals and can cause under-smoothing on more strongly curved unknown functions); specifying `NegativeBinomialLikelihood(θ)` explicitly models the overdispersion.
 3. **Gaussian is surprisingly robust** for count data with moderate overdispersion, because it estimates a free variance parameter $\hat\sigma^2$ that absorbs the extra variability.
 4. **The log-link** ensures positive rates and can improve numerical stability.
 5. **All solvers** in `PartiallySpecifiedModels.jl` work with non-Gaussian likelihoods through LAML.

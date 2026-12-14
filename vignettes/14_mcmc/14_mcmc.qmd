@@ -125,11 +125,11 @@ $$\log p(\boldsymbol{\beta} | \lambda) \propto -\frac{\lambda}{2} \boldsymbol{\b
 
 where **S** is the second-derivative penalty matrix. The `prior_scale` parameter controls this: the effective λ = 1/`prior_scale`. If `prior_scale` is too large (penalty too weak), the posterior samples will be **wigglier** than the LAML estimate, because there is insufficient smoothing.
 
-We calibrate `prior_scale = 1/λ_LAML` so the MCMC prior matches the data-driven smoothing:
+We calibrate `prior_scale` from LAML's $\lambda$, with one important safeguard. Because the true $r(N) = 0.5(1 - N/100)$ is exactly linear — lying in the null space of the second-derivative penalty $\mathbf{S}$ — LAML drives $\lambda$ to $\sim 10^7$ (`EDF ≈ 2.0`). Passing the raw reciprocal $1/\lambda \approx 10^{-8}$ straight into `prior_scale` would also tighten `MCMCSolver`'s broad ridge prior (`‖β‖² / (100 · prior_scale)`), severely shrinking the linear null space toward zero! Clamping `prior_scale = clamp(1.0 / λ_laml, 0.05, 10.0)` (or using `sample_smoothing=true` to infer $\lambda$ hierarchically alongside $\boldsymbol{\beta}$) keeps the roughness penalty strong without biasing the intercept and slope:
 
 ```{julia}
-prior_scale_calibrated = 1.0 / λ_laml
-println("Calibrated prior_scale = 1/λ = $(round(prior_scale_calibrated, digits=6))")
+prior_scale_calibrated = clamp(1.0 / λ_laml, 0.05, 10.0)
+println("LAML 1/λ = $(round(1.0 / λ_laml; sigdigits=3)) -> clamped prior_scale = $(prior_scale_calibrated)")
 ```
 
 ### Step 2: Run MCMCSolver with Calibrated Prior
@@ -240,7 +240,7 @@ We compute a posterior distribution of EDF by evaluating this at each MCMC sampl
 # Penalty matrix — must use PartiallySpecifiedModels.penalty_matrix(uf_r) which uses unit-interval
 # knots, matching what the LAML solver uses internally
 S = PartiallySpecifiedModels.penalty_matrix(uf_r)
-λ_eff = λ_laml  # effective λ = 1/prior_scale_calibrated = λ_laml
+λ_eff = 1.0 / prior_scale_calibrated  # effective λ used by MCMCSolver
 
 # Compute posterior EDF for each sample
 edf_posterior = zeros(n_samp)
@@ -382,7 +382,7 @@ p_comp
 - **LAML** optimizes the smoothing parameter λ by maximizing the Laplace-approximate marginal likelihood. This automatically balances data fit against complexity, and λ is estimated from the data.
 - **MCMCSolver** uses λ as a fixed prior hyperparameter (`prior_scale = 1/λ`). If this is set too low (weak penalty), the posterior samples will be undersmoothed and wiggly.
 
-The solution demonstrated here is to **calibrate the MCMC prior using LAML's estimate**: run LAML first, extract the optimal λ, then set `prior_scale = 1/λ`. This gives MCMC posterior samples with comparable smoothness, while still providing full uncertainty quantification.
+The solution demonstrated here is to **calibrate the MCMC prior using LAML's estimate** with a lower floor (`prior_scale = clamp(1/λ_LAML, 0.05, 10.0)`), or alternatively pass `sample_smoothing=true` so NUTS samples $\log \lambda$ hierarchically. The floor is essential whenever the true function is close to linear (where LAML drives $\lambda \to \infty$): an unclamped `1/λ_LAML` of $10^{-8}$ would collapse the broad ridge prior on $\boldsymbol{\beta}$ and bias the posterior toward zero. With the floor in place, MCMC recovers $r(N)$ accurately across the data range while quantifying full posterior uncertainty.
 
 **Posterior EDF interpretation:** The EDF distribution shows how much complexity the data supports. Values close to the number of knots indicate overfitting risk, while low values suggest the function is well-constrained. The posterior spread in EDF reflects **uncertainty about model complexity** — a feature unique to Bayesian approaches.
 
@@ -436,7 +436,7 @@ println("Durbin-Watson: ", join(["$(round(d, digits=3))" for d in diag.durbin_wa
 | **Inference type** | Fully Bayesian (NUTS/HMC) |
 | **Output** | `MCMCChains.Chains` |
 | **Uncertainty** | Full posterior, credible intervals |
-| **Prior calibration** | Use `prior_scale = 1/λ_LAML` for appropriate smoothing |
+| **Prior calibration** | Use `prior_scale = clamp(1/λ_LAML, 0.05, 10.0)` or `sample_smoothing=true` |
 | **EDF** | Posterior distribution via hat matrix at each sample |
 | **Best for** | Uncertainty quantification, model comparison |
 

@@ -1,6 +1,6 @@
 # Solver Comparison: Eleven Methods on One Problem
 Simon Frost
-2026-09-15
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -71,16 +71,21 @@ Random.seed!(42)
 
 ## The Test Problem: SIR with Behavioural Response
 
-We consider an SIR epidemic model where the transmission rate $\beta$
-depends on disease prevalence — a common **behavioural response** in
-epidemiology where contact rates decline as people become aware of an
-epidemic:
+We consider an SIR epidemic model with constant total population
+$N = 1000$ where the transmission rate $\beta$ depends on disease
+prevalence — a common **behavioural response** in epidemiology where
+contact rates decline as people become aware of an epidemic. Because
+$R(t) = N - S(t) - I(t)$ is redundant by conservation of population, we
+write the system directly in terms of the two observed states $(S, I)$
+so that both integration-based and integration-free solvers observe the
+full state vector:
 
-$$\begin{aligned}
+$$
+\begin{aligned}
 \frac{dS}{dt} &= -\beta(I/N) \cdot S \cdot I/N \\
-\frac{dI}{dt} &= \beta(I/N) \cdot S \cdot I/N - \gamma I \\
-\frac{dR}{dt} &= \gamma I
-\end{aligned}$$
+\frac{dI}{dt} &= \beta(I/N) \cdot S \cdot I/N - \gamma I
+\end{aligned}
+$$
 
 The true transmission rate is
 $\beta(\text{prev}) = 0.5 \, e^{-3 \cdot \text{prev}}$, which we treat
@@ -90,16 +95,15 @@ as unknown.
 
 ``` julia
 function sir_true!(du, u, p, t)
-    S, I, R = u
-    N = S + I + R
+    S, I = u
+    N = 1000.0
     prev = I / N
     β = 0.5 * exp(-3.0 * prev)
     du[1] = -β * S * I / N
     du[2] = β * S * I / N - 0.25 * I
-    du[3] = 0.25 * I
 end
 
-u0 = [990.0, 10.0, 0.0]
+u0 = [990.0, 10.0]
 tspan = (0.0, 60.0)
 prob_ode = ODEProblem(sir_true!, u0, tspan)
 sol_ode = OrdinaryDiffEq.solve(prob_ode, Tsit5(), saveat=1.0)
@@ -122,14 +126,13 @@ plot!(p1, xlabel="Time", ylabel="Population", title="SIR epidemic data")
 
 ``` julia
 function sir!(du, u, p, t)
-    S, I, R = u
-    N = S + I + R
+    S, I = u
+    N = 1000.0
     prev = I / N
     β_val = p.β(prev)
     foi = max(β_val, 0.001) * S * I / N
     du[1] = -foi
     du[2] = foi - 0.25 * I
-    du[3] = 0.25 * I
 end
 
 approx_β = BSplineApproximator(:β, (0.0, 0.15), 8; initial=0.4)
@@ -138,7 +141,7 @@ prob = PSMProblem(sir!, u0, tspan, [approx_β];
     obs_to_state=[1, 2], known_params=(γ=0.25,), solver=Tsit5())
 ```
 
-    PSMProblem{typeof(sir!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(sir!, [990.0, 10.0, 0.0], (0.0, 60.0), BSplineApproximator[BSplineApproximator(:β, (0.0, 0.15), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.4))], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.35354655287034 3.2084058156376694; 323.05533131939933 5.286766967095861], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (γ = 0.25,), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(sir!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(sir!, [990.0, 10.0], (0.0, 60.0), BSplineApproximator[BSplineApproximator(:β, (0.0, 0.15), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.4))], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], [988.1832125927411 9.896037666331825; 985.8975437522304 13.461390775590477; … ; 329.3450955155883 3.207904238988804; 323.0469973694951 5.286297132617968], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (γ = 0.25,), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ## Fit with Each Solver
 
@@ -150,7 +153,14 @@ mixed models. For strongly nonlinear models like prevalence-dependent
 transmission, `initial_lambda` and `warmup` keep the early IRLS steps
 well-conditioned:
 
-    LAML: data_loss=1347.2, edf=3.0, time=8.2s
+``` julia
+t_laml = @elapsed sol_laml = solve(prob,
+    LAML(maxiters=100, verbose=false, initial_lambda=10.0, warmup=5))
+println("LAML: data_loss=$(round(sol_laml.data_loss, digits=1)), ",
+        "edf=$(round(sol_laml.edf, digits=1)), time=$(round(t_laml, digits=1))s")
+```
+
+    LAML: data_loss=1347.5, edf=3.0, time=7.9s
 
 ### 2. CollocationLAML
 
@@ -159,9 +169,14 @@ collocation. A continuation schedule gradually increases the ODE
 penalty, starting from a pure data-fit and converging toward
 ODE-consistent solutions.
 
-    ┌ Warning: CollocationLAML: simulating the fitted dynamics gives a data loss 8468.0× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/collocation_solver.jl:1269
-    CollocationLAML: data_loss=771.1, edf=2.0, time=3.3s
+``` julia
+t_coll = @elapsed sol_coll = solve(prob,
+    CollocationLAML(maxiters=50, verbose=false, n_continuation=5))
+println("CollocationLAML: data_loss=$(round(sol_coll.data_loss, digits=1)), ",
+        "edf=$(round(sol_coll.edf, digits=1)), time=$(round(t_coll, digits=1))s")
+```
+
+    CollocationLAML: data_loss=1341.2, edf=2.0, time=1.9s
 
 ### 3. GradientMatching
 
@@ -169,31 +184,34 @@ Estimates derivatives directly from a smooth interpolant of the data,
 then fits the ODE right-hand side to those derivatives. No ODE
 integration required — fast but relies on good derivative estimates.
 
-    GradientMatching: data_loss=953677.0, edf=8.0, time=2.1s
+``` julia
+t_gm = @elapsed sol_gm = solve(prob, GradientMatching(maxiters=200, verbose=false))
+println("GradientMatching: data_loss=$(round(sol_gm.data_loss, digits=1)), ",
+        "edf=$(round(sol_gm.edf, digits=1)), time=$(round(t_gm, digits=1))s")
+```
+
+    GradientMatching: data_loss=2274.8, edf=8.0, time=1.6s
 
 > [!NOTE]
 >
-> `data_loss` is comparable across every solver in this vignette: each
-> one reports the weighted residual sum of squares of its fitted model,
-> evaluated at the fitted parameters. Eight of the eleven obtain that
-> trajectory by integrating the dynamics from `u0`. `CollocationLAML`,
-> `ODINSolver` and `RKHSSolver` do not: they estimate the state
-> trajectory jointly with the coefficients and report that estimate,
-> which is coupled to the fitted parameters but does not start exactly
-> at `u0`. See the `fitted_values` docstring for the two conventions.
+> Eight of the eleven solvers obtain `fitted_values` (and thus
+> `data_loss`) by integrating the fitted dynamics from `u0`. Three joint
+> state–parameter solvers — `CollocationLAML`, `ODINSolver`, and
+> `RKHSSolver` — instead report their jointly estimated state trajectory
+> as `fitted_values` and also record `convergence.simulated_data_loss`
+> from integrating the fitted ODE forward from `u0`. Always check both
+> numbers for joint state–parameter solvers: when ODE coupling is weak,
+> the collocated state loss can be far smaller than the freely-simulated
+> ODE loss (as seen for `RKHSSolver` below, where the simulated loss is
+> ~11× the reported state loss).
 >
-> This was not always so. `GradientMatching`, `TwoStageSolver`,
-> `IntegralMatchingSolver` and `AdaptiveGradientMatching` (its default,
-> deterministic path) used to report the stage-1 data smoother as their
-> `fitted_values`, which made their `data_loss` a function of the data
-> alone — near zero simply because a smoothing spline nearly
-> interpolates its own data, and identical for two problems with
-> completely different dynamics. An earlier version of this callout
-> attributed that near-zero value to these solvers “optimising
-> derivative match rather than data fit”; that explanation was wrong,
-> and the number is now a genuine model-vs-data fit statistic. Gradient
-> matching still never integrates the ODE *while fitting* — the
-> simulation happens once, at the end, purely for reporting.
+> Note also why we eliminated the redundant state $R = N - S - I$:
+> integration-free solvers (`GradientMatching`,
+> `AdaptiveGradientMatching`, `IntegralMatchingSolver`,
+> `TwoStageSolver`, `ODINSolver`, `RKHSSolver`) construct trajectories
+> directly from observed states, so leaving $R$ unobserved while
+> computing $N = S + I + R$ would corrupt the right-hand side for every
+> integration-free method.
 
 ### 4. AdamSolver
 
@@ -201,7 +219,14 @@ Direct optimisation of the B-spline coefficients using the Adam gradient
 descent algorithm. Integrates the ODE at each step and minimises the
 mean squared error to data.
 
-    AdamSolver: data_loss=1365.0, time=4.1s
+``` julia
+t_adam = @elapsed sol_adam = solve(prob,
+    AdamSolver(maxiters=300, lr=0.005, verbose=false))
+println("AdamSolver: data_loss=$(round(sol_adam.data_loss, digits=1)), ",
+        "time=$(round(t_adam, digits=1))s")
+```
+
+    AdamSolver: data_loss=1365.5, time=3.4s
 
 ### 5. AdaptiveGradientMatching (AGM)
 
@@ -210,7 +235,14 @@ parameters $\gamma_k$ that control how tightly the GP derivatives must
 satisfy the ODE. Uses pre-computed eigendecomposition for efficiency and
 a B-spline smoothing penalty.
 
-    AGM: data_loss=1.2387482e6, time=6.0s
+``` julia
+t_agm = @elapsed sol_agm = solve(prob,
+    AdaptiveGradientMatching(maxiters=200, verbose=false))
+println("AGM: data_loss=$(round(sol_agm.data_loss, digits=1)), ",
+        "time=$(round(t_agm, digits=1))s")
+```
+
+    AGM: data_loss=1783.4, time=4.1s
 
 ### 6. RodeoSolver
 
@@ -219,7 +251,14 @@ Kalman filter/smoother. The ODE is enforced as pseudo-observations in a
 state-space model; the marginal likelihood is maximised over B-spline
 coefficients.
 
-    RodeoSolver: data_loss=1505.9, time=13.4s
+``` julia
+t_rodeo = @elapsed sol_rodeo = solve(prob,
+    RodeoSolver(n_steps=200, n_deriv=3, maxiters=200, verbose=false))
+println("RodeoSolver: data_loss=$(round(sol_rodeo.data_loss, digits=1)), ",
+        "time=$(round(t_rodeo, digits=1))s")
+```
+
+    RodeoSolver: data_loss=1443.0, time=7.7s
 
 ### 7. IntegralMatchingSolver
 
@@ -228,7 +267,14 @@ rather than derivatives. This avoids both derivative estimation (noisy)
 and full ODE integration (expensive), providing robustness to
 measurement noise.
 
-    IntegralMatching: data_loss=649160.4, time=2.3s
+``` julia
+t_im = @elapsed sol_im = solve(prob,
+    IntegralMatchingSolver(maxiters=500, lr=0.005, lambda_smooth=1.0, verbose=false))
+println("IntegralMatching: data_loss=$(round(sol_im.data_loss, digits=1)), ",
+        "time=$(round(t_im, digits=1))s")
+```
+
+    IntegralMatching: data_loss=1465.5, time=2.1s
 
 ### 8. EnsembleKalmanSolver
 
@@ -236,7 +282,14 @@ Derivative-free ensemble method: maintains a population of parameter
 particles, propagates each through the ODE, and updates via the Kalman
 gain. Naturally handles non-smooth objectives and noisy forward models.
 
-    EnsembleKalman: data_loss=1328.8, time=2.1s
+``` julia
+t_ek = @elapsed sol_ek = solve(prob,
+    EnsembleKalmanSolver(n_ensemble=50, n_iterations=30, noise_scale=5.0, verbose=false))
+println("EnsembleKalman: data_loss=$(round(sol_ek.data_loss, digits=1)), ",
+        "time=$(round(t_ek, digits=1))s")
+```
+
+    EnsembleKalman: data_loss=1328.7, time=0.8s
 
 ### 9. ODINSolver
 
@@ -245,9 +298,15 @@ process to the data and optimising unknown-function parameters against
 the GP’s derivative estimates. The ODE residual enters the GP marginal
 likelihood for tighter coupling.
 
-    ┌ Warning: ODINSolver: simulating the fitted dynamics gives a data loss 13520.0× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/odin_solver.jl:352
-    ODIN: data_loss=1067.5, time=4.7s
+``` julia
+t_odin = @elapsed sol_odin = solve(prob,
+    ODINSolver(maxiters=30, gp_lengthscale=5.0, gp_variance=100.0,
+               ode_weight=10.0, lr=0.005, verbose=false))
+println("ODIN: data_loss=$(round(sol_odin.data_loss, digits=1)), ",
+        "time=$(round(t_odin, digits=1))s")
+```
+
+    ODIN: data_loss=1240.7, time=2.7s
 
 ### 10. RKHSSolver
 
@@ -257,9 +316,16 @@ analytic, and fitting alternates a linear Gauss–Newton solve for the
 trajectory coefficients with gradient steps on the unknown-function
 parameters. No ODE integration.
 
-    ┌ Warning: RKHSSolver: simulating the fitted dynamics gives a data loss 11310.0× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/rkhs_solver.jl:450
-    RKHS: data_loss=1033.7, time=4.9s
+``` julia
+t_rkhs = @elapsed sol_rkhs = solve(prob,
+    RKHSSolver(maxiters=400, kernel=:rbf, verbose=false))
+println("RKHS: data_loss=$(round(sol_rkhs.data_loss, digits=1)), ",
+        "time=$(round(t_rkhs, digits=1))s")
+```
+
+    ┌ Warning: RKHSSolver: simulating the fitted dynamics gives a data loss 10.86× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/rkhs_solver.jl:482
+    RKHS: data_loss=1008.7, time=4.0s
 
 ### 11. TwoStageSolver
 
@@ -267,7 +333,14 @@ Simple baseline: smooth data with cubic splines, then match derivatives
 with Adam optimisation. Fast and transparent, but the quality of
 derivative estimation limits accuracy.
 
-    TwoStage: data_loss=978159.2, time=2.2s
+``` julia
+t_ts = @elapsed sol_ts = solve(prob,
+    TwoStageSolver(maxiters=500, lr=0.005, lambda_smooth=1.0, verbose=false))
+println("TwoStage: data_loss=$(round(sol_ts.data_loss, digits=1)), ",
+        "time=$(round(t_ts, digits=1))s")
+```
+
+    TwoStage: data_loss=2824.2, time=1.9s
 
 ## Comparison
 
@@ -322,19 +395,19 @@ p_β
 
 ### Summary table
 
-    Solver              | Data Loss | Time (s)
-    --------------------------------------------------
-    LAML                | 1347.2    | 8.2
-    CollocationLAML     | 771.1     | 3.3
-    GradientMatching    | 953677.0  | 2.1
-    Adam                | 1365.0    | 4.1
-    AGM                 | 1.2387482e6| 6.0
-    Rodeo               | 1505.9    | 13.4
-    IntegralMatch       | 649160.4  | 2.3
-    EnsKalman           | 1328.8    | 2.1
-    ODIN                | 1067.5    | 4.7
-    RKHS                | 1033.7    | 4.9
-    TwoStage            | 978159.2  | 2.2
+    Solver              | Data Loss | Sim Loss  | Time (s)
+    ----------------------------------------------------------
+    LAML                | 1347.5    | —         | 7.9
+    CollocationLAML     | 1341.2    | 2102.5    | 1.9
+    GradientMatching    | 2274.8    | —         | 1.6
+    Adam                | 1365.5    | —         | 3.4
+    AGM                 | 1783.4    | —         | 4.1
+    Rodeo               | 1443.0    | —         | 7.7
+    IntegralMatch       | 1465.5    | —         | 2.1
+    EnsKalman           | 1328.7    | —         | 0.8
+    ODIN                | 1240.7    | 1842.3    | 2.7
+    RKHS                | 1008.7    | 10952.0   | 4.0
+    TwoStage            | 2824.2    | —         | 1.9
 
 ## Diagnostic Plots
 
@@ -342,9 +415,7 @@ A standard 4-panel diagnostic display assesses residual behaviour for
 the recommended LAML solver.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_laml)
+diag = psm_appraise(sol_laml)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -372,7 +443,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](06_solver_comparison_files/figure-commonmark/cell-19-output-1.svg)
 
-    Durbin-Watson: 1.387, 1.862
+    Durbin-Watson: 1.386, 1.861
 
 > [!TIP]
 >
@@ -417,22 +488,25 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
     vignette](../07_probabilistic_fitting/07_probabilistic_fitting.html)).
 
 7.  **IntegralMatchingSolver** matches cumulative integrals rather than
-    derivatives, making it the most noise-robust integration-free
-    method. Particularly strong when data are sparse or noisy.
+    derivatives, achieving the lowest simulated trajectory loss among
+    the purely integration-free solvers here (`data_loss` ≈ 1,466, close
+    to `LAML`’s 1,348).
 
 8.  **EnsembleKalmanSolver** is completely derivative-free — useful when
     the forward model is non-differentiable, stiff, or computationally
-    opaque. Convergence depends on ensemble size and observation noise
-    scale.
+    opaque. Here it matches `LAML` (`data_loss` ≈ 1,329).
 
 9.  **ODINSolver** provides a GP-based approach with tighter ODE
-    coupling than simple gradient matching. The alternating GP/ODE
-    optimisation converges reliably for moderately nonlinear problems.
+    coupling than simple gradient matching; here its collocated state
+    loss (≈ 1,241) and simulated ODE loss (≈ 1,842) stay closely
+    aligned.
 
-10. **RKHSSolver** offers an alternative to B-spline representations:
-    kernel-based function estimation with RBF, Matérn-3/2, or Matérn-5/2
-    kernels. The RKHS norm penalty controls smoothness like the spline
-    penalty.
+10. **RKHSSolver** offers a kernel-based trajectory representation with
+    an RBF, Matérn-3/2, or Matérn-5/2 kernel. Notice that while its
+    collocated state loss is low (≈ 1,009), integrating the fitted
+    dynamics from `u0` gives a simulated loss ~11× larger (≈ 10,950),
+    showing that the default RKHS ODE-coupling weight leaves a
+    noticeable gap between state smooth and dynamics.
 
 11. **TwoStageSolver** is the simplest baseline and useful for
     initialisation or sanity checking.

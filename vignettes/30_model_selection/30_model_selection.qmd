@@ -541,17 +541,17 @@ println("Residual ACF (lags 1–5): ", round.(acf_vals; digits=3))
 
 ### Relationship to other criteria
 
-The table below situates LAML among the criteria you may know from elsewhere. **Only the two marked "implemented" are available in this package** — `LAML` exposes `sol.convergence.laml`, and `GCVSolver` exposes `sol.convergence.gcv` (or `.ncv` with `criterion=:ncv`). The package exports no AIC, BIC, WAIC or LOO accessor; those rows are for orientation only, and computing them would be your own work.
+The table below situates LAML among the other model-selection criteria. In `PartiallySpecifiedModels.jl`, `LAML` exposes `sol.convergence.laml`, `GCVSolver` exposes `sol.convergence.gcv` (or `.ncv` with `criterion=:ncv`), and the `StatsAPI` verbs `aic(sol, prob)` and `bic(sol, prob)` — together with `compare_models(...)` (which reports AIC, AICc, ΔAICc, Akaike weights, and BIC using effective degrees of freedom `dof(sol)`) — are implemented for comparing fitted models. WAIC and LOO are not implemented and are included for orientation only.
 
 | Criterion | Accounts for smoothing? | Requires refitting? | Bayesian? | In this package |
 |:----------|:-----------------------:|:-------------------:|:---------:|:---------------:|
-| AIC       | No                      | No                  | No        | No              |
-| BIC       | No                      | No                  | No        | No              |
-| GCV       | Yes                     | No                  | No        | **Implemented** |
-| LAML      | Yes                     | No                  | Yes (approx.) | **Implemented** |
+| AIC / AICc | Yes (via EDF `dof(sol)`) | No                 | No        | **Implemented** (`aic`, `compare_models`) |
+| BIC       | Yes (via EDF `dof(sol)`) | No                  | No        | **Implemented** (`bic`, `compare_models`) |
+| GCV / NCV | Yes                     | No                  | No        | **Implemented** (`GCVSolver`) |
+| LAML      | Yes                     | No                  | Yes (approx.) | **Implemented** (`LAML`) |
 | WAIC/LOO  | Yes                     | Yes (MCMC)          | Yes       | No              |
 
-Note also that GCV and NCV are **minimized** while LAML is **maximized**, so the direction of the comparison flips depending on which solver produced the fit.
+Note also that AIC, BIC, GCV, and NCV are **minimized** while LAML is **maximized**, so the direction of the comparison depends on the criterion.
 
 LAML and GCV are closely related — both optimise a criterion that balances fit against complexity. LAML has a more natural Bayesian interpretation as an approximate marginal likelihood, while GCV minimises an estimate of prediction error. In practice they often agree; when they differ, LAML tends to be more conservative (fewer EDF).
 

@@ -1,6 +1,6 @@
 # Predator-Prey Functional Response with Confidence Intervals
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -12,7 +12,7 @@ Simon Frost
   Collocation](#unconstrained-fit-with-collocation)
   - [Fitted trajectories](#fitted-trajectories)
   - [Recovered functional response](#recovered-functional-response)
-- [Bayesian Credible Bands](#bayesian-credible-bands)
+- [Note on Bayesian Credible Bands](#note-on-bayesian-credible-bands)
 - [Shape-Constrained Fit](#shape-constrained-fit)
   - [Comparison: unconstrained vs
     shape-constrained](#comparison-unconstrained-vs-shape-constrained)
@@ -35,13 +35,15 @@ for background).
 
 In this vignette, we recover the functional response from a
 **Rosenzweig–MacArthur** predator–prey model using a partially specified
-model, and demonstrate three approaches to uncertainty quantification:
+model, and compare two modelling and uncertainty tools:
 
-1.  **Bayesian credible bands** from the LAML posterior covariance —
-    fast, analytic, and near-nominal coverage
-2.  **Shape constraints** (increasing + concave) that encode biological
-    knowledge of a Type II response
-3.  **Bootstrap confidence intervals** on the shape-constrained fit
+1.  **Unconstrained vs shape-constrained estimation** — comparing an
+    unconstrained `CollocationLAML` spline against a shape-constrained
+    `LAML` spline (`:inc_zero_left`: increasing with $f(0) = 0$) that
+    encodes biological knowledge of a predator functional response
+2.  **Parametric bootstrap confidence intervals** on the
+    shape-constrained fit to quantify sampling uncertainty in both
+    trajectories and the recovered curve
 
 The model parameters are chosen to give a **stable interior
 equilibrium** (no limit cycles), so the LAML linearisation is
@@ -62,7 +64,7 @@ version of this vignette.
 
 ``` julia
 using PartiallySpecifiedModels
-using PartiallySpecifiedModels: solve, confidence_band, appraise
+using PartiallySpecifiedModels: solve
 using OrdinaryDiffEq
 using Plots; default(fmt=:png)
 using Random
@@ -76,14 +78,18 @@ Random.seed!(42)
 We consider the Rosenzweig–MacArthur model with logistic resource growth
 and a **Holling Type II** functional response:
 
-$$\begin{aligned}
+$$
+\begin{aligned}
 \frac{dR}{dt} &= r\,R\!\left(1 - \frac{R}{K}\right) - f(R)\,C \\[4pt]
 \frac{dC}{dt} &= \varepsilon\,f(R)\,C - d\,C
-\end{aligned}$$
+\end{aligned}
+$$
 
 where the true functional response is:
 
-$$f(R) = \frac{aR}{1 + ahR} = \frac{R}{1 + 0.5\,R}, \quad a = 1,\; h = 0.5$$
+$$
+f(R) = \frac{aR}{1 + ahR} = \frac{R}{1 + 0.5\,R}, \quad a = 1,\; h = 0.5
+$$
 
 This is a saturating, increasing, concave function with asymptote
 $1/h = 2$.
@@ -169,7 +175,7 @@ prob_free = PSMProblem(rm_psm!, u0, tspan, [uf_free];
     data_times=data_t, data_values=data,
     obs_to_state=[1, 2],
     known_params=(K=10.0, e=0.5, d=0.8),
-    likelihood=Gaussian(),
+    likelihood=GaussianLikelihood(),
     solver=Tsit5())
 
 sol_free = solve(prob_free, CollocationLAML(
@@ -201,15 +207,18 @@ Holling Type II
 
 </div>
 
-## Bayesian Credible Bands
+## Note on Bayesian Credible Bands
 
 > [!NOTE]
 >
-> Bayesian credible bands from the LAML posterior covariance
-> (`confidence_band()`) require a standard `LAML`-fitted solution. Since
-> we use `CollocationLAML` above (which is more robust for coupled
-> systems), we show bootstrap CIs instead. For LAML-based Bayesian CIs,
-> see [Vignette 29: Bootstrap](../29_bootstrap/29_bootstrap.qmd).
+> Analytic Bayesian credible bands from the LAML posterior covariance
+> (`confidence_band()`) require a standard `LAML`-fitted solution rather
+> than `CollocationLAML`. Because we use `CollocationLAML` for the
+> unconstrained fit above (which is more robust for coupled
+> predator–prey systems), we quantify uncertainty using parametric
+> bootstrap confidence intervals on the shape-constrained fit below. See
+> [Vignette 29: Bootstrap](../29_bootstrap/29_bootstrap.qmd) for a
+> comparison of uncertainty methods.
 
 ## Shape-Constrained Fit
 
@@ -234,7 +243,7 @@ prob_sc = PSMProblem(rm_psm!, u0, tspan, [uf_sc];
     data_times=data_t, data_values=data,
     obs_to_state=[1, 2],
     known_params=(K=10.0, e=0.5, d=0.8),
-    likelihood=Gaussian(),
+    likelihood=GaussianLikelihood(),
     solver=Tsit5())
 
 sol_sc = solve(prob_sc, LAML(maxiters=200, verbose=false));
@@ -364,9 +373,9 @@ interval
 > The bootstrap CIs may show **less than nominal coverage** for the
 > unknown function, because the smoothing penalty introduces bias that
 > the bootstrap does not correct (it only captures sampling
-> variability). The LAML Bayesian credible bands (shown earlier) account
-> for smoothing uncertainty and generally provide better coverage. See
-> the discussion in [Vignette 29:
+> variability). Analytic Bayesian credible bands (when using standard
+> `LAML` via `confidence_band()`) account for smoothing uncertainty and
+> generally provide better coverage. See the discussion in [Vignette 29:
 > Bootstrap](../29_bootstrap/29_bootstrap.qmd) and Wood (2006, §6.10).
 
 ## Diagnostic Plots
@@ -378,7 +387,7 @@ visualises the residual distribution, and “Observed vs Fitted” checks
 overall calibration.
 
 ``` julia
-diag = appraise(sol_free)
+diag = psm_appraise(sol_free)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -418,10 +427,10 @@ Figure 8: Four-panel diagnostic plots for the unconstrained LAML fit
 
 | Aspect | Unconstrained | Shape-Constrained |
 |----|----|----|
+| **Solver** | `CollocationLAML` | `LAML` |
 | **Approximator** | `BSplineApproximator` (10 knots) | `ShapeConstrainedBSplineApproximator` (10 knots, `:inc_zero_left`) |
-| **Biological constraint** | None | $f'(R) \geq 0$ and $f''(R) \leq 0$ |
-| **Bayesian CI** | LAML posterior (near-nominal coverage) | — |
-| **Bootstrap CI** | — | 95% parametric bootstrap (50 replicates) |
+| **Biological constraint** | None | $f'(R) \geq 0$ and $f(0) = 0$ |
+| **Uncertainty** | — | 95% parametric bootstrap CI (50 replicates) |
 | **Dynamics** | Stable equilibrium | Stable equilibrium |
 
 **Key observations:**
@@ -430,16 +439,13 @@ Figure 8: Four-panel diagnostic plots for the unconstrained LAML fit
   $f(R) = aR/(1 + ahR)$ from noisy two-species time series data, without
   assuming any parametric form.
 - The `:inc_zero_left` shape constraint pins $f(0) = 0$ (no prey → no
-  consumption) and enforces monotonicity, dramatically improving
+  consumption) and enforces monotonicity ($f'(R) \geq 0$), improving
   extrapolation below the observed data range compared to the
   unconstrained fit.
-- **LAML Bayesian credible bands** provide fast, analytic uncertainty
-  quantification with near-nominal coverage for the unknown function —
-  ideal when the model approaches a stable equilibrium.
-- **Bootstrap CIs** provide an alternative measure of uncertainty that
-  does not depend on the Gaussian posterior approximation, at the cost
-  of additional computation and potential under-coverage due to
-  smoothing bias.
-- Combining both uncertainty methods gives a more complete picture:
-  Bayesian bands for the function shape, bootstrap for the fitted
-  trajectories.
+- **Bootstrap CIs** quantify uncertainty without relying on a Gaussian
+  posterior approximation, at the cost of additional computation and
+  potential under-coverage for the unknown function due to smoothing
+  bias.
+- For unconstrained `LAML` fits where analytic posterior covariances are
+  available, `confidence_band()` provides fast Bayesian credible bands
+  that account for smoothing uncertainty.

@@ -1,6 +1,6 @@
 # Alternative Approximators: Neural Networks and Gaussian Processes
 Simon Frost
-2026-09-01
+2026-12-13
 
 - [Overview](#overview)
   - [When to use each](#when-to-use-each)
@@ -64,7 +64,46 @@ We simulate an SIR model where the transmission rate $\beta$ depends on
 the number of infected individuals — a behavioural response where people
 reduce contact as the epidemic grows:
 
-$$\beta(I) = \beta_0 \, e^{-\kappa I}$$
+$$
+\beta(I) = \beta_0 \, e^{-\kappa I}
+$$
+
+``` julia
+N = 1000.0
+γ = 0.25
+β0 = 0.5
+κ = 0.005
+β_true(I) = β0 * exp(-κ * I)
+
+function sir_true!(du, u, p, t)
+    S, I, R = u
+    β = β_true(I)
+    du[1] = -β * S * I / N
+    du[2] =  β * S * I / N - γ * I
+    du[3] =  γ * I
+end
+
+u0_true = [N - 1.0, 1.0, 0.0]
+tspan = (0.0, 40.0)
+data_times = collect(0.5:0.5:40.0)
+
+prob_true = ODEProblem(sir_true!, u0_true, tspan)
+sol_true = OrdinaryDiffEq.solve(prob_true, Tsit5(); saveat=data_times)
+
+S_obs = [sol_true(t)[1] + 5.0 * randn() for t in data_times]
+I_obs = [max(sol_true(t)[2] + 2.0 * randn(), 0.1) for t in data_times]
+data_values = hcat(S_obs, I_obs)
+
+# Set domain for β(I) to match observed I range (with margin)
+I_domain = (0.0, ceil(maximum(I_obs) / 10) * 10 + 10)
+println("I range in data: ", round(minimum(I_obs), digits=1),
+        " – ", round(maximum(I_obs), digits=1),
+        " → domain: ", I_domain)
+
+plot(data_times, [sol_true(t)[2] for t in data_times], label="True I(t)", lw=2,
+     xlabel="Day", ylabel="Count", title="Synthetic epidemic data")
+scatter!(data_times, I_obs, label="Observed I", ms=3, alpha=0.6)
+```
 
     I range in data: 0.1 – 71.3 → domain: (0.0, 90.0)
 
@@ -102,6 +141,23 @@ end
 The B-spline models $\beta(I)$ as a smooth function of the infected
 count, with automatic smoothing via LAML:
 
+``` julia
+approx_spline = BSplineApproximator(:β, I_domain, 10;
+                                     initial = I -> 0.4)
+
+prob_spline = PSMProblem(sir!, u0_true, tspan, [approx_spline];
+    data_times = data_times,
+    data_values = data_values,
+    obs_to_state = [1, 2],
+    known_params = (γ = γ, N = N),
+    likelihood = GaussianLikelihood(),
+    solver = Tsit5())
+
+sol_spline = solve(prob_spline, LAML(maxiters=60, verbose=false))
+println("B-Spline — SS: ", round(sol_spline.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_spline.edf, digits=2))
+```
+
     B-Spline — SS: 1789.0, EDF: 2.67
 
 ## Approach 2: Gaussian Process Approximator
@@ -111,6 +167,24 @@ at inducing points. Different kernel functions control the smoothness of
 the interpolation, while LAML uses a spline-based penalty for automatic
 smoothing parameter selection:
 
+``` julia
+approx_gp_sqexp = GPApproximator(:β, I_domain, 10;
+                                  kernel = :sqexp,
+                                  initial = I -> 0.4)
+
+prob_gp = PSMProblem(sir!, u0_true, tspan, [approx_gp_sqexp];
+    data_times = data_times,
+    data_values = data_values,
+    obs_to_state = [1, 2],
+    known_params = (γ = γ, N = N),
+    likelihood = GaussianLikelihood(),
+    solver = Tsit5())
+
+sol_gp_sqexp = solve(prob_gp, LAML(maxiters=60, verbose=false))
+println("GP (SqExp) — SS: ", round(sol_gp_sqexp.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_gp_sqexp.edf, digits=2))
+```
+
     GP (SqExp) — SS: 1789.0, EDF: 2.65
 
 We can also try different kernel functions. The **Matérn 3/2** kernel
@@ -118,6 +192,28 @@ produces rougher functions (once differentiable) while the **Matérn
 5/2** is twice differentiable. The kernel choice affects *interpolation*
 between inducing points — a squared exponential gives infinitely smooth
 interpolation while Matérn kernels allow more local variation:
+
+``` julia
+approx_gp_m32 = GPApproximator(:β, I_domain, 10;
+                                kernel = :matern32, initial = I -> 0.4)
+approx_gp_m52 = GPApproximator(:β, I_domain, 10;
+                                kernel = :matern52, initial = I -> 0.4)
+
+sol_gp_m32 = solve(PSMProblem(sir!, u0_true, tspan, [approx_gp_m32];
+    data_times=data_times, data_values=data_values, obs_to_state=[1,2],
+    known_params=(γ=γ, N=N), likelihood=GaussianLikelihood(), solver=Tsit5()),
+    LAML(maxiters=60, verbose=false))
+
+sol_gp_m52 = solve(PSMProblem(sir!, u0_true, tspan, [approx_gp_m52];
+    data_times=data_times, data_values=data_values, obs_to_state=[1,2],
+    known_params=(γ=γ, N=N), likelihood=GaussianLikelihood(), solver=Tsit5()),
+    LAML(maxiters=60, verbose=false))
+
+println("GP (Matérn 3/2) — SS: ", round(sol_gp_m32.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_gp_m32.edf, digits=2))
+println("GP (Matérn 5/2) — SS: ", round(sol_gp_m52.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_gp_m52.edf, digits=2))
+```
 
     GP (Matérn 3/2) — SS: 1790.0, EDF: 2.62
     GP (Matérn 5/2) — SS: 1790.0, EDF: 2.66
@@ -128,6 +224,30 @@ We define a small neural network: 1 input ($I$) → 8 hidden units (tanh)
 → 1 output (softplus to ensure $\beta > 0$). The `domain` parameter
 normalizes the input to $[0, 1]$, which is essential for stable
 optimization:
+
+``` julia
+nn_model = Lux.Chain(
+    Lux.Dense(1, 8, Lux.tanh),
+    Lux.Dense(8, 1, Lux.softplus)
+)
+
+approx_neural = NeuralApproximator(:β, nn_model;
+                                    domain = I_domain,
+                                    rng_seed = 42)
+println("Neural network parameters: ", PartiallySpecifiedModels.nparams(approx_neural))
+
+prob_neural = PSMProblem(sir!, u0_true, tspan, [approx_neural];
+    data_times = data_times,
+    data_values = data_values,
+    obs_to_state = [1, 2],
+    known_params = (γ = γ, N = N),
+    likelihood = GaussianLikelihood(),
+    solver = Tsit5())
+
+sol_neural = solve(prob_neural, AdamSolver(maxiters=2000, lr=0.01, verbose=false))
+println("Neural (Adam) — SS: ", round(sol_neural.data_loss, sigdigits=4),
+        ", EDF: ", round(sol_neural.edf, digits=2))
+```
 
     Neural network parameters: 25
     Neural (Adam) — SS: 1786.0, EDF: 25.0
@@ -171,158 +291,7 @@ sol_ms = solve(prob_neural,
 (; data_loss = sol_ms.data_loss, converged = sol_ms.convergence.converged)
 ```
 
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-    ┌ Warning: Verbosity toggle: max_iters 
-    │  Interrupted. Larger maxiters is needed. If you are using an integrator for non-stiff ODEs or an automatic switching algorithm (the default), you may want to consider using a method for stiff equations. See the solver pages for more details (e.g. https://docs.sciml.ai/DiffEqDocs/stable/solvers/ode_solve/#Stiff-Problems).
-    └ @ SciMLBase ~/.julia/packages/SciMLBase/nJKQh/src/integrator_interface.jl:679
-
-    (data_loss = 4.493517881252076e6, converged = true)
+    (data_loss = 4.493517078594526e6, converged = true)
 
 Compare that with `AdamSolver` on the identical problem (`sol_neural`,
 above):
@@ -331,7 +300,7 @@ above):
 (; multiple_shooting = sol_ms.data_loss, adam = sol_neural.data_loss)
 ```
 
-    (multiple_shooting = 4.493517881252076e6, adam = 1785.6700108237208)
+    (multiple_shooting = 4.493517078594526e6, adam = 1785.6736670799576)
 
 Multiple shooting is far worse here, and the reason is visible in the
 recovered function:
@@ -394,7 +363,31 @@ Pure gradient matching can struggle at low $I$ where $dI/dt \approx 0$
 provides little signal for $\beta(I)$. The `refine_iters` option adds
 ODE shooting refinement after GM, using the GM solution as a warm start:
 
-    Neural (GM+refine) — deriv_SS: 11530.0, EDF: 25.0
+``` julia
+nn_gm = Lux.Chain(
+    Lux.Dense(1, 8, Lux.tanh),
+    Lux.Dense(8, 1, Lux.softplus)
+)
+
+approx_gm = NeuralApproximator(:β, nn_gm;
+                                domain = I_domain,
+                                rng_seed = 42)
+
+prob_gm = PSMProblem(sir!, u0_true, tspan, [approx_gm];
+    data_times = data_times,
+    data_values = data_values,
+    obs_to_state = [1, 2],
+    known_params = (γ = γ, N = N),
+    likelihood = GaussianLikelihood(),
+    solver = Tsit5())
+
+sol_gm = solve(prob_gm, GradientMatching(maxiters=500, lr=0.05,
+                                          refine_iters=200, verbose=false))
+println("Neural (GM+refine) — deriv_SS: ", round(sol_gm.convergence.deriv_loss, sigdigits=4),
+        ", EDF: ", round(sol_gm.edf, digits=2))
+```
+
+    Neural (GM+refine) — deriv_SS: 66.6, EDF: 25.0
 
 ## Comparison
 
@@ -489,7 +482,9 @@ the optimal smoothing parameter $\lambda$.
 Parameters are **function values at inducing points** (like B-spline
 knots). Prediction at new points uses kernel interpolation:
 
-$$f(x_*) = \mathbf{k}(x_*, X)^\top K^{-1} \mathbf{f}$$
+$$
+f(x_*) = \mathbf{k}(x_*, X)^\top K^{-1} \mathbf{f}
+$$
 
 where $\mathbf{k}(x_*, X)$ is the vector of kernel evaluations between
 the test point and inducing points. For LAML smoothing, the package uses
@@ -533,9 +528,7 @@ A standard 4-panel diagnostic display assesses residual behaviour for
 the B-spline baseline fit.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_spline)
+diag = psm_appraise(sol_spline)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",

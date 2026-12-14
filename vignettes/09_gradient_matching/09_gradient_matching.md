@@ -1,6 +1,6 @@
 # Integration-Free Inference with Gradient Matching
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -100,20 +100,47 @@ prob = PSMProblem(sir!, u0, tspan, [approx_β];
     obs_to_state=[1, 2], known_params=(γ=0.25,), solver=Tsit5())
 ```
 
-    PSMProblem{typeof(sir!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(sir!, [990.0, 10.0, 0.0], (0.0, 60.0), BSplineApproximator[BSplineApproximator(:β, (0.0, 0.15), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.4))], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.35354655287034 3.2084058156376694; 323.05533131939933 5.286766967095861], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (γ = 0.25,), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(sir!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(sir!, [990.0, 10.0, 0.0], (0.0, 60.0), BSplineApproximator[BSplineApproximator(:β, (0.0, 0.15), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.4))], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0  …  51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0], [988.1832125927411 9.896037666331825; 985.8975437423887 13.461390776142522; … ; 329.3535465528707 3.2084058156376756; 323.05533131939967 5.286766967095868], [1.0 1.0; 1.0 1.0; … ; 1.0 1.0; 1.0 1.0], [1, 2], (γ = 0.25,), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ### Fit with all approaches
 
-    ┌ Warning: CollocationLAML: simulating the fitted dynamics gives a data loss 8468.0× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
-    └ @ PartiallySpecifiedModels ~/Projects/psm/PartiallySpecifiedModels.jl/src/collocation_solver.jl:1267
+``` julia
+# Integration-free methods
+t_gm = @elapsed sol_gm = solve(prob, GradientMatching(maxiters=200, verbose=false))
+t_agm = @elapsed sol_agm = solve(prob, AdaptiveGradientMatching(maxiters=200, verbose=false))
+
+# Integration-based methods
+t_laml = @elapsed sol_laml = solve(prob, LAML(maxiters=80, verbose=false))
+t_coll = @elapsed sol_coll = solve(prob, CollocationLAML(maxiters=50, verbose=false, n_continuation=5))
+t_adam = @elapsed sol_adam = solve(prob, AdamSolver(maxiters=300, lr=0.005, verbose=false))
+t_rodeo = @elapsed sol_rodeo = solve(prob, RodeoSolver(n_steps=200, n_deriv=3, maxiters=200, verbose=false))
+
+println("Method               | Time (s) | Data Loss")
+println("-"^55)
+for (name, sol, t) in [
+    ("GradientMatching", sol_gm, t_gm),
+    ("AGM", sol_agm, t_agm),
+    ("LAML", sol_laml, t_laml),
+    ("CollocationLAML", sol_coll, t_coll),
+    ("AdamSolver", sol_adam, t_adam),
+    ("RodeoSolver", sol_rodeo, t_rodeo)]
+    println(rpad(name, 21), "| ", rpad(string(round(t, digits=2)), 9),
+            "| ", round(sol.data_loss, digits=1))
+end
+```
+
+    ┌ Warning: CollocationLAML: the objective converged but the coefficients did not — one more Gauss–Newton step from the reported fit moves β by 11.7 (relative), above 0.001. The fit stopped on a flat ridge of the penalized objective: the fitted FUNCTIONS are usable, but individual coefficients and their covariance are not pinned. See `convergence.ridge` and `convergence.final_parameter_step`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/collocation_solver.jl:1348
+    ┌ Warning: CollocationLAML: simulating the fitted dynamics gives a data loss 598.9× the reported `data_loss`. `fitted_values` are the estimated STATE, which need not lie near any trajectory the dynamics admit, so the reported loss understates the model's error by that factor. See `convergence.simulated_data_loss`.
+    └ @ PartiallySpecifiedModels ~/Projects/ecorecipes/repos/PartiallySpecifiedModels.jl/src/collocation_solver.jl:1410
     Method               | Time (s) | Data Loss
     -------------------------------------------------------
-    GradientMatching     | 6.03     | 953677.0
-    AGM                  | 9.66     | 1.2349747e6
-    LAML                 | 6.14     | 1346.7
-    CollocationLAML      | 3.38     | 771.1
-    AdamSolver           | 4.7      | 1365.0
-    RodeoSolver          | 14.62    | 1505.9
+    GradientMatching     | 3.7      | 953677.0
+    AGM                  | 4.1      | 1.1884697e6
+    LAML                 | 5.54     | 1347.2
+    CollocationLAML      | 1.96     | 1047.5
+    AdamSolver           | 3.13     | 1365.0
+    RodeoSolver          | 8.09     | 1442.7
 
 > [!NOTE]
 >
@@ -168,7 +195,9 @@ The AGM solver works in three stages:
 A GP with an RBF kernel is fitted to each observed state variable,
 yielding a smooth interpolant and its derivatives:
 
-$$x_k(t) \sim \mathcal{GP}(0, \kappa(t, t')), \quad \text{where } \kappa(t,t') = \sigma_f^2 \exp\left(-\frac{(t-t')^2}{2\ell^2}\right)$$
+$$
+x_k(t) \sim \mathcal{GP}(0, \kappa(t, t')), \quad \text{where } \kappa(t,t') = \sigma_f^2 \exp\left(-\frac{(t-t')^2}{2\ell^2}\right)
+$$
 
 The GP hyperparameters ($\sigma_f^2, \ell, \sigma_n^2$) are estimated by
 maximising the marginal likelihood.
@@ -178,7 +207,9 @@ maximising the marginal likelihood.
 Given the GP-smoothed states $\hat{x}_k(t)$ and their derivatives
 $\hat{x}'_k(t)$, we minimise:
 
-$$\sum_k \left(\hat{x}'_k - f_k(\hat{x}, \theta)\right)^T (A_k + \gamma_k I)^{-1} \left(\hat{x}'_k - f_k(\hat{x}, \theta)\right) + \lambda \sum_j \beta_j^T S_j \beta_j$$
+$$
+\sum_k \left(\hat{x}'_k - f_k(\hat{x}, \theta)\right)^T (A_k + \gamma_k I)^{-1} \left(\hat{x}'_k - f_k(\hat{x}, \theta)\right) + \lambda \sum_j \beta_j^T S_j \beta_j
+$$
 
 where:
 
@@ -195,9 +226,9 @@ for fitted trajectories.
 ### Inspecting AGM diagnostics
 
     AGM convergence info:
-      GP hyperparams: [(52268.25281995996, 18.0, 52.26825281995996), (864.7704326939466, 12.0, 8.647704326939467), (0.0, 0.0, 0.0)]
-      Gamma (mismatch): [3.8343, 2.9001, 32757.2236]
-      Derivative loss: 11405.326
+      GP hyperparams: [(52268.25281995988, 18.0, 52.26825281995988), (864.7704326939453, 12.0, 8.647704326939452), (0.0, 0.0, 0.0)]
+      Gamma (mismatch): [3.3862, 3.2028, 86.2042]
+      Derivative loss: 11404.5111
 
 ## Example 2: Logistic Growth — A Clean Demonstration
 
@@ -220,7 +251,7 @@ prob_g = PSMProblem(growth!, u0_g, tspan_g, [approx_r];
     data_times=sol_g.t, data_values=data_g, obs_to_state=[1], solver=Tsit5())
 ```
 
-    PSMProblem{typeof(growth!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(growth!, [0.5], (0.0, 15.0), BSplineApproximator[BSplineApproximator(:r, (0.0, 12.0), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.3))], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0], [0.01; 1.1164659276520987; … ; 9.561007913522136; 10.063834705188276;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(growth!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(growth!, [0.5], (0.0, 15.0), BSplineApproximator[BSplineApproximator(:r, (0.0, 12.0), 8, PartiallySpecifiedModels.var"#6#7"{Float64}(0.3))], [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5  …  10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0], [0.01; 1.1164659276520992; … ; 9.561007913522127; 10.063834705188267;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ``` julia
 # Compare methods
@@ -251,9 +282,7 @@ A standard 4-panel diagnostic display assesses residual behaviour for
 the Adaptive Gradient Matching fit.
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_agm)
+diag = psm_appraise(sol_agm)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
@@ -281,7 +310,7 @@ plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))
 
 ![](09_gradient_matching_files/figure-commonmark/cell-9-output-1.svg)
 
-    Durbin-Watson: 0.002, 0.029
+    Durbin-Watson: 0.002, 0.03
 
 ## Two-Stage Smooth-Then-Differentiate
 
@@ -314,7 +343,7 @@ prob_d = PSMProblem(decay!, u0_d, tspan_d, [uf_d];
     obs_to_state=[1], known_params=NamedTuple())
 ```
 
-    PSMProblem{typeof(decay!), Vector{Float64}, Gaussian, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}}(decay!, [5.0], (0.0, 10.0), BSplineApproximator[BSplineApproximator(:r, (0.01, 5.5), 10, PartiallySpecifiedModels.var"#4#5"())], [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25  …  7.75, 8.0, 8.25, 8.5, 8.75, 9.0, 9.25, 9.5, 9.75, 10.0], [4.999369988114051; 3.2974435780566793; … ; 0.18161410174188075; 0.2814068342217305;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), Gaussian(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), Static.False}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, static(false)), Dict{Symbol, Any}(), false, Float64[], nothing)
+    PSMProblem{typeof(decay!), Vector{Float64}, GaussianLikelihood, Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}}(decay!, [5.0], (0.0, 10.0), BSplineApproximator[BSplineApproximator(:r, (0.01, 5.5), 10, PartiallySpecifiedModels.var"#4#5"())], [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25  …  7.75, 8.0, 8.25, 8.5, 8.75, 9.0, 9.25, 9.5, 9.75, 10.0], [4.999369988114051; 3.2974435780566798; … ; 0.18161410174188086; 0.2814068342217307;;], [1.0; 1.0; … ; 1.0; 1.0;;], [1], NamedTuple(), GaussianLikelihood(), Tsit5{typeof(OrdinaryDiffEqCore.trivial_limiter!), typeof(OrdinaryDiffEqCore.trivial_limiter!), FastBroadcast.Serial}(OrdinaryDiffEqCore.trivial_limiter!, OrdinaryDiffEqCore.trivial_limiter!, FastBroadcast.Serial()), Dict{Symbol, Any}(), false, Float64[], nothing, nothing, Int64[])
 
 ``` julia
 sol_ts  = solve(prob_d, TwoStageSolver(maxiters=2000, lr=0.01, verbose=false))
@@ -332,7 +361,7 @@ plot!(u_grid_d, [sol_laml_d.unknown_functions[:r](x) for x in u_grid_d], label="
 ![](09_gradient_matching_files/figure-commonmark/cell-12-output-1.svg)
 
     TwoStage    loss=1.1447  r(2)=0.9541
-    BNG         loss=0.7976  r(2)=0.9998
+    BNG         loss=0.4187  r(2)=1.0156
     LAML        loss=0.3444  r(2)=1.0232
     True        r(2)=1.0
 

@@ -1,6 +1,6 @@
 # Ensemble Kalman Inversion: Derivative-Free Estimation
 Simon Frost
-2026-09-04
+2026-12-13
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -49,9 +49,11 @@ Random.seed!(42)
 We fit an SIR epidemic model where the transmission rate depends on
 prevalence via an unknown behavioural response $\beta(\text{prev})$:
 
-$$\frac{dS}{dt} = -\beta(I/N)\,\frac{SI}{N}, \quad
+$$
+\frac{dS}{dt} = -\beta(I/N)\,\frac{SI}{N}, \quad
 \frac{dI}{dt} = \beta(I/N)\,\frac{SI}{N} - \gamma I, \quad
-\frac{dR}{dt} = \gamma I$$
+\frac{dR}{dt} = \gamma I
+$$
 
 The true response is $\beta(\text{prev}) = 0.5\exp(-3\,\text{prev})$ —
 people reduce contact as prevalence rises.
@@ -108,7 +110,7 @@ approx_β = BSplineApproximator(:β, (0.0, 0.15), 8; initial=0.4)
 prob = PSMProblem(sir!, u0, (0.0, 60.0), [approx_β];
     data_times=t_data, data_values=data_sir,
     obs_to_state=[1, 2], known_params=(γ=0.25,),
-    likelihood=PartiallySpecifiedModels.Gaussian(), solver=Tsit5())
+    likelihood=GaussianLikelihood(), solver=Tsit5())
 
 t_ek = @elapsed sol_ek = solve(prob,
     EnsembleKalmanSolver(n_ensemble=100, n_iterations=50, noise_scale=5.0, verbose=true))
@@ -117,20 +119,20 @@ println("\nTime: $(round(t_ek, digits=1))s")
 
     EnsembleKalmanSolver: 100 particles, 50 iterations, 8 params
       iter 1: misfit=21830.0 spread=0.1713
-      iter 2: misfit=1352.0 spread=0.1397
-      iter 3: misfit=471.1 spread=0.1134
-      iter 5: misfit=60.18 spread=0.07696
-      iter 10: misfit=13.39 spread=0.04951
-      iter 15: misfit=9.789 spread=0.0413
-      iter 20: misfit=9.57 spread=0.0384
-      iter 25: misfit=9.562 spread=0.03717
-      iter 30: misfit=9.56 spread=0.03631
-      iter 35: misfit=9.556 spread=0.03548
-      iter 40: misfit=9.554 spread=0.03483
-      iter 45: misfit=9.554 spread=0.03454
-      iter 50: misfit=9.553 spread=0.03413
+      iter 2: misfit=1349.0 spread=0.1397
+      iter 3: misfit=532.0 spread=0.1131
+      iter 5: misfit=127.5 spread=0.07368
+      iter 10: misfit=9.86 spread=0.04509
+      iter 15: misfit=9.682 spread=0.04104
+      iter 20: misfit=9.638 spread=0.03866
+      iter 25: misfit=9.611 spread=0.0377
+      iter 30: misfit=9.601 spread=0.03685
+      iter 35: misfit=9.592 spread=0.03586
+      iter 40: misfit=9.587 spread=0.03523
+      iter 45: misfit=9.584 spread=0.03469
+      iter 50: misfit=9.581 spread=0.03444
 
-    Time: 3.8s
+    Time: 2.6s
 
 ### Recovered behavioural response
 
@@ -170,21 +172,19 @@ The final ensemble standard deviation provides a rough measure of
 parameter uncertainty:
 
     Ensemble parameter std (per coefficient):
-      β_1: std = 0.02
-      β_2: std = 0.00284
-      β_3: std = 0.0024
-      β_4: std = 0.00152
-      β_5: std = 0.0007
-      β_6: std = 0.0266
-      β_7: std = 0.106
-      β_8: std = 0.113
+      β_1: std = 0.0193
+      β_2: std = 0.00242
+      β_3: std = 0.00204
+      β_4: std = 0.00154
+      β_5: std = 0.000766
+      β_6: std = 0.0271
+      β_7: std = 0.108
+      β_8: std = 0.114
 
 ## Diagnostic Plots
 
 ``` julia
-using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_ek)
+diag = psm_appraise(sol_ek)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel="Theoretical quantiles", ylabel="Sample quantiles",
