@@ -4,9 +4,7 @@ using PartiallySpecifiedModels: solve
 using OrdinaryDiffEq
 using Plots
 using Random
-Random.seed!(42)</code></pre><pre><code class="nohighlight hljs">TaskLocalRNG()</code></pre><h2 id="Example:-SIR-Model-with-Behavioural-Response"><a class="docs-heading-anchor" href="#Example:-SIR-Model-with-Behavioural-Response">Example: SIR Model with Behavioural Response</a><a id="Example:-SIR-Model-with-Behavioural-Response-1"></a><a class="docs-heading-anchor-permalink" href="#Example:-SIR-Model-with-Behavioural-Response" title="Permalink"></a></h2><p>We fit an SIR epidemic model where the transmission rate depends on prevalence via an unknown behavioural response <span>$\beta(\text{prev})$</span>:</p><p class="math-container">\[\frac{dS}{dt} = -\beta(I/N)\,\frac{SI}{N}, \quad
-\frac{dI}{dt} = \beta(I/N)\,\frac{SI}{N} - \gamma I, \quad
-\frac{dR}{dt} = \gamma I\]</p><p>The true response is <span>$\beta(\text{prev}) = 0.5\exp(-3\,\text{prev})$</span> — people reduce contact as prevalence rises.</p><pre><code class="language-julia hljs">function sir!(du, u, p, t)
+Random.seed!(42)</code></pre><pre><code class="nohighlight hljs">TaskLocalRNG()</code></pre><h2 id="Example:-SIR-Model-with-Behavioural-Response"><a class="docs-heading-anchor" href="#Example:-SIR-Model-with-Behavioural-Response">Example: SIR Model with Behavioural Response</a><a id="Example:-SIR-Model-with-Behavioural-Response-1"></a><a class="docs-heading-anchor-permalink" href="#Example:-SIR-Model-with-Behavioural-Response" title="Permalink"></a></h2><p>We fit an SIR epidemic model where the transmission rate depends on prevalence via an unknown behavioural response <span>$\beta(\text{prev})$</span>:</p><p>$</p><p>\frac{dS}{dt} = -\beta(I/N)\,\frac{SI}{N}, \quad \frac{dI}{dt} = \beta(I/N)\,\frac{SI}{N} - \gamma I, \quad \frac{dR}{dt} = \gamma I $</p><p>The true response is <span>$\beta(\text{prev}) = 0.5\exp(-3\,\text{prev})$</span> — people reduce contact as prevalence rises.</p><pre><code class="language-julia hljs">function sir!(du, u, p, t)
     S, I, R = u
     N = S + I + R
     prev = I / N
@@ -49,26 +47,26 @@ plot!(p_data, xlabel=&quot;Time&quot;, ylabel=&quot;Population&quot;, title=&quo
 prob = PSMProblem(sir!, u0, (0.0, 60.0), [approx_β];
     data_times=t_data, data_values=data_sir,
     obs_to_state=[1, 2], known_params=(γ=0.25,),
-    likelihood=PartiallySpecifiedModels.Gaussian(), solver=Tsit5())
+    likelihood=GaussianLikelihood(), solver=Tsit5())
 
 t_ek = @elapsed sol_ek = solve(prob,
     EnsembleKalmanSolver(n_ensemble=100, n_iterations=50, noise_scale=5.0, verbose=true))
 println(&quot;\nTime: $(round(t_ek, digits=1))s&quot;)</code></pre><pre><code class="nohighlight hljs">EnsembleKalmanSolver: 100 particles, 50 iterations, 8 params
   iter 1: misfit=21830.0 spread=0.1713
-  iter 2: misfit=1352.0 spread=0.1397
-  iter 3: misfit=471.1 spread=0.1134
-  iter 5: misfit=60.18 spread=0.07696
-  iter 10: misfit=13.39 spread=0.04951
-  iter 15: misfit=9.789 spread=0.0413
-  iter 20: misfit=9.57 spread=0.0384
-  iter 25: misfit=9.562 spread=0.03717
-  iter 30: misfit=9.56 spread=0.03631
-  iter 35: misfit=9.556 spread=0.03548
-  iter 40: misfit=9.554 spread=0.03483
-  iter 45: misfit=9.554 spread=0.03454
-  iter 50: misfit=9.553 spread=0.03413
+  iter 2: misfit=1349.0 spread=0.1397
+  iter 3: misfit=532.0 spread=0.1131
+  iter 5: misfit=127.5 spread=0.07368
+  iter 10: misfit=9.86 spread=0.04509
+  iter 15: misfit=9.682 spread=0.04104
+  iter 20: misfit=9.638 spread=0.03866
+  iter 25: misfit=9.611 spread=0.0377
+  iter 30: misfit=9.601 spread=0.03685
+  iter 35: misfit=9.592 spread=0.03586
+  iter 40: misfit=9.587 spread=0.03523
+  iter 45: misfit=9.584 spread=0.03469
+  iter 50: misfit=9.581 spread=0.03444
 
-Time: 3.8s</code></pre><h3 id="Recovered-behavioural-response"><a class="docs-heading-anchor" href="#Recovered-behavioural-response">Recovered behavioural response</a><a id="Recovered-behavioural-response-1"></a><a class="docs-heading-anchor-permalink" href="#Recovered-behavioural-response" title="Permalink"></a></h3><pre><code class="language-julia hljs">prev_grid = range(0.0, 0.12, length=100)
+Time: 2.6s</code></pre><h3 id="Recovered-behavioural-response"><a class="docs-heading-anchor" href="#Recovered-behavioural-response">Recovered behavioural response</a><a id="Recovered-behavioural-response-1"></a><a class="docs-heading-anchor-permalink" href="#Recovered-behavioural-response" title="Permalink"></a></h3><pre><code class="language-julia hljs">prev_grid = range(0.0, 0.12, length=100)
 β_true_vals = [β_true(p) for p in prev_grid]
 β_ek_vals = [sol_ek.unknown_functions[:β](p) for p in prev_grid]
 
@@ -79,16 +77,14 @@ plot!(prev_grid, β_ek_vals, label=&quot;EKI estimate&quot;, lw=2, color=:blue)<
 plot(1:length(spread), spread, lw=2, color=:blue,
     xlabel=&quot;EKI iteration&quot;, ylabel=&quot;Ensemble spread (mean std)&quot;,
     title=&quot;Ensemble Collapse&quot;, legend=false)</code></pre><p><img src="../33_ensemble_kalman_files/figure-commonmark/cell-6-output-1.svg" alt/></p><blockquote><p>[!NOTE]</p><p>The ensemble spread decreases over iterations as the particles converge toward the optimal parameters. The rate of collapse depends on the signal-to-noise ratio and ensemble size.</p></blockquote><h3 id="Ensemble-based-uncertainty"><a class="docs-heading-anchor" href="#Ensemble-based-uncertainty">Ensemble-based uncertainty</a><a id="Ensemble-based-uncertainty-1"></a><a class="docs-heading-anchor-permalink" href="#Ensemble-based-uncertainty" title="Permalink"></a></h3><p>The final ensemble standard deviation provides a rough measure of parameter uncertainty:</p><pre><code class="nohighlight hljs">Ensemble parameter std (per coefficient):
-  β_1: std = 0.02
-  β_2: std = 0.00284
-  β_3: std = 0.0024
-  β_4: std = 0.00152
-  β_5: std = 0.0007
-  β_6: std = 0.0266
-  β_7: std = 0.106
-  β_8: std = 0.113</code></pre><h2 id="Diagnostic-Plots"><a class="docs-heading-anchor" href="#Diagnostic-Plots">Diagnostic Plots</a><a id="Diagnostic-Plots-1"></a><a class="docs-heading-anchor-permalink" href="#Diagnostic-Plots" title="Permalink"></a></h2><pre><code class="language-julia hljs">using PartiallySpecifiedModels: appraise
-
-diag = appraise(sol_ek)
+  β_1: std = 0.0193
+  β_2: std = 0.00242
+  β_3: std = 0.00204
+  β_4: std = 0.00154
+  β_5: std = 0.000766
+  β_6: std = 0.0271
+  β_7: std = 0.108
+  β_8: std = 0.114</code></pre><h2 id="Diagnostic-Plots"><a class="docs-heading-anchor" href="#Diagnostic-Plots">Diagnostic Plots</a><a id="Diagnostic-Plots-1"></a><a class="docs-heading-anchor-permalink" href="#Diagnostic-Plots" title="Permalink"></a></h2><pre><code class="language-julia hljs">diag = psm_appraise(sol_ek)
 
 p_qq = scatter(diag.qq_theoretical, diag.qq_sample,
     xlabel=&quot;Theoretical quantiles&quot;, ylabel=&quot;Sample quantiles&quot;,
@@ -111,4 +107,4 @@ p_of = scatter(diag.observed, diag.fitted,
 mn2, mx2 = extrema(vcat(diag.observed, diag.fitted))
 plot!(p_of, [mn2, mx2], [mn2, mx2], color=:red, ls=:dash)
 
-plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))</code></pre><p><img src="../33_ensemble_kalman_files/figure-commonmark/cell-8-output-1.svg" alt/></p><h2 id="How-It-Works"><a class="docs-heading-anchor" href="#How-It-Works">How It Works</a><a id="How-It-Works-1"></a><a class="docs-heading-anchor-permalink" href="#How-It-Works" title="Permalink"></a></h2><p>EKI maintains an ensemble <span>$\{\theta^{(j)}\}_{j=1}^J$</span> of parameter particles:</p><ol><li><strong>Predict</strong>: Evaluate the forward model <span>$G(\theta^{(j)})$</span> for each  particle</li><li><strong>Update</strong>: Compute the Kalman gain  <span>$K = C_{\theta G}(C_{GG} + \Gamma)^{-1}$</span></li><li><strong>Step</strong>:  <span>$\theta^{(j)}_{n+1} = \theta^{(j)}_n + K(y + \xi^{(j)} - G(\theta^{(j)}_n))$</span></li></ol><p>where <span>$\Gamma = \sigma^2 I$</span> is the observation noise covariance and <span>$\xi^{(j)}$</span> are perturbation samples. The ensemble gradually collapses to the posterior mode.</p><h2 id="References"><a class="docs-heading-anchor" href="#References">References</a><a id="References-1"></a><a class="docs-heading-anchor-permalink" href="#References" title="Permalink"></a></h2><ul><li>Iglesias, M.A., Law, K.J.H. &amp; Stuart, A.M. (2013). Ensemble Kalman methods for inverse problems. <em>Inverse Problems</em>, 29(4).</li><li>Schillings, C. &amp; Stuart, A.M. (2017). Analysis of the ensemble Kalman filter for inverse problems. <em>SIAM J. Numer. Anal.</em>, 55(3).</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../32_profile_likelihood/">« Profile Likelihood for Identifiability Analysis</a><a class="docs-footer-nextpage" href="../34_odin/">ODIN: ODE-Informed Gaussian Process Regression »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 3 December 2026 01:02">Thursday 3 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+plot(p_qq, p_rf, p_hist, p_of, layout=(2, 2), size=(700, 600))</code></pre><p><img src="../33_ensemble_kalman_files/figure-commonmark/cell-8-output-1.svg" alt/></p><h2 id="How-It-Works"><a class="docs-heading-anchor" href="#How-It-Works">How It Works</a><a id="How-It-Works-1"></a><a class="docs-heading-anchor-permalink" href="#How-It-Works" title="Permalink"></a></h2><p>EKI maintains an ensemble <span>$\{\theta^{(j)}\}_{j=1}^J$</span> of parameter particles:</p><ol><li><strong>Predict</strong>: Evaluate the forward model <span>$G(\theta^{(j)})$</span> for each  particle</li><li><strong>Update</strong>: Compute the Kalman gain  <span>$K = C_{\theta G}(C_{GG} + \Gamma)^{-1}$</span></li><li><strong>Step</strong>:  <span>$\theta^{(j)}_{n+1} = \theta^{(j)}_n + K(y + \xi^{(j)} - G(\theta^{(j)}_n))$</span></li></ol><p>where <span>$\Gamma = \sigma^2 I$</span> is the observation noise covariance and <span>$\xi^{(j)}$</span> are perturbation samples. The ensemble gradually collapses to the posterior mode.</p><h2 id="References"><a class="docs-heading-anchor" href="#References">References</a><a id="References-1"></a><a class="docs-heading-anchor-permalink" href="#References" title="Permalink"></a></h2><ul><li>Iglesias, M.A., Law, K.J.H. &amp; Stuart, A.M. (2013). Ensemble Kalman methods for inverse problems. <em>Inverse Problems</em>, 29(4).</li><li>Schillings, C. &amp; Stuart, A.M. (2017). Analysis of the ensemble Kalman filter for inverse problems. <em>SIAM J. Numer. Anal.</em>, 55(3).</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../32_profile_likelihood/">« Profile Likelihood for Identifiability Analysis</a><a class="docs-footer-nextpage" href="../34_odin/">ODIN: ODE-Informed Gaussian Process Regression »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 14 December 2026 08:21">Monday 14 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
